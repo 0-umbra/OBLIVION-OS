@@ -19,3 +19,7 @@ Kotlin, native Android, Jetpack Compose, Material 3, MVVM, Gradle Kotlin DSL and
 Push a branch or open a PR against `develop`. In GitHub Actions, open the Android CI run and download `oblivion-os-debug` after a successful run. Locally run `./gradlew :app:assembleDebug :app:testDebugUnitTest` with JDK 17 and SDK 35 installed.
 
 No Windows or Linux emulation, arbitrary Android app embedding, root or global overlays are included.
+
+## Desktop controls
+
+The app requests landscape and hides system bars with Android's transient immersive mode. Swipe from an edge to reveal system navigation; OBLIVION OS cannot disable it. The desktop respects display cutouts. Select an icon with one click or tap; double-click or double-tap to launch. The Start menu also launches apps directly. Right-click an empty desktop area for desktop settings. On larger screens, restore a window and drag its title bar or resize at the lower-right corner. Double-click the title bar to maximize or restore. Escape dismisses Start or minimizes the active window; Alt+Tab cycles app windows if Android delivers the shortcut to the app. None of these controls operate outside the app. Mouse, cutout, gesture-navigation and device-specific behavior still require physical-device testing.

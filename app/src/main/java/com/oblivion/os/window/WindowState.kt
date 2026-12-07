@@ -24,5 +24,11 @@ data class WindowState(val windows: List<AppWindow> = emptyList(), val activeId:
     }
     fun move(id: String, dx: Float, dy: Float): WindowState = copy(windows = windows.map { if (it.appId == id && !it.maximized) it.copy(bounds = it.bounds.move(dx, dy)) else it })
     fun resize(id: String, dx: Float, dy: Float): WindowState = copy(windows = windows.map { if (it.appId == id && !it.maximized) it.copy(bounds = it.bounds.resize(dx, dy)) else it })
+    fun taskbarClick(id: String): WindowState = if (activeId == id && windows.any { it.appId == id && !it.minimized }) minimize(id) else open(id)
+    fun cycle(): WindowState {
+        if (windows.isEmpty()) return this
+        val target = windows.firstOrNull { it.appId != activeId } ?: windows.first()
+        return open(target.appId)
+    }
     fun toggleMaximize(id: String): WindowState = copy(windows = windows.map { if (it.appId == id) it.copy(maximized = !it.maximized) else it })
 }

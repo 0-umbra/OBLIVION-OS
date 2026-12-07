@@ -14,5 +14,7 @@ class WindowViewModel : ViewModel() {
     fun minimize(id: String) { state = state.minimize(id) }
     fun move(id: String, dx: Float, dy: Float) { state = state.open(id).move(id, dx, dy) }
     fun resize(id: String, dx: Float, dy: Float) { state = state.open(id).resize(id, dx, dy) }
+    fun taskbarClick(id: String) { state = state.taskbarClick(id) }
+    fun cycle() { state = state.cycle() }
     fun maximize(id: String) { state = state.toggleMaximize(id) }
 }
