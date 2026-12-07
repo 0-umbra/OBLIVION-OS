@@ -25,7 +25,7 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:assembleDebug :app:testDebugUnitTest 2>&1 | tee /tmp/gradle.log || {
-            grep -E '(^e:|What went wrong|failed|FAILURE|error:|FAILED)' /tmp/gradle.log | tail -20 | while IFS= read -r line; do echo "::warning::${line//%/%25}"; done
+            tail -45 /tmp/gradle.log | while IFS= read -r line; do echo "::warning::${line//%/%25}"; done
             exit 1
           }
       - name: Upload debug APK
