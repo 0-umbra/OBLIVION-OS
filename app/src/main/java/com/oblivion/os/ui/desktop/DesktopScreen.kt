@@ -74,13 +74,16 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
     BackHandler(enabled = menuOpen || active != null) {
         if (menuOpen) viewModel.closeStartMenu() else active?.let(windows::minimize)
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF142139)).windowInsetsPadding(WindowInsets.displayCutout).onPreviewKeyEvent {
+    Box(Modifier.fillMaxSize()) {
+        DefaultWallpaper()
+        Wallpaper(settings.wallpaper)
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Tab && it.isAltPressed && windows.state.windows.isNotEmpty()) { viewModel.closeStartMenu(); windows.cycle(); true } else
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && (menuOpen || active != null)) {
             if (menuOpen) viewModel.closeStartMenu() else active?.let(windows::minimize)
             true
         } else false
-    }.focusRequester(focus).focusable().background(Brush.linearGradient(listOf(Color(0xFF242749), Color(0xFF203F56), Color(0xFF1B2B3E))))) {
+    }.focusRequester(focus).focusable()) {
         val compact = maxWidth < 500.dp || maxHeight < 260.dp
         val workspaceWidth = maxWidth
         val workspaceHeight = (maxHeight - 52.dp).coerceAtLeast(1.dp)
@@ -89,8 +92,6 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
         val heightPx = with(density) { workspaceHeight.toPx() }.coerceAtLeast(1f)
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                DefaultWallpaper()
-                Wallpaper(settings.wallpaper)
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -108,7 +109,7 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
                         DropdownMenuItem(text = { Text("Desktop settings") }, onClick = { contextMenu = false; windows.open("settings") })
                     }
                 }
-                DesktopShortcuts(selected, onSelect = { selected = it }, onLaunch = { windows.open(it); viewModel.closeStartMenu() })
+                DesktopShortcuts(selected, settings, onSelect = { selected = it }, onLaunch = { windows.open(it); viewModel.closeStartMenu() })
                 windows.state.windows.filter { !it.minimized }.forEach { window ->
                     val app = AppRegistry.find(window.appId)
                     if (app != null) {
@@ -145,8 +146,9 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
                     StartMenu(Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = 520.dp).fillMaxWidth(), settings, preferences::pin, onOpen = { windows.open(it); viewModel.closeStartMenu() })
                 }
             }
-            Taskbar(menuOpen, viewModel::toggleStartMenu, windows)
+            Taskbar(menuOpen, viewModel::toggleStartMenu, windows, settings.taskbarScale)
         }
+    }
     }
 }
 
@@ -172,11 +174,11 @@ private fun DefaultWallpaper() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DesktopShortcuts(selected: String?, onSelect: (String) -> Unit, onLaunch: (String) -> Unit) {
-    Column(Modifier.padding(start = 8.dp, top = 6.dp).width(96.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+private fun DesktopShortcuts(selected: String?, settings: DesktopPreferences, onSelect: (String) -> Unit, onLaunch: (String) -> Unit) {
+    Column(Modifier.padding(start = 8.dp, top = 6.dp).width(96.dp * settings.iconScale).fillMaxHeight().verticalScroll(rememberScrollState())) {
         AppRegistry.apps.forEach { app ->
             Column(
-                modifier = Modifier.fillMaxWidth().height(70.dp)
+                modifier = Modifier.fillMaxWidth().height(70.dp * settings.iconScale)
                     .background(if (selected == app.id) Color(0x775B6CA8) else Color.Transparent, RoundedCornerShape(4.dp))
                     .combinedClickable(onClickLabel = "Select ${app.name}", onClick = { onSelect(app.id) }, onDoubleClick = { onLaunch(app.id) })
                     .onPreviewKeyEvent { event ->
@@ -185,10 +187,10 @@ private fun DesktopShortcuts(selected: String?, onSelect: (String) -> Unit, onLa
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Box(Modifier.size(34.dp).background(Color(0xFF454D78), RoundedCornerShape(7.dp)).border(1.dp, Color(0xFF9EA9D0), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                    Text(app.icon, color = Color.White, fontSize = 22.sp)
+                Box(Modifier.size(34.dp * settings.iconScale).background(Color(0xFF454D78), RoundedCornerShape(7.dp)).border(1.dp, Color(0xFF9EA9D0), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                    Text(app.icon, color = Color.White, fontSize = 22.sp * settings.iconScale)
                 }
-                Text(app.name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(app.name, color = Color.White, fontSize = 11.sp * settings.desktopTextScale, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
     }
@@ -231,7 +233,7 @@ private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (
                     if (results.isEmpty()) Text("No matching apps", modifier = Modifier.padding(8.dp), color = Muted)
                     results.forEach { app ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.weight(1f).heightIn(min = 42.dp), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("${app.icon}  ${app.name}", modifier = Modifier.fillMaxWidth(), maxLines = 1) }
+                            TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.weight(1f).heightIn(min = 42.dp), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("${app.icon}  ${app.name}", modifier = Modifier.fillMaxWidth(), maxLines = 1, fontSize = 14.sp * settings.menuTextScale) }
                             TextButton(onClick = { onPin(app.id, app.id !in settings.pins) }, contentPadding = PaddingValues(horizontal = 2.dp)) { Text(if (app.id in settings.pins) "Unpin" else "Pin", fontSize = 11.sp) }
                         }
                     }
@@ -239,11 +241,11 @@ private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (
                 Column(Modifier.width(150.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp).verticalScroll(rememberScrollState())) {
                     Text("PINNED", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     AppRegistry.apps.filter { it.id in settings.pins }.forEach { app ->
-                        TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("${app.icon}  ${app.name}", maxLines = 1) }
+                        TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("${app.icon}  ${app.name}", maxLines = 1, fontSize = 14.sp * settings.menuTextScale) }
                     }
                     HorizontalDivider()
-                    TextButton(onClick = { onOpen("settings") }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⚙  Settings") }
-                    TextButton(onClick = { power = !power }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⏻  Power") }
+                    TextButton(onClick = { onOpen("settings") }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⚙  Settings", fontSize = 14.sp * settings.menuTextScale) }
+                    TextButton(onClick = { power = !power }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⏻  Power", fontSize = 14.sp * settings.menuTextScale) }
                     if (power) Text("Use Android's device controls to power off or restart.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -252,14 +254,14 @@ private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (
 }
 
 @Composable
-private fun Taskbar(menuOpen: Boolean, toggle: () -> Unit, windows: WindowViewModel) {
+private fun Taskbar(menuOpen: Boolean, toggle: () -> Unit, windows: WindowViewModel, scale: Float) {
     Row(Modifier.fillMaxWidth().height(52.dp).background(Brush.verticalGradient(listOf(Color(0xFF484E78), Color(0xFF24283D)))).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(onClick = toggle, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.height(44.dp), colors = ButtonDefaults.buttonColors(containerColor = if (menuOpen) Color(0xFF6860A3) else Color(0xFF514B83)), shape = RoundedCornerShape(6.dp)) { Text("◉  Start", color = Color.White) }
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
             windows.state.windows.forEach { window ->
                 val app = AppRegistry.find(window.appId)
                 if (app != null) TextButton(onClick = { windows.taskbarClick(app.id) }, modifier = Modifier.height(44.dp).widthIn(min = 48.dp, max = 135.dp).background(if (windows.state.activeId == app.id) Color(0xFF64639C) else Color(0xFF32374F), RoundedCornerShape(4.dp)), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("${app.icon}  ${app.name}", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontSize = 12.sp)
+                    Text("${app.icon}  ${app.name}", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontSize = 12.sp * scale)
                 }
             }
         }

@@ -36,7 +36,27 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
             Button(onClick = { model.virtualMouse(true) }, enabled = !preferences.virtualMouse) { Text("Virtual mouse") }
             Button(onClick = { model.virtualMouse(false) }, enabled = preferences.virtualMouse) { Text("Direct touch") }
         }
-        Text("In virtual mouse mode, use the touchpad to move the pointer. Tap to click, hold to right-click, use two fingers to scroll, and use Drag to hold or release the left button.", style = MaterialTheme.typography.bodySmall)
+        Text("Swipe anywhere to move the pointer. Tap to click, hold and release to right-click, hold then move to drag, and use two fingers to scroll.", style = MaterialTheme.typography.bodySmall)
+        Text("Cursor", style = MaterialTheme.typography.titleMedium)
+        Text("Size")
+        Slider(value = preferences.cursorSize, onValueChange = { model.scale("cursorSize", it) }, valueRange = .7f..1.8f)
+        Text("Sensitivity")
+        Slider(value = preferences.cursorSensitivity, onValueChange = { model.scale("sensitivity", it) }, valueRange = .5f..3f)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Arrow", "Light", "Cross").forEachIndexed { index, label ->
+                TextButton(onClick = { model.cursorStyle(index) }, enabled = preferences.cursorStyle != index) { Text(label) }
+            }
+        }
+        Text("Desktop appearance", style = MaterialTheme.typography.titleMedium)
+        Text("Icon size")
+        Slider(value = preferences.iconScale, onValueChange = { model.scale("icon", it) }, valueRange = .8f..1.3f)
+        Text("Desktop icon text")
+        Slider(value = preferences.desktopTextScale, onValueChange = { model.scale("desktopText", it) }, valueRange = .8f..1.25f)
+        Text("Start menu and app-list text")
+        Slider(value = preferences.menuTextScale, onValueChange = { model.scale("menuText", it) }, valueRange = .8f..1.25f)
+        Text("Taskbar text and icons")
+        Slider(value = preferences.taskbarScale, onValueChange = { model.scale("taskbar", it) }, valueRange = .8f..1.25f)
+        OutlinedButton(onClick = model::resetAppearance) { Text("Reset cursor and desktop appearance") }
         Text("Desktop wallpaper", style = MaterialTheme.typography.titleMedium)
         Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Choose image") }
         OutlinedButton(onClick = { model.wallpaper(null) }, enabled = preferences.wallpaper != null) { Text("Restore default") }
