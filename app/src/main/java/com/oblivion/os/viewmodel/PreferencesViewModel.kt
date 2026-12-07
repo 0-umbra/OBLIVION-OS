@@ -18,6 +18,7 @@ class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf<String?>(null); private set
     private fun save(block: suspend () -> Unit) { viewModelScope.launch { try { block(); error = null } catch (_: Exception) { error = "Could not save preference." } } }
     fun report(message: String) { error = message }
+    fun virtualMouse(value: Boolean) = save { repo.setVirtualMouse(value) }
     fun dark(value: Boolean) = save { repo.setDark(value) }
     fun wallpaper(uri: String?) = save { repo.setWallpaper(uri) }
     fun folder(uri: String) = save { repo.setFolder(uri) }

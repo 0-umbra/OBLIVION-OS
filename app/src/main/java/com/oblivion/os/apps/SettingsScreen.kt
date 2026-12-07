@@ -31,6 +31,12 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
             Button(onClick = { model.dark(true) }, enabled = !preferences.dark) { Text("Dark") }
             Button(onClick = { model.dark(false) }, enabled = preferences.dark) { Text("Light") }
         }
+        Text("Touch controls", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { model.virtualMouse(true) }, enabled = !preferences.virtualMouse) { Text("Virtual mouse") }
+            Button(onClick = { model.virtualMouse(false) }, enabled = preferences.virtualMouse) { Text("Direct touch") }
+        }
+        Text("In virtual mouse mode, use the touchpad to move the pointer. Tap to click, hold to right-click, use two fingers to scroll, and use Drag to hold or release the left button.", style = MaterialTheme.typography.bodySmall)
         Text("Desktop wallpaper", style = MaterialTheme.typography.titleMedium)
         Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Choose image") }
         OutlinedButton(onClick = { model.wallpaper(null) }, enabled = preferences.wallpaper != null) { Text("Restore default") }

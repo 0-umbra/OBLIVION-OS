@@ -1,6 +1,10 @@
 package com.oblivion.os
 
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.runtime.DisposableEffect
+import com.oblivion.os.input.VirtualMouseView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -23,6 +27,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val preferences: PreferencesViewModel = viewModel()
             val state by preferences.preferences.collectAsStateWithLifecycle()
+            DisposableEffect(state.virtualMouse) {
+                val root = findViewById<FrameLayout>(android.R.id.content)
+                val desktop = root.getChildAt(0)
+                val mouse = if (state.virtualMouse && desktop != null) VirtualMouseView(this@MainActivity, desktop).also {
+                    root.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                } else null
+                onDispose { if (mouse != null) root.removeView(mouse) }
+            }
             OblivionTheme(darkTheme = state.dark) { DesktopScreen(preferences = preferences, settings = state) }
         }
     }
