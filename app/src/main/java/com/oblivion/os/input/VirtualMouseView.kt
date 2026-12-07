@@ -12,7 +12,7 @@ import android.view.View
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** A sibling of the desktop view: the real touchpad gesture never enters the desktop's touch stream. */
+/** A sibling of the desktop view keeps physical gestures separate from dispatched pointer events. */
 class VirtualMouseView(context: Context, private val desktop: View) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var cursor: VirtualCursor? = null
@@ -32,6 +32,11 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     private val targetLocation = IntArray(2)
     private val path = Path()
     private val density = resources.displayMetrics.density
+    private fun centroidY(event: MotionEvent): Float {
+        var sum = 0f
+        for (i in 0 until event.pointerCount) sum += event.getY(i)
+        return sum / event.pointerCount
+    }
     fun configure(size: Float, speed: Float, style: Int) {
         cursorScale = size.coerceIn(.7f, 1.8f)
         sensitivity = speed.coerceIn(.5f, 3f)
@@ -61,7 +66,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         paint.style = Paint.Style.FILL; paint.color = if (cursorStyle == 1) Color.BLACK else Color.WHITE; canvas.drawPath(path, paint)
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // A physical mouse remains a normal desktop input, not a touchpad gesture.
+        // A physical mouse remains a normal desktop input, not a virtual gesture.
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -72,13 +77,18 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             MotionEvent.ACTION_POINTER_DOWN -> {
                 multi = true
                 releaseDrag(cancel = true)
-                lastY = (0 until event.pointerCount).sumOf { event.getY(it).toDouble() }.toFloat() / event.pointerCount
+                lastY = centroidY(event)
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val remaining = if (event.actionIndex == 0) 1 else 0
+                if (remaining < event.pointerCount) lastY = event.getY(remaining)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (multi || event.pointerCount > 1) {
                     multi = true
-                    val y = (0 until event.pointerCount).sumOf { event.getY(it).toDouble() }.toFloat() / event.pointerCount
+                    val y = centroidY(event)
                     val dy = y - lastY
                     if (abs(dy) > density) sendScroll(-dy / (24 * density))
                     lastY = y
