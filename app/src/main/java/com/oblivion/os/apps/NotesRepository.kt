@@ -5,10 +5,10 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
- data class Note(val id: Long, val title: String, val body: String)
+data class Note(val id: Long, val title: String, val body: String)
 
 /** Access this repository off the main thread. */
-class NotesRepository(context: Context) : SQLiteOpenHelper(context.applicationContext, "notes.db", null, 1) {
+class NotesRepository(context: Context, databaseName: String = "notes.db") : SQLiteOpenHelper(context.applicationContext, databaseName, null, 1) {
     override fun onCreate(db: SQLiteDatabase) { db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL)") }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     fun list(): List<Note> = readableDatabase.query("notes", arrayOf("id", "title", "body"), null, null, null, null, "id DESC").use { cursor ->

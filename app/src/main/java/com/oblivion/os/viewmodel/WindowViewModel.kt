@@ -12,5 +12,7 @@ class WindowViewModel : ViewModel() {
     fun open(id: String) { state = state.open(id) }
     fun close(id: String) { state = state.close(id) }
     fun minimize(id: String) { state = state.minimize(id) }
+    fun move(id: String, dx: Float, dy: Float) { state = state.open(id).move(id, dx, dy) }
+    fun resize(id: String, dx: Float, dy: Float) { state = state.open(id).resize(id, dx, dy) }
     fun maximize(id: String) { state = state.toggleMaximize(id) }
 }

@@ -22,7 +22,7 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
             try {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 model.wallpaper(uri.toString())
-            } catch (_: SecurityException) { model.wallpaper(null) }
+            } catch (_: SecurityException) { model.report("Could not retain access to this image.") }
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

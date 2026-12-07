@@ -4,6 +4,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -15,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,6 +60,11 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
         } else false
     }.background(Brush.linearGradient(listOf(Color(0xFF202133), Graphite, Color(0xFF182333))))) {
         val compact = maxWidth < 600.dp
+        val workspaceWidth = maxWidth
+        val workspaceHeight = (maxHeight - 64.dp).coerceAtLeast(1.dp)
+        val density = LocalDensity.current
+        val widthPx = with(density) { workspaceWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { workspaceHeight.toPx() }.coerceAtLeast(1f)
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Wallpaper(settings.wallpaper)
@@ -70,16 +79,23 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
                 windows.state.windows.filter { !it.minimized }.forEach { window ->
                     val app = AppRegistry.find(window.appId)
                     if (app != null) {
-                        val size = if (compact || window.maximized) Modifier.fillMaxSize() else Modifier.fillMaxWidth(.72f).fillMaxHeight(.85f).align(Alignment.Center)
+                        val size = if (compact || window.maximized) Modifier.fillMaxSize() else Modifier.offset(x = workspaceWidth * window.bounds.x, y = workspaceHeight * window.bounds.y).width(workspaceWidth * window.bounds.width).height(workspaceHeight * window.bounds.height)
                         Surface(modifier = size.padding(if (compact || window.maximized) 0.dp else 8.dp).border(1.dp, Violet, RoundedCornerShape(8.dp)).clickable { windows.open(app.id) }, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp)) {
                             Column {
                                 Row(Modifier.fillMaxWidth().height(52.dp).background(Color(0xFF282A37)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${app.icon}   ${app.name}", color = Color.White, modifier = Modifier.weight(1f))
+                                    Text("${app.icon}   ${app.name}", color = Color.White, modifier = Modifier.weight(1f).fillMaxHeight().then(if (!compact && !window.maximized) Modifier.pointerInput(app.id, widthPx, heightPx) {
+                                        detectDragGestures(onDragStart = { windows.open(app.id) }) { change, amount -> change.consume(); windows.move(app.id, amount.x / widthPx, amount.y / heightPx) }
+                                    } else Modifier).padding(top = 14.dp))
                                     TextButton(onClick = { windows.minimize(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text("—") }
                                     if (!compact) TextButton(onClick = { windows.maximize(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text(if (window.maximized) "❐" else "□") }
                                     TextButton(onClick = { windows.close(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text("×", fontSize = 22.sp) }
                                 }
-                                when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen(); "settings" -> SettingsScreen(preferences, settings); "files" -> FilesScreen(preferences, settings.folder) }
+                                Box(Modifier.weight(1f)) {
+                                    when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen(); "settings" -> SettingsScreen(preferences, settings); "files" -> FilesScreen(preferences, settings.folder) }
+                                    if (!compact && !window.maximized) Text("◢", color = Violet, modifier = Modifier.align(Alignment.BottomEnd).size(36.dp).pointerInput(app.id, widthPx, heightPx) {
+                                        detectDragGestures(onDragStart = { windows.open(app.id) }) { change, amount -> change.consume(); windows.resize(app.id, amount.x / widthPx, amount.y / heightPx) }
+                                    }.padding(8.dp))
+                                }
                             }
                         }
                     }
@@ -153,13 +169,14 @@ private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (
 private fun Taskbar(menuOpen: Boolean, toggle: () -> Unit, windows: WindowViewModel) {
     Row(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF171720)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = toggle, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.height(48.dp)) { Text(if (menuOpen) "× Start" else "◉ Start") }
-        windows.state.windows.forEach { window ->
-            val app = AppRegistry.find(window.appId)
-            if (app != null) TextButton(onClick = { if (windows.state.activeId == app.id && !window.minimized) windows.minimize(app.id) else windows.open(app.id) }, modifier = Modifier.size(48.dp), contentPadding = PaddingValues(0.dp)) {
-                Text(app.icon, color = if (windows.state.activeId == app.id) Violet else Muted, fontSize = 22.sp)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            windows.state.windows.forEach { window ->
+                val app = AppRegistry.find(window.appId)
+                if (app != null) TextButton(onClick = { if (windows.state.activeId == app.id && !window.minimized) windows.minimize(app.id) else windows.open(app.id) }, modifier = Modifier.size(48.dp), contentPadding = PaddingValues(0.dp)) {
+                    Text(app.icon, color = if (windows.state.activeId == app.id) Violet else Muted, fontSize = 22.sp)
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
         Clock()
     }
 }
