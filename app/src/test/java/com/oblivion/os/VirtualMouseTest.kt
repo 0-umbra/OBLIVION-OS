@@ -35,7 +35,7 @@ class VirtualMouseTest {
     @Test fun swipingAnywhereMovesWithoutClickAndTwoTapsClickAtCursor() {
         val context = RuntimeEnvironment.getApplication()
         val target = Target(context).apply { layout(0, 0, 1000, 600) }
-        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600) }
+        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600); configure(1f, 1.5f, 0, false) }
         send(view, 0, 0, MotionEvent.ACTION_DOWN, 20f, 20f)
         send(view, 0, 10, MotionEvent.ACTION_MOVE, 60f, 20f)
         send(view, 0, 20, MotionEvent.ACTION_UP, 60f, 20f)
@@ -51,7 +51,7 @@ class VirtualMouseTest {
     @Test fun longPressRightClicksAndLongPressMoveDrags() {
         val context = RuntimeEnvironment.getApplication()
         val target = Target(context).apply { layout(0, 0, 1000, 600) }
-        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600) }
+        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600); configure(1f, 1.5f, 0, false) }
         val timeout = ViewConfiguration.getLongPressTimeout().toLong()
         send(view, 0, 0, MotionEvent.ACTION_DOWN, 200f, 100f)
         send(view, 0, timeout + 1, MotionEvent.ACTION_UP, 200f, 100f)
@@ -65,7 +65,7 @@ class VirtualMouseTest {
     @Test fun physicalMouseIsNotCaptured() {
         val context = RuntimeEnvironment.getApplication()
         val target = Target(context).apply { layout(0, 0, 1000, 600) }
-        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600) }
+        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600); configure(1f, 1.5f, 0, false) }
         val event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 50f, 50f, 0)
         event.source = InputDevice.SOURCE_MOUSE
         assertFalse(view.dispatchTouchEvent(event)); event.recycle()
@@ -73,7 +73,7 @@ class VirtualMouseTest {
     @Test fun twoFingerGestureSendsScrollWithoutClick() {
         val context = RuntimeEnvironment.getApplication()
         val target = Target(context).apply { layout(0, 0, 1000, 600) }
-        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600) }
+        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600); configure(1f, 1.5f, 0, false) }
         send(view, 0, 0, MotionEvent.ACTION_DOWN, 20f, 100f)
         val properties = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }, MotionEvent.PointerProperties().apply { id = 1; toolType = MotionEvent.TOOL_TYPE_FINGER })
         fun pointers(y: Float) = arrayOf(MotionEvent.PointerCoords().apply { x = 20f; this.y = y; pressure = 1f }, MotionEvent.PointerCoords().apply { x = 80f; this.y = y; pressure = 1f })
@@ -83,5 +83,43 @@ class VirtualMouseTest {
         send(view, 0, 30, MotionEvent.ACTION_UP, 20f, 70f)
         assertTrue(target.scroll.isNotEmpty())
         assertTrue(target.events.isEmpty())
+    }
+    @Test fun panelButtonsDispatchAtCursorAndHoldUntilRelease() {
+        val context = RuntimeEnvironment.getApplication()
+        val density = context.resources.displayMetrics.density
+        val target = Target(context).apply { layout(0, 0, 1000, 1000) }
+        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 1000) }
+        val x = 1000f - 8 * density - 23 * density
+        val top = (1000f - 55 * density - 184 * density).coerceAtLeast(0f)
+        fun tapButton(index: Int, t: Long) {
+            val y = top + (index * 46 + 23) * density
+            send(view, t, t, MotionEvent.ACTION_DOWN, x, y)
+            send(view, t, t + 20, MotionEvent.ACTION_UP, x, y)
+        }
+        tapButton(0, 0)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), target.events.map { it.first })
+        assertEquals(500f, target.events.first().second, .01f)
+        tapButton(1, 100)
+        assertEquals(MotionEvent.BUTTON_SECONDARY, target.buttons[2])
+        tapButton(2, 200); tapButton(3, 300)
+        assertEquals(listOf(1f, -1f), target.scroll)
+    }
+    @Test fun holdingLeftPanelButtonAndMovingAnotherFingerDrags() {
+        val context = RuntimeEnvironment.getApplication()
+        val density = context.resources.displayMetrics.density
+        val target = Target(context).apply { layout(0, 0, 1000, 1000) }
+        val view = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 1000) }
+        val x = 1000f - 31 * density
+        val y = (1000f - 239 * density).coerceAtLeast(0f) + 23 * density
+        send(view, 0, 0, MotionEvent.ACTION_DOWN, x, y)
+        val properties = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }, MotionEvent.PointerProperties().apply { id = 1; toolType = MotionEvent.TOOL_TYPE_FINGER })
+        fun coords(secondX: Float) = arrayOf(MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f }, MotionEvent.PointerCoords().apply { this.x = secondX; this.y = 200f; pressure = 1f })
+        fun multi(action: Int, time: Long, secondX: Float) { MotionEvent.obtain(0, time, action, 2, properties, coords(secondX), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0).also { view.dispatchTouchEvent(it); it.recycle() } }
+        multi(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 10, 200f)
+        multi(MotionEvent.ACTION_MOVE, 20, 240f)
+        multi(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 30, 240f)
+        send(view, 0, 40, MotionEvent.ACTION_UP, x, y)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), target.events.map { it.first })
+        assertEquals(560f, target.events[1].second, .01f)
     }
 }

@@ -37,6 +37,17 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
             Button(onClick = { model.virtualMouse(false) }, enabled = preferences.virtualMouse) { Text("Direct touch") }
         }
         Text("Swipe anywhere to move the pointer. Tap to click, hold and release to right-click, hold then move to drag, and use two fingers to scroll.", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Mouse control panel", modifier = Modifier.weight(1f))
+            Switch(checked = preferences.mousePanel, onCheckedChange = model::mousePanel)
+        }
+        if (preferences.mousePanel) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { model.panelLeft(true) }, enabled = !preferences.panelLeft) { Text("Panel left") }
+                TextButton(onClick = { model.panelLeft(false) }, enabled = preferences.panelLeft) { Text("Panel right") }
+            }
+            Text("Hold L and move with another finger to drag. Tap R, ↑ or ↓ at the pointer.", style = MaterialTheme.typography.bodySmall)
+        }
         Text("Cursor", style = MaterialTheme.typography.titleMedium)
         Text("Size")
         Slider(value = preferences.cursorSize, onValueChange = { model.scale("cursorSize", it) }, valueRange = .7f..1.8f)

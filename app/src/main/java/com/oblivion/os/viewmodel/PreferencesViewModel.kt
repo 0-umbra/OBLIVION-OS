@@ -21,6 +21,8 @@ class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
     fun scale(name: String, value: Float) = save { repo.setScale(name, value) }
     fun cursorStyle(value: Int) = save { repo.setCursorStyle(value) }
     fun resetAppearance() = save { repo.resetAppearance() }
+    fun mousePanel(value: Boolean) = save { repo.setMousePanel(value) }
+    fun panelLeft(value: Boolean) = save { repo.setPanelLeft(value) }
     fun virtualMouse(value: Boolean) = save { repo.setVirtualMouse(value) }
     fun dark(value: Boolean) = save { repo.setDark(value) }
     fun wallpaper(uri: String?) = save { repo.setWallpaper(uri) }

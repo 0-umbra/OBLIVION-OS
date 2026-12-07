@@ -1,6 +1,10 @@
 package com.oblivion.os.ui.desktop
 
 import android.graphics.BitmapFactory
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.app.DownloadManager
+import android.provider.Settings
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -143,7 +147,7 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
                 }
                 if (menuOpen) {
                     Box(Modifier.fillMaxSize().clickable { viewModel.closeStartMenu() })
-                    StartMenu(Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = 520.dp).fillMaxWidth(), settings, preferences::pin, onOpen = { windows.open(it); viewModel.closeStartMenu() })
+                    StartMenu(Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = 520.dp).fillMaxWidth(), settings, windows.recent, preferences::pin, onOpen = { windows.open(it); viewModel.closeStartMenu() })
                 }
             }
             Taskbar(menuOpen, viewModel::toggleStartMenu, windows, settings.taskbarScale)
@@ -176,7 +180,7 @@ private fun DefaultWallpaper() {
 @Composable
 private fun DesktopShortcuts(selected: String?, settings: DesktopPreferences, onSelect: (String) -> Unit, onLaunch: (String) -> Unit) {
     Column(Modifier.padding(start = 8.dp, top = 6.dp).width(96.dp * settings.iconScale).fillMaxHeight().verticalScroll(rememberScrollState())) {
-        AppRegistry.apps.forEach { app ->
+        AppRegistry.apps.filter { it.desktopShortcut }.forEach { app ->
             Column(
                 modifier = Modifier.fillMaxWidth().height(70.dp * settings.iconScale)
                     .background(if (selected == app.id) Color(0x775B6CA8) else Color.Transparent, RoundedCornerShape(4.dp))
@@ -215,9 +219,16 @@ private fun Wallpaper(uri: String?) {
 }
 
 @Composable
-private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (String, Boolean) -> Unit, onOpen: (String) -> Unit) {
+private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, recent: List<String>, onPin: (String, Boolean) -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var power by remember { mutableStateOf(false) }
+    var launchError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    fun openExternal(intent: Intent) {
+        try { context.startActivity(intent); launchError = null }
+        catch (_: ActivityNotFoundException) { launchError = "No Android app is available for this action." }
+        catch (_: SecurityException) { launchError = "Android did not permit this action." }
+    }
     Surface(modifier.border(1.dp, Color(0xFF7784AE), RoundedCornerShape(6.dp)), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
         Column(Modifier.heightIn(max = 360.dp)) {
             Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF404D78), Color(0xFF555384)))).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -228,7 +239,7 @@ private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (
             Row(Modifier.weight(1f, fill = false)) {
                 Column(Modifier.weight(1f).padding(8.dp).verticalScroll(rememberScrollState())) {
                     OutlinedTextField(query, { query = it }, label = { Text("Search apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("APPLICATIONS", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                    Text("ALL APPLICATIONS", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
                     val results = AppRegistry.search(query)
                     if (results.isEmpty()) Text("No matching apps", modifier = Modifier.padding(8.dp), color = Muted)
                     results.forEach { app ->
@@ -239,11 +250,24 @@ private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (
                     }
                 }
                 Column(Modifier.width(150.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp).verticalScroll(rememberScrollState())) {
+                    if (recent.isNotEmpty() && query.isBlank()) {
+                        Text("RECENT", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        recent.mapNotNull(AppRegistry::find).forEach { app ->
+                            TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("${app.icon}  ${app.name}", maxLines = 1) }
+                        }
+                        HorizontalDivider()
+                    }
                     Text("PINNED", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     AppRegistry.apps.filter { it.id in settings.pins }.forEach { app ->
                         TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("${app.icon}  ${app.name}", maxLines = 1, fontSize = 14.sp * settings.menuTextScale) }
                     }
                     HorizontalDivider()
+                    TextButton(onClick = { onOpen("files") }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("▣  Files") }
+                    TextButton(onClick = { openExternal(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("◉  Browser") }
+                    TextButton(onClick = { openExternal(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("↓  Downloads") }
+                    TextButton(onClick = { openExternal(Intent(Settings.ACTION_SETTINGS)) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⚙  Android settings", maxLines = 1) }
+                    launchError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    Text("App & game discovery: not available", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { onOpen("settings") }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⚙  Settings", fontSize = 14.sp * settings.menuTextScale) }
                     TextButton(onClick = { power = !power }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) { Text("⏻  Power", fontSize = 14.sp * settings.menuTextScale) }
                     if (power) Text("Use Android's device controls to power off or restart.", style = MaterialTheme.typography.bodySmall)

@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 mouseView.value = mouse
                 onDispose { if (mouse != null) root.removeView(mouse); mouseView.value = null }
             }
-            SideEffect { mouseView.value?.configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle) }
+            SideEffect { mouseView.value?.configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft) }
             OblivionTheme(darkTheme = state.dark) { DesktopScreen(preferences = preferences, settings = state) }
         }
     }

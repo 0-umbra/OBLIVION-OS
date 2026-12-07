@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.catch
 import java.io.IOException
 
 private val Context.desktopStore by preferencesDataStore(name = "desktop_preferences")
-data class DesktopPreferences(val dark: Boolean = true, val wallpaper: String? = null, val pins: Set<String> = defaults(), val folder: String? = null, val virtualMouse: Boolean = true, val cursorSize: Float = 1f, val cursorSensitivity: Float = 1.5f, val cursorStyle: Int = 0, val iconScale: Float = 1f, val desktopTextScale: Float = 1f, val menuTextScale: Float = 1f, val taskbarScale: Float = 1f)
+data class DesktopPreferences(val dark: Boolean = true, val wallpaper: String? = null, val pins: Set<String> = defaults(), val folder: String? = null, val virtualMouse: Boolean = true, val cursorSize: Float = 1f, val cursorSensitivity: Float = 1.5f, val cursorStyle: Int = 0, val iconScale: Float = 1f, val desktopTextScale: Float = 1f, val menuTextScale: Float = 1f, val taskbarScale: Float = 1f, val mousePanel: Boolean = true, val panelLeft: Boolean = false)
 fun defaults(): Set<String> = AppRegistry.apps.filter { it.pinnedByDefault }.map { it.id }.toSet()
 fun safeScale(value: Float?, default: Float, min: Float, max: Float): Float = if (value == null || !value.isFinite()) default else value.coerceIn(min, max)
 fun validPins(ids: Set<String>): Set<String> = ids.filter { AppRegistry.find(it) != null }.toSet()
@@ -27,11 +27,13 @@ class DesktopPreferencesRepository(private val context: Context) {
     private val desktopTextKey = floatPreferencesKey("desktop_text")
     private val menuTextKey = floatPreferencesKey("menu_text")
     private val taskbarScaleKey = floatPreferencesKey("taskbar_scale")
+    private val mousePanelKey = booleanPreferencesKey("mouse_panel")
+    private val panelLeftKey = booleanPreferencesKey("panel_left")
     private val pinsKey = stringSetPreferencesKey("pins")
     val preferences: Flow<DesktopPreferences> = context.desktopStore.data.catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }.map { p ->
         DesktopPreferences(p[themeKey] ?: true, p[wallpaperKey], validPins(p[pinsKey] ?: defaults()), p[folderKey], p[mouseKey] ?: true,
             safeScale(p[cursorSizeKey], 1f, .7f, 1.8f), safeScale(p[sensitivityKey], 1.5f, .5f, 3f), (p[cursorStyleKey] ?: 0).coerceIn(0, 2),
-            safeScale(p[iconScaleKey], 1f, .8f, 1.3f), safeScale(p[desktopTextKey], 1f, .8f, 1.25f), safeScale(p[menuTextKey], 1f, .8f, 1.25f), safeScale(p[taskbarScaleKey], 1f, .8f, 1.25f))
+            safeScale(p[iconScaleKey], 1f, .8f, 1.3f), safeScale(p[desktopTextKey], 1f, .8f, 1.25f), safeScale(p[menuTextKey], 1f, .8f, 1.25f), safeScale(p[taskbarScaleKey], 1f, .8f, 1.25f), p[mousePanelKey] ?: true, p[panelLeftKey] ?: false)
     }
     suspend fun setScale(name: String, value: Float) {
         val (key, min, max) = when (name) {
@@ -51,6 +53,8 @@ class DesktopPreferencesRepository(private val context: Context) {
         listOf(cursorSizeKey, sensitivityKey, iconScaleKey, desktopTextKey, menuTextKey, taskbarScaleKey).forEach { p.remove(it) }
         p.remove(cursorStyleKey)
     } }
+    suspend fun setMousePanel(value: Boolean) { context.desktopStore.edit { it[mousePanelKey] = value } }
+    suspend fun setPanelLeft(value: Boolean) { context.desktopStore.edit { it[panelLeftKey] = value } }
     suspend fun setVirtualMouse(value: Boolean) { context.desktopStore.edit { it[mouseKey] = value } }
     suspend fun setDark(value: Boolean) { context.desktopStore.edit { it[themeKey] = value } }
     suspend fun setWallpaper(value: String?) { context.desktopStore.edit { if (value == null) it.remove(wallpaperKey) else it[wallpaperKey] = value } }

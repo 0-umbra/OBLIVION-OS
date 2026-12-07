@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -28,6 +29,38 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     private var sensitivity = 1.5f
     private var cursorScale = 1f
     private var cursorStyle = 0
+    private var panelVisible = true
+    private var panelLeft = false
+    private var panelPointer = -1
+    private var panelButton = -1
+    private var panelGesture = false
+    private var movementPointer = -1
+    private val panelRect = RectF()
+    private fun buttonRect(index: Int): RectF {
+        val side = 46 * density
+        val left = if (panelLeft) 8 * density else width - 8 * density - side
+        val top = (height - 55 * density - side * 4).coerceAtLeast(0f) + side * index
+        panelRect.set(left, top, left + side, top + side)
+        return panelRect
+    }
+    private fun panelHit(x: Float, y: Float): Int {
+        if (!panelVisible) return -1
+        return (0..3).firstOrNull { buttonRect(it).contains(x, y) } ?: -1
+    }
+    private fun pressPanel(index: Int, pointer: Int) {
+        panelGesture = true; panelPointer = pointer; panelButton = index
+        when (index) {
+            0 -> if (!held) { downTime = SystemClock.uptimeMillis(); held = true; sendTouch(MotionEvent.ACTION_DOWN) }
+            1 -> sendClick(true)
+            2 -> sendScroll(1f)
+            3 -> sendScroll(-1f)
+        }
+        invalidate()
+    }
+    private fun finishPanel(cancel: Boolean) {
+        if (panelButton == 0) releaseDrag(cancel)
+        panelPointer = -1; panelButton = -1; invalidate()
+    }
     private val ownLocation = IntArray(2)
     private val targetLocation = IntArray(2)
     private val path = Path()
@@ -37,7 +70,9 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         for (i in 0 until event.pointerCount) sum += event.getY(i)
         return sum / event.pointerCount
     }
-    fun configure(size: Float, speed: Float, style: Int) {
+    fun configure(size: Float, speed: Float, style: Int, showPanel: Boolean = true, left: Boolean = false) {
+        if (!showPanel && panelPointer != -1) finishPanel(true)
+        panelVisible = showPanel; panelLeft = left
         cursorScale = size.coerceIn(.7f, 1.8f)
         sensitivity = speed.coerceIn(.5f, 3f)
         cursorStyle = style.coerceIn(0, 2)
@@ -50,6 +85,17 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (panelVisible) {
+            val labels = arrayOf("L", "R", "↑", "↓")
+            for (i in labels.indices) {
+                val rect = buttonRect(i)
+                paint.color = if (panelButton == i) Color.rgb(121, 112, 184) else Color.argb(225, 40, 45, 65)
+                canvas.drawRoundRect(rect, 6 * density, 6 * density, paint)
+                paint.color = Color.WHITE; paint.textSize = 19 * density; paint.textAlign = Paint.Align.CENTER
+                canvas.drawText(labels[i], rect.centerX(), rect.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
+            }
+            paint.textAlign = Paint.Align.LEFT
+        }
         val point = cursor ?: return
         val d = density * cursorScale
         if (cursorStyle == 2) {
@@ -70,22 +116,47 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                panelGesture = false; movementPointer = -1
+                val hit = panelHit(event.x, event.y)
+                if (hit >= 0) { pressPanel(hit, event.getPointerId(0)); return true }
                 startX = event.x; startY = event.y; lastX = event.x; lastY = event.y
                 moved = false; multi = false; pressStarted = event.eventTime
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (panelGesture) {
+                    if (panelButton == 0 && movementPointer == -1) {
+                        movementPointer = event.getPointerId(event.actionIndex)
+                        lastX = event.getX(event.actionIndex); lastY = event.getY(event.actionIndex)
+                    }
+                    return true
+                }
                 multi = true
                 releaseDrag(cancel = true)
                 lastY = centroidY(event)
                 return true
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                if (panelGesture) {
+                    val released = event.getPointerId(event.actionIndex)
+                    if (released == panelPointer) finishPanel(false)
+                    if (released == movementPointer) movementPointer = -1
+                    return true
+                }
                 val remaining = if (event.actionIndex == 0) 1 else 0
                 if (remaining < event.pointerCount) lastY = event.getY(remaining)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (panelGesture) {
+                    val index = event.findPointerIndex(movementPointer)
+                    if (held && index >= 0) {
+                        val x = event.getX(index); val y = event.getY(index)
+                        cursor = cursor?.move((x - lastX) * sensitivity, (y - lastY) * sensitivity, width.toFloat(), height.toFloat())
+                        lastX = x; lastY = y; sendTouch(MotionEvent.ACTION_MOVE); invalidate()
+                    }
+                    return true
+                }
                 if (multi || event.pointerCount > 1) {
                     multi = true
                     val y = centroidY(event)
@@ -109,6 +180,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                if (panelGesture) { finishPanel(false); panelGesture = false; movementPointer = -1; return true }
                 if (held) releaseDrag(cancel = false)
                 else if (!moved && !multi) {
                     sendClick(event.eventTime - pressStarted >= android.view.ViewConfiguration.getLongPressTimeout())
@@ -116,7 +188,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 }
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> { releaseDrag(cancel = true); return true }
+            MotionEvent.ACTION_CANCEL -> { if (panelGesture) finishPanel(true) else releaseDrag(cancel = true); panelGesture = false; movementPointer = -1; return true }
         }
         return true
     }
