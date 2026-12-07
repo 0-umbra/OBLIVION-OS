@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.provider.DocumentsContract
+import com.oblivion.os.apps.FileNavigation
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -15,13 +16,14 @@ import kotlinx.coroutines.withContext
 data class FileEntry(val uri: Uri, val name: String, val folder: Boolean, val size: Long, val mime: String?)
 class FilesViewModel(app: Application) : AndroidViewModel(app) {
     var entries by mutableStateOf<List<FileEntry>>(emptyList()); private set
-    var path by mutableStateOf<List<Uri>>(emptyList()); private set
+    private var navigation by mutableStateOf(FileNavigation())
+    val path: List<Uri> get() = navigation.path.map(Uri::parse)
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     private var generation = 0
-    fun select(uri: Uri) { val root = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)); path = listOf(root); load(root) }
-    fun enter(entry: FileEntry) { if (entry.folder) { path = path + entry.uri; load(entry.uri) } }
-    fun back() { if (path.size > 1) { path = path.dropLast(1); load(path.last()) } }
+    fun select(uri: Uri) { val root = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)); navigation = navigation.select(root.toString()); load(root) }
+    fun enter(entry: FileEntry) { if (entry.folder) { navigation = navigation.enter(entry.uri.toString()); load(entry.uri) } }
+    fun back() { if (path.size > 1) { navigation = navigation.back(); load(path.last()) } }
     fun report(message: String) { error = message }
     private fun load(uri: Uri) {
         val version = ++generation
