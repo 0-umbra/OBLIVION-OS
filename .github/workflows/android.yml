@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,18 +16,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Diagnose previous SDK setup failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api repos/${{ github.repository }}/actions/jobs/146503363580/logs > /tmp/previous-job.log; then
-            grep -iE 'error|failed|exception' /tmp/previous-job.log | tail -10 | while IFS= read -r line; do
-              echo "::warning::${line//%/%25}"
-            done
-          else
-            echo "::warning::Could not retrieve previous job log from runner"
-          fi
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK and run unit tests
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest
