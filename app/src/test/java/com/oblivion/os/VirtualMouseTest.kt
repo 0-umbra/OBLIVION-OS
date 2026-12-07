@@ -3,6 +3,7 @@ package com.oblivion.os
 import android.content.Context
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.InputDevice
 import android.view.View
 import com.oblivion.os.input.VirtualCursor
 import com.oblivion.os.input.VirtualMouseView
@@ -58,5 +59,16 @@ class VirtualMouseTest {
         send(MotionEvent.ACTION_DOWN, x, padY); send(MotionEvent.ACTION_MOVE, x + 20 * density, padY); send(MotionEvent.ACTION_UP, x + 20 * density, padY)
         send(MotionEvent.ACTION_DOWN, x, buttonY); send(MotionEvent.ACTION_UP, x, buttonY)
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), target.events.map { it.first })
+    }
+    @Test fun physicalMouseIsNotCapturedByTouchpad() {
+        val context = RuntimeEnvironment.getApplication()
+        val density = context.resources.displayMetrics.density
+        val target = Target(context).apply { layout(0, 0, 1000, 600) }
+        val pad = VirtualMouseView(context, target).apply { layout(0, 0, 1000, 600) }
+        val event = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 1000 - 100 * density, 600 - 110 * density, 0)
+        event.source = InputDevice.SOURCE_MOUSE
+        assertFalse(pad.dispatchTouchEvent(event))
+        event.recycle()
+        assertTrue(target.events.isEmpty())
     }
 }

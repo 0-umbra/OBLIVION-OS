@@ -52,6 +52,8 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         paint.style = Paint.Style.FILL; paint.color = Color.WHITE; canvas.drawPath(path, paint)
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // A physical mouse remains a normal desktop input, not a touchpad gesture.
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (dragButton.contains(event.x, event.y)) { toggleDrag(); return true }
