@@ -1,0 +1,24 @@
+package com.oblivion.os.viewmodel
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.oblivion.os.data.DesktopPreferences
+import com.oblivion.os.data.DesktopPreferencesRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = DesktopPreferencesRepository(app)
+    val preferences = repo.preferences.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DesktopPreferences())
+    var error by mutableStateOf<String?>(null); private set
+    private fun save(block: suspend () -> Unit) { viewModelScope.launch { try { block(); error = null } catch (_: Exception) { error = "Could not save preference." } } }
+    fun dark(value: Boolean) = save { repo.setDark(value) }
+    fun wallpaper(uri: String?) = save { repo.setWallpaper(uri) }
+    fun folder(uri: String) = save { repo.setFolder(uri) }
+    fun pin(id: String, value: Boolean) = save { repo.setPinned(id, value) }
+}

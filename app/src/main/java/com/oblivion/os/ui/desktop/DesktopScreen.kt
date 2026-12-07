@@ -1,6 +1,14 @@
 package com.oblivion.os.ui.desktop
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +30,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.oblivion.os.apps.AppRegistry
 import com.oblivion.os.apps.CalculatorScreen
 import com.oblivion.os.apps.NotesScreen
+import com.oblivion.os.apps.SettingsScreen
+import com.oblivion.os.apps.FilesScreen
+import com.oblivion.os.data.DesktopPreferences
+import com.oblivion.os.viewmodel.PreferencesViewModel
 import com.oblivion.os.ui.theme.*
 import com.oblivion.os.viewmodel.DesktopViewModel
 import com.oblivion.os.viewmodel.WindowViewModel
@@ -31,7 +43,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun DesktopScreen(viewModel: DesktopViewModel = viewModel(), windows: WindowViewModel = viewModel()) {
+fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreferences, viewModel: DesktopViewModel = viewModel(), windows: WindowViewModel = viewModel()) {
     val menuOpen = viewModel.state.isStartMenuOpen
     val active = windows.state.activeId
     BackHandler(enabled = menuOpen || active != null) {
@@ -46,6 +58,7 @@ fun DesktopScreen(viewModel: DesktopViewModel = viewModel(), windows: WindowView
         val compact = maxWidth < 600.dp
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                Wallpaper(settings.wallpaper)
                 Column(Modifier.align(Alignment.TopStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("OBLIVION OS", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
                     AppRegistry.apps.forEach { app ->
@@ -58,7 +71,7 @@ fun DesktopScreen(viewModel: DesktopViewModel = viewModel(), windows: WindowView
                     val app = AppRegistry.find(window.appId)
                     if (app != null) {
                         val size = if (compact || window.maximized) Modifier.fillMaxSize() else Modifier.fillMaxWidth(.72f).fillMaxHeight(.85f).align(Alignment.Center)
-                        Surface(modifier = size.padding(if (compact || window.maximized) 0.dp else 8.dp).border(1.dp, Violet, RoundedCornerShape(8.dp)).clickable { windows.open(app.id) }, color = Panel, shape = RoundedCornerShape(8.dp)) {
+                        Surface(modifier = size.padding(if (compact || window.maximized) 0.dp else 8.dp).border(1.dp, Violet, RoundedCornerShape(8.dp)).clickable { windows.open(app.id) }, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp)) {
                             Column {
                                 Row(Modifier.fillMaxWidth().height(52.dp).background(Color(0xFF282A37)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${app.icon}   ${app.name}", color = Color.White, modifier = Modifier.weight(1f))
@@ -66,14 +79,14 @@ fun DesktopScreen(viewModel: DesktopViewModel = viewModel(), windows: WindowView
                                     if (!compact) TextButton(onClick = { windows.maximize(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text(if (window.maximized) "❐" else "□") }
                                     TextButton(onClick = { windows.close(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text("×", fontSize = 22.sp) }
                                 }
-                                when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen() }
+                                when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen(); "settings" -> SettingsScreen(preferences, settings); "files" -> FilesScreen(preferences, settings.folder) }
                             }
                         }
                     }
                 }
                 if (menuOpen) {
                     Box(Modifier.fillMaxSize().clickable { viewModel.closeStartMenu() })
-                    StartMenu(Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = 420.dp).fillMaxWidth(), onOpen = { windows.open(it); viewModel.closeStartMenu() })
+                    StartMenu(Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = 520.dp).fillMaxWidth(), settings, preferences::pin, onOpen = { windows.open(it); viewModel.closeStartMenu() })
                 }
             }
             Taskbar(menuOpen, viewModel::toggleStartMenu, windows)
@@ -82,24 +95,54 @@ fun DesktopScreen(viewModel: DesktopViewModel = viewModel(), windows: WindowView
 }
 
 @Composable
-private fun StartMenu(modifier: Modifier, onOpen: (String) -> Unit) {
+private fun Wallpaper(uri: String?) {
+    val context = LocalContext.current
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, uri) {
+        value = if (uri == null) null else withContext(Dispatchers.IO) {
+            try {
+                val parsed = Uri.parse(uri)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }?.asImageBitmap()
+            } catch (_: Exception) { null }
+        }
+    }
+    image?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+}
+
+@Composable
+private fun StartMenu(modifier: Modifier, settings: DesktopPreferences, onPin: (String, Boolean) -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    Surface(modifier.border(1.dp, Color(0xFF535366), RoundedCornerShape(12.dp)), shape = RoundedCornerShape(12.dp), color = Panel) {
-        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
-            Text("OBLIVION OS", color = Violet, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(query, { query = it }, label = { Text("Search apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(12.dp))
-            Text("APPLICATIONS", color = Muted, fontSize = 11.sp, letterSpacing = 1.sp)
-            val results = AppRegistry.search(query)
-            if (results.isEmpty()) Text("No matching apps", modifier = Modifier.padding(vertical = 16.dp), color = Muted)
-            results.forEach { app ->
-                TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${app.icon}    ${app.name}  ·  ${app.category}", modifier = Modifier.fillMaxWidth()) }
+    var expanded by remember { mutableStateOf(false) }
+    var power by remember { mutableStateOf(false) }
+    Surface(modifier.border(1.dp, Color(0xFF535366), RoundedCornerShape(12.dp)), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.heightIn(max = 480.dp)) {
+            Column(Modifier.width(if (expanded) 120.dp else 52.dp).padding(vertical = 8.dp)) {
+                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(if (expanded) "‹  Collapse" else "☰") }
+                Text(if (expanded) "  Local user" else "  ◉", modifier = Modifier.height(48.dp))
+                TextButton(onClick = { onOpen("settings") }, contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(if (expanded) "⚙  Settings" else "⚙") }
+                TextButton(onClick = { power = !power }, contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(if (expanded) "⏻  Power" else "⏻") }
             }
-            if (query.isBlank()) {
-                Text("PINNED", color = Muted, fontSize = 11.sp, letterSpacing = 1.sp)
-                AppRegistry.apps.filter { it.pinnedByDefault }.forEach { app ->
-                    OutlinedButton(onClick = { onOpen(app.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("${app.icon}  ${app.name}") }
+            Column(Modifier.weight(1f).padding(8.dp).verticalScroll(rememberScrollState())) {
+                Text("OBLIVION OS", color = Violet, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                if (power) Text("Device power controls are managed by Android.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(query, { query = it }, label = { Text("Search apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("APPLICATIONS", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                val results = AppRegistry.search(query)
+                if (results.isEmpty()) Text("No matching apps", modifier = Modifier.padding(vertical = 16.dp), color = Muted)
+                results.forEach { app ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onOpen(app.id) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("${app.icon}  ${app.name}", modifier = Modifier.fillMaxWidth()) }
+                        TextButton(onClick = { onPin(app.id, app.id !in settings.pins) }, contentPadding = PaddingValues(horizontal = 2.dp)) { Text(if (app.id in settings.pins) "Unpin" else "Pin", fontSize = 11.sp) }
+                    }
+                }
+                if (query.isBlank()) {
+                    Text("PINNED", color = Muted, fontSize = 11.sp)
+                    AppRegistry.apps.filter { it.id in settings.pins }.forEach { app ->
+                        OutlinedButton(onClick = { onOpen(app.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("${app.icon}  ${app.name}") }
+                    }
                 }
             }
         }
