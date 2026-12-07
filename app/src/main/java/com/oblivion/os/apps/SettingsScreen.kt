@@ -47,8 +47,32 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
                 TextButton(onClick = { model.panelLeft(false) }, enabled = preferences.panelLeft) { Text("Panel right") }
             }
             Text("Hold L and move with another finger to drag. Tap R, ↑ or ↓ at the pointer.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = model::resetPanelPosition) { Text("Reset panel position") }
+            Text("Button size")
+            Slider(value = preferences.buttonSize, onValueChange = { model.scale("buttonSize", it) }, valueRange = .75f..1.15f)
+            Text("Button spacing")
+            Slider(value = preferences.buttonSpacing, onValueChange = { model.scale("buttonSpacing", it) }, valueRange = 0f..6f)
+            Text("Button opacity")
+            Slider(value = preferences.buttonOpacity, onValueChange = { model.scale("buttonOpacity", it) }, valueRange = .3f..1f)
+            Text("Handle opacity")
+            Slider(value = preferences.handleOpacity, onValueChange = { model.scale("handleOpacity", it) }, valueRange = .3f..1f)
+        }
+        Text("Mouse wheel", style = MaterialTheme.typography.titleMedium)
+        Text("Scroll speed")
+        Slider(value = preferences.scrollSpeed, onValueChange = { model.scale("scrollSpeed", it) }, valueRange = .5f..2f)
+        Text("Scroll sensitivity")
+        Slider(value = preferences.scrollSensitivity, onValueChange = { model.scale("scrollSensitivity", it) }, valueRange = .5f..2f)
+        Text("Scroll acceleration")
+        Slider(value = preferences.scrollAcceleration, onValueChange = { model.scale("scrollAcceleration", it) }, valueRange = .5f..2f)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Smooth scroll release", modifier = Modifier.weight(1f))
+            Switch(checked = preferences.smoothScroll, onCheckedChange = model::smoothScroll)
         }
         Text("Cursor", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Show cursor", modifier = Modifier.weight(1f))
+            Switch(checked = preferences.cursorVisible, onCheckedChange = model::cursorVisible)
+        }
         Text("Size")
         Slider(value = preferences.cursorSize, onValueChange = { model.scale("cursorSize", it) }, valueRange = .7f..1.8f)
         Text("Sensitivity")
