@@ -16,12 +16,19 @@ import kotlinx.coroutines.withContext
 data class FileEntry(val uri: Uri, val name: String, val folder: Boolean, val size: Long?, val mime: String?, val modified: Long = 0, val flags: Int = 0) {
     val canRename: Boolean get() = flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0
     val canDelete: Boolean get() = flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE != 0
+    val canCopy: Boolean get() = !folder && flags and DocumentsContract.Document.FLAG_SUPPORTS_COPY != 0
+    val canMove: Boolean get() = !folder && flags and DocumentsContract.Document.FLAG_SUPPORTS_MOVE != 0
+}
+data class FileClipboard(val entry: FileEntry, val parent: Uri, val move: Boolean) {
+    fun supportsTarget(target: Uri, writable: Boolean): Boolean = writable && entry.uri.authority == target.authority && (if (move) entry.canMove else entry.canCopy)
 }
 class FilesViewModel(app: Application) : AndroidViewModel(app) {
     var entries by mutableStateOf<List<FileEntry>>(emptyList()); private set
     private var navigation by mutableStateOf(FileNavigation())
     val path: List<Uri> get() = navigation.path.map(Uri::parse)
+    var clipboard by mutableStateOf<FileClipboard?>(null); private set
     var canCreate by mutableStateOf(false); private set
+    val canPaste: Boolean get() = path.lastOrNull()?.let { target -> clipboard?.supportsTarget(target, canCreate) } == true
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     private var generation = 0
@@ -29,6 +36,30 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     fun enter(entry: FileEntry) { if (entry.folder) { navigation = navigation.enter(entry.uri.toString()); load(entry.uri) } }
     fun back() { if (path.size > 1) { navigation = navigation.back(); load(path.last()) } }
     fun report(message: String) { error = message }
+    fun copy(entry: FileEntry, move: Boolean) {
+        val parent = path.lastOrNull() ?: return
+        if (if (move) entry.canMove else entry.canCopy) clipboard = FileClipboard(entry, parent, move)
+        else error = "This provider does not support that operation."
+    }
+    fun paste() {
+        val target = path.lastOrNull() ?: return
+        val item = clipboard ?: return
+        if (!item.supportsTarget(target, canCreate) || loading) { error = "Paste is unavailable for this folder."; return }
+        if (entries.any { it.name == item.entry.name }) { error = "An item with that name already exists."; return }
+        viewModelScope.launch {
+            loading = true; error = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val resolver = getApplication<Application>().contentResolver
+                    val result = if (item.move) DocumentsContract.moveDocument(resolver, item.entry.uri, item.parent, target)
+                        else DocumentsContract.copyDocument(resolver, item.entry.uri, target)
+                    checkNotNull(result) { "Provider did not complete the operation." }
+                }
+                if (item.move && clipboard == item) clipboard = null
+                if (path.lastOrNull() == target) load(target) else loading = false
+            } catch (_: Exception) { loading = false; error = "Paste failed. Check access, provider support and available space." }
+        }
+    }
     fun createFolder(name: String) {
         if (!validDocumentName(name) || !canCreate || path.isEmpty() || loading) { error = "Folder name or permission is invalid."; return }
         if (entries.any { it.name == name }) { error = "An item with that name already exists."; return }

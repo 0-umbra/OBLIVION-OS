@@ -64,6 +64,7 @@ fun FilesScreen(preferences: PreferencesViewModel, folder: String?, model: Files
             Button(onClick = { picker.launch(null) }) { Text("Choose folder") }
             TextButton(onClick = { menu = null; model.back() }, enabled = model.path.size > 1) { Text("Up") }
             if (model.canCreate) TextButton(onClick = { name = ""; create = true }, enabled = !model.loading) { Text("New folder") }
+            if (model.canPaste) TextButton(onClick = model::paste, enabled = !model.loading) { Text("Paste") }
         }
         if (model.path.isEmpty()) Text("Choose a folder to browse files you grant access to.")
         else Text("Granted folder  /  ${model.path.size - 1} levels deep", style = MaterialTheme.typography.bodySmall)
@@ -86,6 +87,8 @@ fun FilesScreen(preferences: PreferencesViewModel, folder: String?, model: Files
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             TextButton(onClick = { open(entry) }) { Text("Open") }
                             if (!entry.folder) TextButton(onClick = { open(entry, true) }) { Text("Open with") }
+                            if (entry.canCopy) TextButton(onClick = { model.copy(entry, false); menu = null }) { Text("Copy") }
+                            if (entry.canMove) TextButton(onClick = { model.copy(entry, true); menu = null }) { Text("Cut") }
                             if (entry.canRename) TextButton(onClick = { name = entry.name; rename = entry; menu = null }) { Text("Rename") }
                             if (entry.canDelete) TextButton(onClick = { delete = entry; menu = null }) { Text("Delete") }
                             TextButton(onClick = { properties = entry; menu = null }) { Text("Info") }
