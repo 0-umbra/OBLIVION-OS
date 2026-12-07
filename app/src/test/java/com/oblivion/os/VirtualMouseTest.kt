@@ -29,6 +29,29 @@ class VirtualMouseTest {
     private fun send(view: View, down: Long, time: Long, action: Int, x: Float, y: Float) {
         MotionEvent.obtain(down, time, action, x, y, 0).also { view.dispatchTouchEvent(it); it.recycle() }
     }
+    @Test fun handleTapOpensAndDragClampsWithoutMouseClick() {
+        val context = RuntimeEnvironment.getApplication()
+        val target = Target(context).apply { layout(0, 0, 1000, 600) }
+        var opens = 0
+        var position: Pair<Float, Float>? = null
+        val view = VirtualMouseView(context, target).apply {
+            layout(0, 0, 1000, 600)
+            configure(1f, 1.5f, 0, hx = 0f, hy = 0f)
+            onPanelToggle = { opens++ }
+            onHandleMove = { x, y -> position = x to y }
+        }
+        val d = context.resources.displayMetrics.density
+        send(view, 0, 0, MotionEvent.ACTION_DOWN, 10 * d, 10 * d)
+        send(view, 0, 10, MotionEvent.ACTION_UP, 10 * d, 10 * d)
+        assertEquals(1, opens)
+        send(view, 20, 20, MotionEvent.ACTION_DOWN, 10 * d, 10 * d)
+        send(view, 20, 30, MotionEvent.ACTION_MOVE, 2000f, 2000f)
+        send(view, 20, 40, MotionEvent.ACTION_UP, 2000f, 2000f)
+        assertEquals(1f, position!!.first, .001f)
+        assertEquals(1f, position!!.second, .001f)
+        assertEquals(1, opens)
+        assertTrue(target.events.isEmpty())
+    }
     @Test fun cursorClampsToWindowBounds() {
         assertEquals(VirtualCursor(0f, 99f), VirtualCursor(40f, 40f).move(-100f, 1000f, 200f, 100f))
     }

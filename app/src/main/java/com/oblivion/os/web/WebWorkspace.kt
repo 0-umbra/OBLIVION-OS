@@ -13,6 +13,16 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +59,9 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            setBackgroundColor(android.graphics.Color.WHITE)
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
@@ -106,34 +119,62 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
             web.webChromeClient = null; web.webViewClient = WebViewClient(); web.destroy()
         }
     }
+    fun navigate() {
+        val url = webAddress(address)
+        if (url != null) { message = null; web.loadUrl(url) }
+        else message = "Enter an HTTP or HTTPS address or a search."
+    }
+    var actionsOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().height(38.dp).background(MaterialTheme.colorScheme.surfaceVariant).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             model.state.tabs.forEach { tab ->
-                TextButton(onClick = { model.select(tab.id) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (tab.id == active.id) "• ${tab.title}" else tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(onClick = { model.select(tab.id) }, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.widthIn(max = 160.dp)) {
+                    Text(if (tab.id == active.id) "• ${tab.title}" else tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (model.state.tabs.size > 1) TextButton(onClick = { model.close(tab.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("×") }
             }
-            TextButton(onClick = model::add, enabled = model.state.tabs.size < 3) { Text("+ tab") }
+            TextButton(onClick = model::add, enabled = model.state.tabs.size < 3, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+ tab") }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            TextButton(onClick = { web.goBack() }, enabled = canBack, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) { Text("‹") }
-            TextButton(onClick = { web.goForward() }, enabled = canForward, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) { Text("›") }
-            TextButton(onClick = { web.reload() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) { Text("↻") }
-            TextButton(onClick = { web.loadUrl(WEB_HOME) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) { Text("⌂") }
-            OutlinedTextField(address, { address = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Address or search") })
-            TextButton(onClick = { val url = webAddress(address); if (url != null) { message = null; web.loadUrl(url) } else message = "Enter an HTTP or HTTPS address or a search." }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(44.dp)) { Text("Go") }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 420.dp
+            Column {
+                Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { web.goBack() }, enabled = canBack, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("‹") }
+                    TextButton(onClick = { web.goForward() }, enabled = canForward, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("›") }
+                    if (!compact) {
+                        TextButton(onClick = { web.reload() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("↻") }
+                        TextButton(onClick = { web.loadUrl(WEB_HOME) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("⌂") }
+                    }
+                    BasicTextField(value = address, onValueChange = { address = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { navigate() }),
+                        modifier = Modifier.weight(1f).height(34.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 7.dp),
+                        decorationBox = { inner -> Box { if (address.isBlank()) Text("Address or search", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); inner() } })
+                    TextButton(onClick = { navigate() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(38.dp)) { Text("Go") }
+                    Box {
+                        TextButton(onClick = { actionsOpen = true }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("⋮") }
+                        DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                            if (compact) {
+                                DropdownMenuItem(text = { Text("Reload") }, onClick = { actionsOpen = false; web.reload() })
+                                DropdownMenuItem(text = { Text("Home") }, onClick = { actionsOpen = false; web.loadUrl(WEB_HOME) })
+                            }
+                            DropdownMenuItem(text = { Text("Zoom out") }, onClick = { actionsOpen = false; web.zoomOut() })
+                            DropdownMenuItem(text = { Text("Zoom in") }, onClick = { actionsOpen = false; web.zoomIn() })
+                            DropdownMenuItem(text = { Text("Downloads") }, onClick = {
+                                actionsOpen = false
+                                try { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                catch (_: ActivityNotFoundException) { message = "Android Downloads is unavailable." }
+                                catch (_: SecurityException) { message = "Android Downloads is unavailable." }
+                            })
+                            DropdownMenuItem(text = { Text("Clear web data") }, onClick = { actionsOpen = false; confirmClear = true })
+                        }
+                    }
+                }
+            }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            TextButton(onClick = { web.zoomOut() }) { Text("− Zoom") }
-            TextButton(onClick = { web.zoomIn() }) { Text("+ Zoom") }
-            TextButton(onClick = {
-                try { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                catch (_: ActivityNotFoundException) { message = "Android Downloads is unavailable." }
-                catch (_: SecurityException) { message = "Android Downloads is unavailable." }
-            }) { Text("Downloads") }
-            TextButton(onClick = { confirmClear = true }) { Text("Clear history, cache & cookies") }
-        }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) }
         AndroidView(factory = { web }, modifier = Modifier.fillMaxWidth().weight(1f))
     }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("Clear web data?") }, text = { Text("Clear this tab's navigation history and WebView cache and cookies for all sites? Website storage is not cleared.") }, confirmButton = { TextButton(onClick = { web.clearHistory(); web.clearCache(true); CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); canBack = false; canForward = false; message = "History and cache cleared; cookie removal requested."; confirmClear = false }) { Text("Clear") } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })

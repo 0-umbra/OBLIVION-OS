@@ -31,6 +31,29 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
             Button(onClick = { model.dark(true) }, enabled = !preferences.dark) { Text("Dark") }
             Button(onClick = { model.dark(false) }, enabled = preferences.dark) { Text("Light") }
         }
+        MouseControlsContent(model, preferences)
+        Text("Desktop appearance", style = MaterialTheme.typography.titleMedium)
+        Text("Icon size")
+        Slider(value = preferences.iconScale, onValueChange = { model.scale("icon", it) }, valueRange = .8f..1.3f)
+        Text("Desktop icon text")
+        Slider(value = preferences.desktopTextScale, onValueChange = { model.scale("desktopText", it) }, valueRange = .8f..1.25f)
+        Text("Start menu and app-list text")
+        Slider(value = preferences.menuTextScale, onValueChange = { model.scale("menuText", it) }, valueRange = .8f..1.25f)
+        Text("Taskbar text and icons")
+        Slider(value = preferences.taskbarScale, onValueChange = { model.scale("taskbar", it) }, valueRange = .8f..1.25f)
+        OutlinedButton(onClick = model::resetAppearance) { Text("Reset cursor and desktop appearance") }
+        Text("Desktop wallpaper", style = MaterialTheme.typography.titleMedium)
+        Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Choose image") }
+        OutlinedButton(onClick = { model.wallpaper(null) }, enabled = preferences.wallpaper != null) { Text("Restore default") }
+        model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Spacer(Modifier.height(12.dp))
+        Text("About OBLIVION OS", style = MaterialTheme.typography.titleMedium)
+        Text("Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName} · A desktop-inspired Android app, not an operating system replacement.")
+    }
+}
+
+@Composable
+fun MouseControlsContent(model: PreferencesViewModel, preferences: DesktopPreferences) {
         Text("Touch controls", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { model.virtualMouse(true) }, enabled = !preferences.virtualMouse) { Text("Virtual mouse") }
@@ -54,9 +77,12 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
             Slider(value = preferences.buttonSpacing, onValueChange = { model.scale("buttonSpacing", it) }, valueRange = 0f..6f)
             Text("Button opacity")
             Slider(value = preferences.buttonOpacity, onValueChange = { model.scale("buttonOpacity", it) }, valueRange = .3f..1f)
-            Text("Handle opacity")
-            Slider(value = preferences.handleOpacity, onValueChange = { model.scale("handleOpacity", it) }, valueRange = .3f..1f)
         }
+        TextButton(onClick = model::resetHandlePosition) { Text("Reset handle position") }
+        Text("Handle size")
+        Slider(value = preferences.handleSize, onValueChange = { model.scale("handleSize", it) }, valueRange = .75f..1.5f)
+        Text("Handle opacity")
+        Slider(value = preferences.handleOpacity, onValueChange = { model.scale("handleOpacity", it) }, valueRange = .3f..1f)
         Text("Mouse wheel", style = MaterialTheme.typography.titleMedium)
         Text("Scroll speed")
         Slider(value = preferences.scrollSpeed, onValueChange = { model.scale("scrollSpeed", it) }, valueRange = .5f..2f)
@@ -82,22 +108,4 @@ fun SettingsScreen(model: PreferencesViewModel, preferences: DesktopPreferences)
                 TextButton(onClick = { model.cursorStyle(index) }, enabled = preferences.cursorStyle != index) { Text(label) }
             }
         }
-        Text("Desktop appearance", style = MaterialTheme.typography.titleMedium)
-        Text("Icon size")
-        Slider(value = preferences.iconScale, onValueChange = { model.scale("icon", it) }, valueRange = .8f..1.3f)
-        Text("Desktop icon text")
-        Slider(value = preferences.desktopTextScale, onValueChange = { model.scale("desktopText", it) }, valueRange = .8f..1.25f)
-        Text("Start menu and app-list text")
-        Slider(value = preferences.menuTextScale, onValueChange = { model.scale("menuText", it) }, valueRange = .8f..1.25f)
-        Text("Taskbar text and icons")
-        Slider(value = preferences.taskbarScale, onValueChange = { model.scale("taskbar", it) }, valueRange = .8f..1.25f)
-        OutlinedButton(onClick = model::resetAppearance) { Text("Reset cursor and desktop appearance") }
-        Text("Desktop wallpaper", style = MaterialTheme.typography.titleMedium)
-        Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Choose image") }
-        OutlinedButton(onClick = { model.wallpaper(null) }, enabled = preferences.wallpaper != null) { Text("Restore default") }
-        model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Spacer(Modifier.height(12.dp))
-        Text("About OBLIVION OS", style = MaterialTheme.typography.titleMedium)
-        Text("Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName} · A desktop-inspired Android app, not an operating system replacement.")
-    }
 }

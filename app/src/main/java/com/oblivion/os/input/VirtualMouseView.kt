@@ -63,7 +63,11 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     private var buttonSpacing = 0f
     private var buttonOpacity = .85f
     private var handleOpacity = .85f
+    private var handleX = -1f
+    private var handleY = -1f
+    private var handleScale = 1f
     private var cursorVisible = true
+    var onHandleMove: (Float, Float) -> Unit = { _, _ -> }
     var onPanelMove: (Float, Float) -> Unit = { _, _ -> }
     var onPanelToggle: () -> Unit = {}
     private var handleGesture = false
@@ -92,10 +96,10 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         return panelRect
     }
     private fun handleRect(): RectF {
-        val side = 36 * density
+        val side = 36 * density * handleScale
         val preferred = if (anchorX() >= side + 4 * density) anchorX() - side - 4 * density else anchorX() + panelSide() + 4 * density
-        val x = preferred.coerceIn(0f, (width - side).coerceAtLeast(0f))
-        val y = anchorY().coerceIn(0f, (height - side).coerceAtLeast(0f))
+        val x = if (handleX >= 0f) handleX * (width - side).coerceAtLeast(0f) else preferred.coerceIn(0f, (width - side).coerceAtLeast(0f))
+        val y = if (handleY >= 0f) handleY * (height - side).coerceAtLeast(0f) else anchorY().coerceIn(0f, (height - side).coerceAtLeast(0f))
         handleRect.set(x, y, x + side, y + side)
         return handleRect
     }
@@ -127,11 +131,12 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         for (i in 0 until event.pointerCount) sum += event.getY(i)
         return sum / event.pointerCount
     }
-    fun configure(size: Float, speed: Float, style: Int, showPanel: Boolean = true, left: Boolean = false, wheelSpeed: Float = 1f, wheelSensitivity: Float = 1f, acceleration: Float = 1f, smooth: Boolean = true, x: Float = -1f, y: Float = -1f, buttonSize: Float = 1f, spacing: Float = 0f, opacity: Float = .85f, handleAlpha: Float = .85f, showCursor: Boolean = true) {
+    fun configure(size: Float, speed: Float, style: Int, showPanel: Boolean = true, left: Boolean = false, wheelSpeed: Float = 1f, wheelSensitivity: Float = 1f, acceleration: Float = 1f, smooth: Boolean = true, x: Float = -1f, y: Float = -1f, buttonSize: Float = 1f, spacing: Float = 0f, opacity: Float = .85f, handleAlpha: Float = .85f, showCursor: Boolean = true, hx: Float = -1f, hy: Float = -1f, handleSize: Float = 1f) {
         if (!showPanel && panelPointer != -1) finishPanel(true)
         panelVisible = showPanel; panelLeft = left
         panelX = x; panelY = y; buttonScale = buttonSize.coerceIn(.75f, 1.15f); buttonSpacing = spacing.coerceIn(0f, 6f)
         buttonOpacity = opacity.coerceIn(.3f, 1f); handleOpacity = handleAlpha.coerceIn(.3f, 1f); cursorVisible = showCursor
+        if (!handleGesture) { handleX = hx; handleY = hy }; handleScale = handleSize.coerceIn(.75f, 1.5f)
         scrollSpeed = wheelSpeed.coerceIn(.5f, 2f); scrollSensitivity = wheelSensitivity.coerceIn(.5f, 2f)
         scrollAcceleration = acceleration.coerceIn(.5f, 2f); smoothScroll = smooth
         cursorScale = size.coerceIn(.7f, 1.8f)
@@ -150,7 +155,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         paint.color = Color.argb((handleOpacity * 255).toInt(), 40, 45, 65)
         canvas.drawRoundRect(handle, 6 * density, 6 * density, paint)
         paint.color = Color.WHITE; paint.strokeWidth = 2 * density
-        for (i in 0..2) canvas.drawLine(handle.left + 9 * density, handle.top + (11 + i * 6) * density, handle.right - 9 * density, handle.top + (11 + i * 6) * density, paint)
+        for (i in 0..2) canvas.drawLine(handle.left + handle.width() * .25f, handle.top + handle.height() * (.3f + i * .18f), handle.right - handle.width() * .25f, handle.top + handle.height() * (.3f + i * .18f), paint)
         if (panelVisible) {
             val labels = arrayOf("L", "R", "↑", "↓")
             for (i in labels.indices) {
@@ -186,7 +191,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 panelGesture = false; movementPointer = -1
                 if (handleRect().contains(event.x, event.y)) {
                     handleGesture = true; handleMoved = false; handleStartX = event.x; handleStartY = event.y
-                    anchorStartX = anchorX(); anchorStartY = anchorY(); return true
+                    anchorStartX = handleRect().left; anchorStartY = handleRect().top; return true
                 }
                 val hit = panelHit(event.x, event.y)
                 if (hit >= 0) { pressPanel(hit, event.getPointerId(0)); return true }
@@ -195,6 +200,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (handleGesture) return true
                 if (panelGesture) {
                     if (panelButton == 0 && movementPointer == -1) {
                         movementPointer = event.getPointerId(event.actionIndex)
@@ -208,6 +214,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 return true
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                if (handleGesture) return true
                 if (panelGesture) {
                     val released = event.getPointerId(event.actionIndex)
                     if (released == panelPointer) finishPanel(false)
@@ -223,8 +230,10 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                     val dx = event.x - handleStartX; val dy = event.y - handleStartY
                     if (hypot(dx, dy) > 6 * density) handleMoved = true
                     if (handleMoved) {
-                        panelX = if (maxPanelX() > 0f) (anchorStartX + dx).coerceIn(0f, maxPanelX()) / maxPanelX() else 0f
-                        panelY = if (maxPanelY() > 0f) (anchorStartY + dy).coerceIn(0f, maxPanelY()) / maxPanelY() else 0f
+                        val maxX = (width - 36 * density * handleScale).coerceAtLeast(0f)
+                        val maxY = (height - 36 * density * handleScale).coerceAtLeast(0f)
+                        handleX = if (maxX > 0f) (anchorStartX + dx).coerceIn(0f, maxX) / maxX else 0f
+                        handleY = if (maxY > 0f) (anchorStartY + dy).coerceIn(0f, maxY) / maxY else 0f
                         invalidate()
                     }
                     return true
@@ -263,7 +272,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             MotionEvent.ACTION_UP -> {
                 if (handleGesture) {
                     handleGesture = false
-                    if (handleMoved) onPanelMove(panelX, panelY) else onPanelToggle()
+                    if (handleMoved) onHandleMove(handleX, handleY) else onPanelToggle()
                     return true
                 }
                 if (panelGesture) { finishPanel(false); panelGesture = false; movementPointer = -1; return true }

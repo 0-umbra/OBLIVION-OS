@@ -136,7 +136,7 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
                                     if (!compact) TextButton(onClick = { windows.maximize(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text(if (window.maximized) "❐" else "□", color = Color.White) }
                                     TextButton(onClick = { windows.close(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text("×", color = Color.White, fontSize = 22.sp) }
                                 }
-                                Box(Modifier.weight(1f)) {
+                                Box(Modifier.fillMaxWidth().weight(1f)) {
                                     when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen(); "settings" -> SettingsScreen(preferences, settings); "files" -> FilesScreen(preferences, settings.folder); "web" -> WebWorkspace() }
                                     if (!compact && !window.maximized) Text("◢", color = Violet, modifier = Modifier.align(Alignment.BottomEnd).size(36.dp).pointerInput(app.id, widthPx, heightPx) {
                                         detectDragGestures(onDragStart = { windows.open(app.id) }) { change, amount -> change.consume(); windows.resize(app.id, amount.x / widthPx, amount.y / heightPx) }

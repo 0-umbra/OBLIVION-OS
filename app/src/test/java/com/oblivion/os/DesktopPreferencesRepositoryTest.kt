@@ -13,6 +13,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class DesktopPreferencesRepositoryTest {
+    @Test fun handlePositionIsClampedPersistedAndReset() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val repo = DesktopPreferencesRepository(context)
+        repo.setPanelPosition(.2f, .3f)
+        repo.setHandlePosition(2f, -.5f)
+        repo.setScale("handleSize", 1.4f)
+        val saved = DesktopPreferencesRepository(context).preferences.first()
+        assertEquals(1f, saved.handleX, .001f)
+        assertEquals(0f, saved.handleY, .001f)
+        assertEquals(.2f, saved.panelX, .001f)
+        assertEquals(1.4f, saved.handleSize, .001f)
+        repo.setHandlePosition(Float.NaN, .4f)
+        assertEquals(1f, repo.preferences.first().handleX, .001f)
+        repo.resetHandlePosition()
+        val reset = repo.preferences.first()
+        assertEquals(-1f, reset.handleX, .001f)
+        assertEquals(-1f, reset.handleY, .001f)
+        assertEquals(.2f, reset.panelX, .001f)
+    }
     @Test fun pinsAndSettingsAreRestoredByNewRepository() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val first = DesktopPreferencesRepository(context)

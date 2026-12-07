@@ -18,6 +18,17 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.oblivion.os.apps.MouseControlsContent
 import com.oblivion.os.viewmodel.PreferencesViewModel
 import com.oblivion.os.ui.desktop.DesktopScreen
 import com.oblivion.os.ui.theme.OblivionTheme
@@ -35,6 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val preferences: PreferencesViewModel = viewModel()
             val state by preferences.preferences.collectAsStateWithLifecycle()
+            var controlsOpen by remember { mutableStateOf(false) }
             val mouseView = remember { mutableStateOf<VirtualMouseView?>(null) }
             DisposableEffect(state.virtualMouse) {
                 val root = findViewById<FrameLayout>(android.R.id.content)
@@ -47,12 +59,29 @@ class MainActivity : ComponentActivity() {
             }
             SideEffect {
                 mouseView.value?.apply {
-                    configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft, state.scrollSpeed, state.scrollSensitivity, state.scrollAcceleration, state.smoothScroll, state.panelX, state.panelY, state.buttonSize, state.buttonSpacing, state.buttonOpacity, state.handleOpacity, state.cursorVisible)
+                    configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft, state.scrollSpeed, state.scrollSensitivity, state.scrollAcceleration, state.smoothScroll, state.panelX, state.panelY, state.buttonSize, state.buttonSpacing, state.buttonOpacity, state.handleOpacity, state.cursorVisible, state.handleX, state.handleY, state.handleSize)
                     onPanelMove = preferences::panelPosition
-                    onPanelToggle = { preferences.mousePanel(!state.mousePanel) }
+                    onHandleMove = preferences::handlePosition
+                    onPanelToggle = { controlsOpen = true }
                 }
             }
-            OblivionTheme(darkTheme = state.dark) { DesktopScreen(preferences = preferences, settings = state) }
+            OblivionTheme(darkTheme = state.dark) {
+                DesktopScreen(preferences = preferences, settings = state)
+                if (controlsOpen) Dialog(onDismissRequest = { controlsOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                    Surface(modifier = Modifier.fillMaxWidth(.9f).fillMaxHeight(.9f), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
+                        Column(Modifier.fillMaxSize().padding(16.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Mouse and Controls", style = MaterialTheme.typography.titleLarge)
+                                TextButton(onClick = { controlsOpen = false }) { Text("Close") }
+                            }
+                            HorizontalDivider()
+                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MouseControlsContent(preferences, state)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

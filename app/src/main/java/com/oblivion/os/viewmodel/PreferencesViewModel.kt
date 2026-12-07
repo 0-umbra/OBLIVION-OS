@@ -22,6 +22,8 @@ class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
     fun cursorStyle(value: Int) = save { repo.setCursorStyle(value) }
     fun resetAppearance() = save { repo.resetAppearance() }
     fun cursorVisible(value: Boolean) = save { repo.setCursorVisible(value) }
+    fun handlePosition(x: Float, y: Float) = save { repo.setHandlePosition(x, y) }
+    fun resetHandlePosition() = save { repo.resetHandlePosition() }
     fun panelPosition(x: Float, y: Float) = save { repo.setPanelPosition(x, y) }
     fun resetPanelPosition() = save { repo.resetPanelPosition() }
     fun smoothScroll(value: Boolean) = save { repo.setSmoothScroll(value) }
