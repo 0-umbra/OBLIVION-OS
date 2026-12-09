@@ -78,6 +78,24 @@ class LayoutHistoryTest {
         assertEquals(3, steps)
     }
 
+    @Test fun gestureWithoutChangesAddsNoUndoStep() {
+        val history = LayoutHistory()
+        history.seed("0")
+        // A drag that starts and ends without moving anything must not create a step.
+        history.beginGesture()
+        history.endGesture()
+        assertFalse(history.canUndo)
+        assertNull(history.undo())
+        // A gesture that does change state still collapses into a single step.
+        history.beginGesture()
+        history.update("1")
+        history.update("2")
+        history.endGesture()
+        assertTrue(history.canUndo)
+        assertEquals("2", history.present)
+        assertEquals("0", history.undo())
+    }
+
     @Test fun seedClearsBothStacks() {
         val history = LayoutHistory()
         history.seed("a")

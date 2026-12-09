@@ -1,5 +1,6 @@
 package com.oblivion.os.controlstudio
 
+import com.oblivion.os.web.BrowserCommand
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,7 +17,11 @@ const val MAX_PROFILES = 64
 const val MAX_PROFILE_NAME = 32
 
 /** Action strings understood by the overlay renderer and the editor. */
-val CONTROL_ACTIONS = listOf("key", "left", "right", "click", "scroll_up", "scroll_down")
+val CONTROL_ACTIONS: List<String> =
+    listOf("key", "left", "right", "click", "scroll_up", "scroll_down") + BrowserCommand.entries.map { it.action }
+
+/** True for `browser_*` actions, which the overlay routes to the Web Workspace. */
+fun isBrowserAction(action: String): Boolean = BrowserCommand.fromAction(action) != null
 
 data class ControlItem(
     val id: Int,
@@ -63,9 +68,11 @@ data class ControlItem(
                 height = json.optDouble("height", 1.0).toFloat().coerceIn(.55f, 2.2f),
                 size = json.optDouble("size", 1.0).toFloat().coerceIn(.55f, 2.2f),
                 opacity = json.optDouble("opacity", 1.0).toFloat().coerceIn(.1f, 1f),
-                fill = json.optString("fill", "#282D41"),
-                border = json.optString("border", "#A99AE8"),
-                text = json.optString("text", "#F0F0F2"),
+                // Valid hex is canonicalized; other legacy strings (e.g. named colours)
+                // are preserved so older profiles keep rendering exactly as before.
+                fill = ControlColors.normalizeOrPreserved(json.optString("fill", ControlColors.DEFAULT_FILL)),
+                border = ControlColors.normalizeOrPreserved(json.optString("border", ControlColors.DEFAULT_BORDER)),
+                text = ControlColors.normalizeOrPreserved(json.optString("text", ControlColors.DEFAULT_TEXT)),
                 borderWidth = json.optDouble("borderWidth", 1.5).toFloat().coerceIn(0f, 6f),
                 radius = json.optDouble("radius", 8.0).toFloat().coerceIn(0f, 24f),
                 fontSize = json.optDouble("fontSize", 13.0).toFloat().coerceIn(8f, 24f),
@@ -183,6 +190,14 @@ data class ControlLayout(val preset: String, val items: List<ControlItem>) {
 object ControlPresets {
     private data class Seed(val name: String, val label: String, val action: String, val keyCode: Int)
 
+    /**
+     * Preset controls perform only actions OBLIVION actually supports: pointer actions
+     * dispatch to the in-app desktop, key actions dispatch real key events (with proper
+     * press/release and modifier meta state) to the focused workspace, and `browser_*`
+     * actions call the Web Workspace's own navigation, tab and zoom methods. Labels
+     * describe what a control does — no preset claims compatibility with external
+     * Android games or apps, which an ordinary Android app cannot inject input into.
+     */
     private val seeds: Map<String, List<Seed>> = mapOf(
         "Work" to listOf(
             Seed("LEFT", "LEFT", "left", 0),
@@ -190,19 +205,27 @@ object ControlPresets {
             Seed("SCROLL+", "SCROLL+", "scroll_up", 0),
             Seed("SCROLL-", "SCROLL-", "scroll_down", 0),
         ),
+        // Pointer and key controls for content inside OBLIVION (for example games
+        // running in the Web Workspace). Every label names the action it performs.
         "Gaming" to listOf(
-            Seed("MOVE", "MOVE", "left", 0),
-            Seed("JUMP", "JUMP", "key", android.view.KeyEvent.KEYCODE_SPACE),
-            Seed("SPRINT", "SPRINT", "key", android.view.KeyEvent.KEYCODE_CTRL_LEFT),
-            Seed("USE", "USE", "right", 0),
-            Seed("INVENTORY", "INVENTORY", "key", android.view.KeyEvent.KEYCODE_E),
+            Seed("Click", "CLICK", "click", 0),
+            Seed("Drag hold", "DRAG", "left", 0),
+            Seed("Right click", "RMB", "right", 0),
+            Seed("Wheel up", "WHEEL+", "scroll_up", 0),
+            Seed("Wheel down", "WHEEL-", "scroll_down", 0),
+            Seed("Space key", "SPACE", "key", android.view.KeyEvent.KEYCODE_SPACE),
+            Seed("Escape key", "ESC", "key", android.view.KeyEvent.KEYCODE_ESCAPE),
         ),
+        // Real Web Workspace actions: history navigation, reload, tab switching and zoom.
         "Browser" to listOf(
-            Seed("BACK", "BACK", "key", android.view.KeyEvent.KEYCODE_ALT_LEFT),
-            Seed("RELOAD", "RELOAD", "key", android.view.KeyEvent.KEYCODE_R),
-            Seed("TAB", "TAB", "key", android.view.KeyEvent.KEYCODE_T),
-            Seed("ZOOM+", "ZOOM+", "key", android.view.KeyEvent.KEYCODE_PLUS),
-            Seed("ZOOM-", "ZOOM-", "key", android.view.KeyEvent.KEYCODE_MINUS),
+            Seed("Back", "BACK", "browser_back", 0),
+            Seed("Forward", "FWD", "browser_forward", 0),
+            Seed("Reload", "RELOAD", "browser_reload", 0),
+            Seed("New tab", "NEWTAB", "browser_new_tab", 0),
+            Seed("Next tab", "TAB+", "browser_next_tab", 0),
+            Seed("Previous tab", "TAB-", "browser_prev_tab", 0),
+            Seed("Zoom in", "ZOOM+", "browser_zoom_in", 0),
+            Seed("Zoom out", "ZOOM-", "browser_zoom_out", 0),
         ),
         "Presentation" to listOf(
             Seed("PREV", "PREV", "key", android.view.KeyEvent.KEYCODE_PAGE_UP),

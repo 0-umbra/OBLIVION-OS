@@ -2,6 +2,32 @@
 
 This package is based on the preserved `OBLIVION-OS-phase2-consolidated.zip` baseline. It is a separate working copy; it does not replace that archive or modify any GitHub branch.
 
+## Build D follow-up fixes (control studio reliability)
+
+- Gaming preset: reworked so every control performs only meaningful in-app actions
+  (click, hold-to-drag, right click, wheel up/down, Space and Escape keys). Labels name
+  the action each control performs; the preset no longer implies external Android game
+  compatibility, which the app does not provide.
+- Browser preset: back, forward, reload, new tab, next/previous tab and zoom in/out now
+  perform real supported actions inside the Web Workspace (WebView history navigation,
+  reload, tab switching and zoom) instead of bare key events nothing consumed. A new
+  `browser_*` control action family routes to the open browser window and is dropped
+  while it is closed.
+- Colour picker: controls now have a visual colour editor with live preview,
+  hue/saturation/brightness sliders, a palette and a validated hex field (`#RGB`,
+  `#RRGGBB`, `#AARRGGBB`). Invalid input is rejected and shown as an error. Saved
+  profiles stay backward compatible: valid hex is canonicalized on load and other
+  legacy colour strings keep their previous render behaviour.
+- Key handling: multiple panel controls can be held at once (key combinations), key
+  events carry the meta state of held Ctrl/Shift/Alt modifiers, presses capture the
+  pressed control so a layout swap mid-hold still releases the original key, and every
+  held key is released on cancel, panel hide and view teardown.
+- Undo/redo: a drag or tap-gesture that changes nothing no longer adds a phantom undo
+  step; gesture sweeps still collapse into a single step.
+- Tests added for browser action routing and tab navigation, preset behavior (including
+  the no-external-game-claims rule), key combinations and key-release handling, and
+  invalid colour input with backward-compatible profile parsing.
+
 ## Changes in this increment
 
 - Documents: independent local documents with create, switch, rename, delete, autosave, import and export.

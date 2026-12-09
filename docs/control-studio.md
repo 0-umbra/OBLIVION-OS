@@ -30,10 +30,27 @@ or resize them, which makes their position explicit.
 Each control stores:
 
 - Internal name and short on-screen label.
-- Action (`key`, `left`, `right`, `click`, `scroll_up`, `scroll_down`).
+- Action:
+  - Pointer and key actions (`key`, `left`, `right`, `click`, `scroll_up`, `scroll_down`).
+  - Browser actions (`browser_back`, `browser_forward`, `browser_reload`, `browser_home`,
+    `browser_new_tab`, `browser_next_tab`, `browser_prev_tab`, `browser_zoom_in`,
+    `browser_zoom_out`) that drive the Web Workspace while it is open: history
+    navigation, reload, tab switching and zoom call the WebView's own supported
+    methods. They are dropped when the browser window is closed.
 - Android key code for `key` actions (quick chips plus an advanced raw field).
+  Key controls press on touch and release on lift, always — including on cancel,
+  panel hide and app teardown — so no key can stay stuck. Holding a modifier control
+  (Ctrl, Shift, Alt) while pressing another control dispatches a real key combination,
+  because dispatched key events carry the meta state of the held modifiers.
 - Normalized X/Y position, independent width/height multipliers, visibility and opacity.
 - Background, border and text colours, border thickness, corner radius and label size.
+
+Colours are edited with a visual picker: a live swatch, hue/saturation/brightness
+sliders, a palette and a validated hex field (`#RGB`, `#RRGGBB` or `#AARRGGBB`).
+Invalid hex input is flagged and never applied; the preview canvas updates live while
+you pick. Storage stays backward compatible — saved profiles keep the existing hex
+format, valid values are canonicalized on load, and other legacy strings keep their
+previous render behaviour.
 
 Controls can be added, duplicated and deleted from the toolbar (acting on the current
 selection) or from each control's card. The layout holds at most 32 controls.
@@ -41,7 +58,8 @@ selection) or from each control's card. The layout holds at most 32 controls.
 ## Undo, redo, save, cancel, reset
 
 - **Undo / Redo** — every discrete change is a step; a drag or slider sweep collapses
-  into a single step (bounded history of 40 states).
+  into a single step, and a gesture that changes nothing adds no step (bounded history
+  of 40 states).
 - **Save layout** — persists the layout to DataStore and applies it.
 - **Cancel** (or dismissing the dialog) — discards the draft.
 - **Reset** — restores the classic four-button layout immediately.
@@ -54,6 +72,15 @@ selection) or from each control's card. The layout holds at most 32 controls.
 - One-tap built-in presets: **Work**, **Gaming**, **Browser**, **Presentation** —
   offered both in Settings and inside the editor toolbar (loading inside the editor is
   undoable and applies when you save).
+- **Work** — the pointer essentials: left, right, scroll up and scroll down.
+- **Gaming** — pointer and key controls for content *inside* OBLIVION (for example
+  games running in the Web Workspace): click, hold-to-drag, right click, wheel up/down,
+  Space and Escape. Every label names the action the control actually performs; the
+  preset does not claim compatibility with external Android games, which an ordinary
+  Android app cannot inject input into.
+- **Browser** — real Web Workspace actions: back, forward, reload, new tab, next tab,
+  previous tab, zoom in and zoom out.
+- **Presentation** — page up, page down and Escape.
 - **Profiles** are user-named layouts stored in DataStore. From Settings you can
   **Apply** (one tap), **Duplicate**, **Rename**, **Delete**, **Export** a single
   profile, or **Import**/**Export all** as JSON files.
@@ -64,21 +91,30 @@ selection) or from each control's card. The layout holds at most 32 controls.
 
 ## Input scope and limitations
 
-Virtual key actions are dispatched to OBLIVION's active in-app desktop view. An ordinary
-Android app cannot globally inject arbitrary keyboard or touch events into third-party
-games. External app control would require a separately reviewed, user-enabled
-Android-supported mechanism and must not be represented as universally compatible.
+Virtual key actions are dispatched to OBLIVION's active in-app desktop view, and browser
+actions call the Web Workspace's own navigation methods while that window is open. An
+ordinary Android app cannot globally inject arbitrary keyboard or touch events into
+third-party games or apps. External app control would require a separately reviewed,
+user-enabled Android-supported mechanism and must not be represented as universally
+compatible.
 
 ## Manual verification checklist
 
 1. Open Settings → Touch controls and apply each built-in preset; confirm the overlay
    changes immediately.
-2. Open the editor, drag a control on the canvas, then Undo and Redo.
+2. Open the editor, drag a control on the canvas, then Undo and Redo. A drag that moves
+   nothing must add no undo step.
 3. Select two controls by long-press, drag them together, then Duplicate and Delete.
 4. Resize a control with the corner handle; verify the top-left stays put.
 5. Add a key control, set a label and colours, then Save layout; reopen and confirm.
-6. Save a named profile, Apply another profile, then restore the custom one.
-7. Export profiles to a JSON file, delete the profile, import the file back.
-8. Rename a profile; confirm a colliding name is refused or suffixed.
-9. Verify normalized positions and dimensions on phone and larger display sizes.
-10. Confirm no editor gesture reaches the desktop or panel controls underneath.
+6. Pick a colour with the sliders and palette, type an invalid hex value and confirm it
+   is rejected, then save and re-open the layout to confirm colours persist.
+7. Save a named profile, Apply another profile, then restore the custom one.
+8. Export profiles to a JSON file, delete the profile, import the file back.
+9. Rename a profile; confirm a colliding name is refused or suffixed.
+10. Verify normalized positions and dimensions on phone and larger display sizes.
+11. Confirm no editor gesture reaches the desktop or panel controls underneath.
+12. With the Browser preset, open Web Workspace and confirm Back, Reload, Next/Previous
+    tab and Zoom controls act on the open browser; confirm they do nothing elsewhere.
+13. Hold a Ctrl key control and press an E key control; confirm the focused workspace
+    receives Ctrl+E and that both keys release afterwards.

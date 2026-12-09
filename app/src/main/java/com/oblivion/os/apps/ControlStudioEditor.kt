@@ -62,6 +62,7 @@ import com.oblivion.os.controlstudio.LayoutHistory
 import com.oblivion.os.controlstudio.MAX_CONTROLS
 import com.oblivion.os.controlstudio.MAX_LAYOUT_JSON
 import com.oblivion.os.controlstudio.MAX_PROFILE_NAME
+import com.oblivion.os.controlstudio.isBrowserAction
 import kotlin.math.roundToInt
 
 /** A pending canvas edit: any null field keeps the control's current value. */
@@ -187,7 +188,7 @@ fun ControlStudioDialog(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Text("OBLIVION Control Studio", style = MaterialTheme.typography.titleLarge)
-                Text("Tap to select · long-press for multi-select · drag to move · corner handle to resize. Keybinds are dispatched to OBLIVION's active workspace only.", style = MaterialTheme.typography.bodySmall)
+                Text("Tap to select · long-press for multi-select · drag to move · corner handle to resize. Keybinds are dispatched to OBLIVION's active workspace only; browser actions drive the Web Workspace while it is open.", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = ::undo, enabled = canUndo) { Text("Undo") }
                     TextButton(onClick = ::redo, enabled = canRedo) { Text("Redo") }
@@ -202,6 +203,7 @@ fun ControlStudioDialog(
                     }
                     TextButton(onClick = { presetName = ""; savePresetOpen = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Save as profile") }
                 }
+                Text("Presets act only inside OBLIVION OS (for example in the Web Workspace); external Android games and apps cannot be controlled.", style = MaterialTheme.typography.labelSmall)
                 ControlLayoutCanvas(
                     layout = layout,
                     selectedIds = selectedIds,
@@ -505,8 +507,14 @@ private fun ControlCard(
             OutlinedTextField(value = item.label, onValueChange = { onChange(item.copy(label = it.take(10))) }, label = { Text("Displayed button label") }, singleLine = true)
             Text("Action", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CONTROL_ACTIONS.forEach { action ->
+                CONTROL_ACTIONS.filter { !isBrowserAction(it) }.forEach { action ->
                     TextButton(onClick = { onChange(item.copy(action = action)) }, enabled = item.action != action) { Text(action) }
+                }
+            }
+            Text("Browser actions (Web Workspace)", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CONTROL_ACTIONS.filter { isBrowserAction(it) }.forEach { action ->
+                    TextButton(onClick = { onChange(item.copy(action = action)) }, enabled = item.action != action) { Text(action.removePrefix("browser_")) }
                 }
             }
             Text("Keybind", style = MaterialTheme.typography.labelMedium)
@@ -526,9 +534,9 @@ private fun ControlCard(
                 label = { Text("Android key code (advanced)") }, singleLine = true,
                 enabled = item.action == "key",
             )
-            OutlinedTextField(value = item.fill, onValueChange = { onChange(item.copy(fill = it.take(9))) }, label = { Text("Background colour (#RRGGBB)") }, singleLine = true)
-            OutlinedTextField(value = item.border, onValueChange = { onChange(item.copy(border = it.take(9))) }, label = { Text("Border colour (#RRGGBB)") }, singleLine = true)
-            OutlinedTextField(value = item.text, onValueChange = { onChange(item.copy(text = it.take(9))) }, label = { Text("Text colour (#RRGGBB)") }, singleLine = true)
+            ColourField("Background colour", item.fill, onChange = { onChange(item.copy(fill = it)) }, onContinuousChange = { onContinuousChange(item.copy(fill = it)) }, onEndContinuous = onEndContinuous)
+            ColourField("Border colour", item.border, onChange = { onChange(item.copy(border = it)) }, onContinuousChange = { onContinuousChange(item.copy(border = it)) }, onEndContinuous = onEndContinuous)
+            ColourField("Text colour", item.text, onChange = { onChange(item.copy(text = it)) }, onContinuousChange = { onContinuousChange(item.copy(text = it)) }, onEndContinuous = onEndContinuous)
             if (item.x >= 0f) {
                 Text("Horizontal position"); Slider(item.x, { onContinuousChange(item.copy(x = it)) }, onValueChangeFinished = onEndContinuous, valueRange = 0f..1f)
                 Text("Vertical position"); Slider(item.y, { onContinuousChange(item.copy(y = it)) }, onValueChangeFinished = onEndContinuous, valueRange = 0f..1f)

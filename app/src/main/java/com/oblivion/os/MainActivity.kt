@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.oblivion.os.apps.MouseControlsContent
 import com.oblivion.os.viewmodel.PreferencesViewModel
+import com.oblivion.os.viewmodel.WebViewModel
 import com.oblivion.os.ui.desktop.DesktopScreen
 import com.oblivion.os.ui.theme.OblivionTheme
 
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
         setContent {
             val preferences: PreferencesViewModel = viewModel()
+            // Same Activity-scoped instance the Web Workspace window uses, so overlay
+            // `browser_*` control actions reach the open browser.
+            val webModel: WebViewModel = viewModel()
             val state by preferences.preferences.collectAsStateWithLifecycle()
             var controlsOpen by remember { mutableStateOf(false) }
             val mouseView = remember { mutableStateOf<VirtualMouseView?>(null) }
@@ -63,6 +67,7 @@ class MainActivity : ComponentActivity() {
                     onPanelMove = preferences::panelPosition
                     onHandleMove = preferences::handlePosition
                     onPanelToggle = { controlsOpen = true }
+                    onBrowserAction = webModel::browserAction
                 }
             }
             OblivionTheme(darkTheme = state.dark) {
