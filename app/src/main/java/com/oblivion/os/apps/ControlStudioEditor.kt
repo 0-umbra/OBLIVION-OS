@@ -343,7 +343,7 @@ private fun ControlLayoutCanvas(
     fun handleRect(rect: Rect): Rect = Rect(rect.right - handlePx, rect.bottom - handlePx, rect.right, rect.bottom)
 
     fun hit(items: List<ControlItem>, width: Float, height: Float, x: Float, y: Float): ControlItem? =
-        rects(items, width, height).lastOrNull { it.second.contains(x, y) }?.first
+        rects(items, width, height).lastOrNull { it.second.contains(Offset(x, y)) }?.first
 
     Canvas(
         modifier
