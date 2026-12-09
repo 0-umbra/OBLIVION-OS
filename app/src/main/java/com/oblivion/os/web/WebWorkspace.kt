@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Parcel
+import android.util.Base64
 import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.URLUtil
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -49,6 +53,27 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
     var canForward by remember(active.id) { mutableStateOf(false) }
     var loading by remember(active.id) { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var library by remember { mutableStateOf<String?>(null) }
+    val browserPrefs = remember { context.getSharedPreferences("oblivion_browser", Context.MODE_PRIVATE) }
+    var sessionRestored by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching {
+            val restored = parseSessionTabs(browserPrefs.getString("session_tabs", null))
+            if (restored.isNotEmpty())
+                model.restore(restored, browserPrefs.getInt("session_active", restored.first().id))
+        }
+        sessionRestored = true
+    }
+    LaunchedEffect(model.state, sessionRestored) {
+        if (sessionRestored) {
+            browserPrefs.edit()
+                .putString("session_tabs", encodeSessionTabs(model.state.tabs))
+                .putInt("session_active", model.state.activeId)
+                .apply()
+        }
+    }
+    fun savedList(key: String): List<String> = browserPrefs.getString(key, "")!!.split("\n").filter { (it.startsWith("http://") || it.startsWith("https://")) && it.length <= 2048 }
+    fun saveList(key: String, values: List<String>) { browserPrefs.edit().putString(key, values.distinct().filter { it.length <= 2048 }.take(100).joinToString("\n")).apply() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val web = remember(active.id) {
         WebView(context).apply {
@@ -71,8 +96,19 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
     }
     DisposableEffect(web, lifecycle) {
         val id = active.id
+        fun persistWebViewState() {
+            runCatching {
+                val bundle = Bundle()
+                web.saveState(bundle)
+                val parcel = Parcel.obtain()
+                try {
+                    parcel.writeBundle(bundle)
+                    browserPrefs.edit().putString("webview_state_$id", Base64.encodeToString(parcel.marshall(), Base64.NO_WRAP)).apply()
+                } finally { parcel.recycle() }
+            }
+        }
         val observer = LifecycleEventObserver { _, event ->
-            when (event) { Lifecycle.Event.ON_RESUME -> web.onResume(); Lifecycle.Event.ON_PAUSE -> web.onPause(); else -> Unit }
+            when (event) { Lifecycle.Event.ON_RESUME -> web.onResume(); Lifecycle.Event.ON_PAUSE -> { persistWebViewState(); web.onPause() }; else -> Unit }
         }
         lifecycle.addObserver(observer)
         web.webViewClient = object : WebViewClient() {
@@ -92,6 +128,8 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
             override fun onPageFinished(view: WebView, url: String) {
                 loading = false; address = url; canBack = view.canGoBack(); canForward = view.canGoForward()
                 model.update(id, url, view.title ?: url)
+                val history = savedList("history")
+                saveList("history", listOf(url) + history.filterNot { it == url })
             }
         }
         web.webChromeClient = WebChromeClient()
@@ -112,8 +150,32 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
                 message = "Download queued with Android. Check Downloads for status; signed-in downloads may require the external browser."
             } catch (_: Exception) { message = "Could not start this download." }
         }
-        web.loadUrl(active.url)
+        val restored = runCatching {
+            val encoded = browserPrefs.getString("webview_state_$id", null) ?: return@runCatching false
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val parcel = Parcel.obtain()
+            try { parcel.unmarshall(bytes, 0, bytes.size); parcel.setDataPosition(0); val bundle = parcel.readBundle(WebView::class.java.classLoader) ?: Bundle(); web.restoreState(bundle) != null } finally { parcel.recycle() }
+        }.getOrDefault(false)
+        if (!restored) web.loadUrl(active.url)
+        // Browser overlay controls (`browser_*` actions) route to the open workspace and
+        // call the WebView's own supported methods; they are dropped while it is closed.
+        val handler: (BrowserCommand) -> Unit = { command ->
+            when (command) {
+                BrowserCommand.BACK -> if (web.canGoBack()) web.goBack()
+                BrowserCommand.FORWARD -> if (web.canGoForward()) web.goForward()
+                BrowserCommand.RELOAD -> web.reload()
+                BrowserCommand.HOME -> { web.loadUrl(WEB_HOME); address = WEB_HOME }
+                BrowserCommand.NEW_TAB -> model.add()
+                BrowserCommand.NEXT_TAB -> model.nextTab()
+                BrowserCommand.PREV_TAB -> model.prevTab()
+                BrowserCommand.ZOOM_IN -> web.zoomIn()
+                BrowserCommand.ZOOM_OUT -> web.zoomOut()
+            }
+        }
+        model.browserTarget = handler
         onDispose {
+            if (model.browserTarget === handler) model.browserTarget = null
+            persistWebViewState()
             lifecycle.removeObserver(observer)
             web.stopLoading(); (web.parent as? android.view.ViewGroup)?.removeView(web)
             web.webChromeClient = null; web.webViewClient = WebViewClient(); web.destroy()
@@ -133,7 +195,7 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
                 }
                 if (model.state.tabs.size > 1) TextButton(onClick = { model.close(tab.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("×") }
             }
-            TextButton(onClick = model::add, enabled = model.state.tabs.size < 3, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+ tab") }
+            TextButton(onClick = model::add, enabled = model.state.tabs.size < 8, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+ tab") }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 420.dp
@@ -167,6 +229,13 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
                                 catch (_: ActivityNotFoundException) { message = "Android Downloads is unavailable." }
                                 catch (_: SecurityException) { message = "Android Downloads is unavailable." }
                             })
+                            DropdownMenuItem(text = { Text("Add bookmark") }, onClick = {
+                                actionsOpen = false
+                                saveList("bookmarks", listOf(active.url) + savedList("bookmarks"))
+                                message = "Bookmark saved."
+                            })
+                            DropdownMenuItem(text = { Text("Bookmarks") }, onClick = { actionsOpen = false; library = "bookmarks" })
+                            DropdownMenuItem(text = { Text("History") }, onClick = { actionsOpen = false; library = "history" })
                             DropdownMenuItem(text = { Text("Clear web data") }, onClick = { actionsOpen = false; confirmClear = true })
                         }
                     }
@@ -176,6 +245,15 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) }
         AndroidView(factory = { web }, modifier = Modifier.fillMaxWidth().weight(1f))
+    }
+    library?.let { key ->
+        val entries = savedList(key)
+        AlertDialog(onDismissRequest = { library = null }, title = { Text(if (key == "bookmarks") "Bookmarks" else "Browsing history") },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                if (entries.isEmpty()) Text("Nothing saved yet.")
+                entries.forEach { item -> TextButton(onClick = { web.loadUrl(item); address = item; library = null }, modifier = Modifier.fillMaxWidth()) { Text(item, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+            } }, confirmButton = { TextButton(onClick = { library = null }) { Text("Close") } },
+            dismissButton = { if (key == "history") TextButton(onClick = { saveList(key, emptyList()); library = null }) { Text("Clear history") } })
     }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("Clear web data?") }, text = { Text("Clear this tab's navigation history and WebView cache and cookies for all sites? Website storage is not cleared.") }, confirmButton = { TextButton(onClick = { web.clearHistory(); web.clearCache(true); CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); canBack = false; canForward = false; message = "History and cache cleared; cookie removal requested."; confirmClear = false }) { Text("Clear") } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
 }

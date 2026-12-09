@@ -25,8 +25,10 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:assembleDebug :app:testDebugUnitTest 2>&1 | tee /tmp/gradle.log || {
+            status=$?
+            grep -E "^e: |error: |FAILURE:|What went wrong|Execution failed|Caused by:|> There were failing tests|FAILED" /tmp/gradle.log | head -80 | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
             tail -45 /tmp/gradle.log | while IFS= read -r line; do echo "::warning::${line//%/%25}"; done
-            exit 1
+            exit $status
           }
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

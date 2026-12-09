@@ -16,8 +16,8 @@ import kotlinx.coroutines.withContext
 data class FileEntry(val uri: Uri, val name: String, val folder: Boolean, val size: Long?, val mime: String?, val modified: Long = 0, val flags: Int = 0) {
     val canRename: Boolean get() = flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0
     val canDelete: Boolean get() = flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE != 0
-    val canCopy: Boolean get() = !folder && flags and DocumentsContract.Document.FLAG_SUPPORTS_COPY != 0
-    val canMove: Boolean get() = !folder && flags and DocumentsContract.Document.FLAG_SUPPORTS_MOVE != 0
+    val canCopy: Boolean get() = flags and DocumentsContract.Document.FLAG_SUPPORTS_COPY != 0
+    val canMove: Boolean get() = flags and DocumentsContract.Document.FLAG_SUPPORTS_MOVE != 0
 }
 data class FileClipboard(val entry: FileEntry, val parent: Uri, val move: Boolean) {
     fun supportsTarget(target: Uri, writable: Boolean): Boolean = writable && entry.uri.authority == target.authority && (if (move) entry.canMove else entry.canCopy)
@@ -27,8 +27,30 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     private var navigation by mutableStateOf(FileNavigation())
     val path: List<Uri> get() = navigation.path.map(Uri::parse)
     var clipboard by mutableStateOf<FileClipboard?>(null); private set
+    var selectedUris by mutableStateOf<Set<String>>(emptySet()); private set
+    private var batchClipboard by mutableStateOf<List<FileEntry>>(emptyList())
+    private var batchMove by mutableStateOf(false)
+    private var batchParent: Uri? = null
+    fun toggleSelection(entry: FileEntry) { selectedUris = if (entry.uri.toString() in selectedUris) selectedUris - entry.uri.toString() else selectedUris + entry.uri.toString() }
+    fun clearSelection() { selectedUris = emptySet() }
+    fun selectAllVisible() { selectedUris = entries.map { it.uri.toString() }.toSet() }
+    fun copySelected(move: Boolean) {
+        val chosen = entries.filter { it.uri.toString() in selectedUris }
+        if (chosen.isEmpty()) return
+        val unsupported = chosen.filter { if (move) !it.canMove else !it.canCopy }
+        if (unsupported.isNotEmpty()) { error = "Some selected items are not supported by this storage provider."; return }
+        batchClipboard = chosen; batchParent = path.lastOrNull(); batchMove = move; clipboard = null; error = "${chosen.size} item(s) ready to ${if (move) "move" else "copy"}."
+    }
+    fun deleteSelected() {
+        val chosen = entries.filter { it.uri.toString() in selectedUris }
+        if (chosen.isEmpty()) return
+        if (chosen.any { !it.canDelete }) { error = "Some selected items cannot be deleted by this provider."; return }
+        val parent = path.lastOrNull() ?: return
+        operation(parent) { resolver -> chosen.forEach { check(DocumentsContract.deleteDocument(resolver, it.uri)) { "Provider refused to delete ${it.name}." } } }
+        clearSelection()
+    }
     var canCreate by mutableStateOf(false); private set
-    val canPaste: Boolean get() = path.lastOrNull()?.let { target -> clipboard?.supportsTarget(target, canCreate) } == true
+    val canPaste: Boolean get() = path.lastOrNull()?.let { target -> (clipboard?.supportsTarget(target, canCreate) == true) || (batchClipboard.isNotEmpty() && canCreate && batchClipboard.all { it.uri.authority == target.authority && (if (batchMove) it.canMove else it.canCopy) }) } == true
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     private var generation = 0
@@ -43,19 +65,28 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun paste() {
         val target = path.lastOrNull() ?: return
-        val item = clipboard ?: return
-        if (!item.supportsTarget(target, canCreate) || loading) { error = "Paste is unavailable for this folder."; return }
-        if (entries.any { it.name == item.entry.name }) { error = "An item with that name already exists."; return }
+        val item = clipboard
+        val batch = batchClipboard
+        if (item == null && batch.isEmpty()) return
+        if (loading) return
+        if (item != null && !item.supportsTarget(target, canCreate)) { error = "Paste is unavailable for this folder."; return }
+        if (item != null && entries.any { it.name == item.entry.name }) { error = "An item with that name already exists."; return }
+        if (batch.isNotEmpty() && (!canCreate || batch.any { it.uri.authority != target.authority || (if (batchMove) !it.canMove else !it.canCopy) || entries.any { existing -> existing.name == it.name } })) { error = "Batch paste is unavailable or a name already exists."; return }
         viewModelScope.launch {
             loading = true; error = null
             try {
                 withContext(Dispatchers.IO) {
                     val resolver = getApplication<Application>().contentResolver
-                    val result = if (item.move) DocumentsContract.moveDocument(resolver, item.entry.uri, item.parent, target)
-                        else DocumentsContract.copyDocument(resolver, item.entry.uri, target)
-                    checkNotNull(result) { "Provider did not complete the operation." }
+                    if (item != null) {
+                        val result = if (item.move) DocumentsContract.moveDocument(resolver, item.entry.uri, item.parent, target) else DocumentsContract.copyDocument(resolver, item.entry.uri, target)
+                        checkNotNull(result) { "Provider did not complete the operation." }
+                    } else batch.forEach { entry ->
+                        val result = if (batchMove) DocumentsContract.moveDocument(resolver, entry.uri, checkNotNull(batchParent), target) else DocumentsContract.copyDocument(resolver, entry.uri, target)
+                        checkNotNull(result) { "Provider did not complete the batch operation." }
+                    }
                 }
-                if (item.move && clipboard == item) clipboard = null
+                if (item != null && item.move && clipboard == item) clipboard = null
+                if (batch.isNotEmpty()) { batchClipboard = emptyList(); batchParent = null; clearSelection() }
                 if (path.lastOrNull() == target) load(target) else loading = false
             } catch (_: Exception) { loading = false; error = "Paste failed. Check access, provider support and available space." }
         }
@@ -89,6 +120,7 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private fun load(uri: Uri) {
+        selectedUris = emptySet()
         val version = ++generation
         viewModelScope.launch {
             loading = true; error = null; entries = emptyList(); canCreate = false

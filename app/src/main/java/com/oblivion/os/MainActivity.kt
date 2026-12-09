@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.oblivion.os.apps.MouseControlsContent
 import com.oblivion.os.viewmodel.PreferencesViewModel
+import com.oblivion.os.viewmodel.WebViewModel
 import com.oblivion.os.ui.desktop.DesktopScreen
 import com.oblivion.os.ui.theme.OblivionTheme
 
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
         setContent {
             val preferences: PreferencesViewModel = viewModel()
+            // Same Activity-scoped instance the Web Workspace window uses, so overlay
+            // `browser_*` control actions reach the open browser.
+            val webModel: WebViewModel = viewModel()
             val state by preferences.preferences.collectAsStateWithLifecycle()
             var controlsOpen by remember { mutableStateOf(false) }
             val mouseView = remember { mutableStateOf<VirtualMouseView?>(null) }
@@ -59,10 +63,11 @@ class MainActivity : ComponentActivity() {
             }
             SideEffect {
                 mouseView.value?.apply {
-                    configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft, state.scrollSpeed, state.scrollSensitivity, state.scrollAcceleration, state.smoothScroll, state.panelX, state.panelY, state.buttonSize, state.buttonSpacing, state.buttonOpacity, state.handleOpacity, state.cursorVisible, state.handleX, state.handleY, state.handleSize)
+                    configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft, state.scrollSpeed, state.scrollSensitivity, state.scrollAcceleration, state.smoothScroll, state.panelX, state.panelY, state.buttonSize, state.buttonSpacing, state.buttonOpacity, state.handleOpacity, state.cursorVisible, state.handleX, state.handleY, state.handleSize, state.controlLayout)
                     onPanelMove = preferences::panelPosition
                     onHandleMove = preferences::handlePosition
                     onPanelToggle = { controlsOpen = true }
+                    onBrowserAction = webModel::browserAction
                 }
             }
             OblivionTheme(darkTheme = state.dark) {

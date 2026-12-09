@@ -16,9 +16,33 @@ class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = DesktopPreferencesRepository(app)
     val preferences = repo.preferences.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DesktopPreferences())
     var error by mutableStateOf<String?>(null); private set
+    /** Number of profiles the last import actually stored; surfaced once, then cleared. */
+    var lastImportCount by mutableStateOf<Int?>(null); private set
     private fun save(block: suspend () -> Unit) { viewModelScope.launch { try { block(); error = null } catch (_: Exception) { error = "Could not save preference." } } }
     fun report(message: String) { error = message }
     fun scale(name: String, value: Float) = save { repo.setScale(name, value) }
+    fun controlLayout(value: String) = save { repo.setControlLayout(value) }
+    fun controlPreset(name: String, value: String) = save { repo.setControlPreset(name, value) }
+    fun deleteControlPreset(name: String) = save { repo.deleteControlPreset(name) }
+    fun clearImportCount() { lastImportCount = null }
+    fun importControlPresets(profiles: Map<String, String>) {
+        viewModelScope.launch {
+            try {
+                lastImportCount = repo.importControlPresets(profiles)
+                error = null
+            } catch (_: Exception) {
+                lastImportCount = null
+                error = "Could not import profiles."
+            }
+        }
+    }
+    fun renameControlPreset(from: String, to: String) {
+        viewModelScope.launch {
+            try {
+                error = if (repo.renameControlPreset(from, to)) null else "That profile name is already used."
+            } catch (_: Exception) { error = "Could not rename this profile." }
+        }
+    }
     fun cursorStyle(value: Int) = save { repo.setCursorStyle(value) }
     fun resetAppearance() = save { repo.resetAppearance() }
     fun cursorVisible(value: Boolean) = save { repo.setCursorVisible(value) }

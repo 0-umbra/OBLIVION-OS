@@ -21,7 +21,10 @@ class FileClipboardTest {
         assertFalse(copy.supportsTarget(parent, false))
         assertFalse(copy.supportsTarget(Uri.parse("content://other/tree/root"), true))
         assertFalse(FileClipboard(file, parent, true).supportsTarget(parent, true))
-        val directory = file.copy(folder = true)
-        assertFalse(FileClipboard(directory, parent, false).supportsTarget(parent, true))
+        // Folder operations are gated by the provider's own capability flags, not by a blanket folder rule.
+        val unflaggedDirectory = file.copy(folder = true, flags = 0)
+        assertFalse(FileClipboard(unflaggedDirectory, parent, false).supportsTarget(parent, true))
+        val flaggedDirectory = file.copy(folder = true)
+        assertTrue(FileClipboard(flaggedDirectory, parent, false).supportsTarget(parent, true))
     }
 }
