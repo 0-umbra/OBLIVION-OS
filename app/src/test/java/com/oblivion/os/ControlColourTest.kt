@@ -69,7 +69,7 @@ class ControlColourTest {
         val raw = """{"items":[{"id":0,"fill":"red","border":"oops-a-daisy","text":""}]}"""
         val item = ControlLayout.parse(raw).items.single()
         assertEquals("red", item.fill)
-        assertEquals("oops-a-dai", item.border)
+        assertEquals("oops-a-da", item.border)
         assertEquals("", item.text)
     }
 

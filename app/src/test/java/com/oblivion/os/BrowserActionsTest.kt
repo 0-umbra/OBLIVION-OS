@@ -41,6 +41,7 @@ class BrowserActionsTest {
         val next = state.nextTab()
         assertEquals(listOf(5, 7, 9), next.tabs.map { it.id })
         assertEquals(9, next.activeId)
-        assertEquals(5, next.prevTab().activeId)
+        assertEquals(7, next.prevTab().activeId)
+        assertEquals(5, next.prevTab().prevTab().activeId)
     }
 }
