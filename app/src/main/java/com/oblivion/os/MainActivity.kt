@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
             }
             SideEffect {
                 mouseView.value?.apply {
-                    configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft, state.scrollSpeed, state.scrollSensitivity, state.scrollAcceleration, state.smoothScroll, state.panelX, state.panelY, state.buttonSize, state.buttonSpacing, state.buttonOpacity, state.handleOpacity, state.cursorVisible, state.handleX, state.handleY, state.handleSize)
+                    configure(state.cursorSize, state.cursorSensitivity, state.cursorStyle, state.mousePanel, state.panelLeft, state.scrollSpeed, state.scrollSensitivity, state.scrollAcceleration, state.smoothScroll, state.panelX, state.panelY, state.buttonSize, state.buttonSpacing, state.buttonOpacity, state.handleOpacity, state.cursorVisible, state.handleX, state.handleY, state.handleSize, state.controlLayout)
                     onPanelMove = preferences::panelPosition
                     onHandleMove = preferences::handlePosition
                     onPanelToggle = { controlsOpen = true }

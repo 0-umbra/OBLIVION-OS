@@ -7,7 +7,7 @@ import org.junit.Test
 
 class PreferencesTest {
     @Test fun defaultsComeFromRegistryAndUnknownPinsAreDiscarded() {
-        assertEquals(setOf("settings", "files"), defaults())
+        assertEquals(setOf("settings", "files", "documents"), defaults())
         assertEquals(setOf("calculator"), validPins(setOf("calculator", "removed")))
         assertTrue(validPins(emptySet()).isEmpty())
     }

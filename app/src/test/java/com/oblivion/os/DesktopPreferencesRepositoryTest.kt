@@ -1,5 +1,6 @@
 package com.oblivion.os
 
+import com.oblivion.os.controlstudio.ControlProfiles
 import com.oblivion.os.data.DesktopPreferencesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -35,7 +36,7 @@ class DesktopPreferencesRepositoryTest {
     @Test fun pinsAndSettingsAreRestoredByNewRepository() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val first = DesktopPreferencesRepository(context)
-        assertEquals(setOf("settings", "files"), first.preferences.first().pins)
+        assertEquals(setOf("settings", "files", "documents"), first.preferences.first().pins)
         first.setPinned("calculator", true)
         first.setPinned("notes", true)
         first.setPinned("files", false)
@@ -54,7 +55,7 @@ class DesktopPreferencesRepositoryTest {
         first.setCursorStyle(2)
         first.setWallpaper("content://example/image")
         val reopened = DesktopPreferencesRepository(context).preferences.first()
-        assertEquals(setOf("notes", "settings"), reopened.pins)
+        assertEquals(setOf("notes", "settings", "documents"), reopened.pins)
         assertFalse(reopened.dark)
         assertFalse(reopened.virtualMouse)
         assertFalse(reopened.mousePanel)
@@ -72,6 +73,46 @@ class DesktopPreferencesRepositoryTest {
         assertEquals("content://example/image", reopened.wallpaper)
         first.setPinned("notes", false)
         first.setPinned("settings", false)
+        first.setPinned("documents", false)
         assertTrue(DesktopPreferencesRepository(context).preferences.first().pins.isEmpty())
+    }
+    @Test fun controlProfilesSupportSaveRenameDeleteAndImport() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val repo = DesktopPreferencesRepository(context)
+        repo.deleteControlPreset("Home")
+        repo.deleteControlPreset("Desk")
+        repo.deleteControlPreset("Work")
+        repo.deleteControlPreset("Fresh")
+        val layout = """{"preset":"X","items":[]}"""
+        repo.setControlPreset("Home", layout)
+        assertEquals(layout, ControlProfiles.decodeAll(repo.preferences.first().controlPresets)["Home"])
+        repo.setControlPreset("Work", layout)
+        assertFalse(repo.renameControlPreset("Home", "Work"))
+        assertTrue(repo.renameControlPreset("Home", "Desk"))
+        assertEquals(layout, ControlProfiles.decodeAll(repo.preferences.first().controlPresets)["Desk"])
+        assertTrue(repo.deleteControlPreset("Desk"))
+        assertFalse(repo.deleteControlPreset("Desk"))
+        repo.setControlPreset("Desk", layout)
+        val storedBefore = ControlProfiles.decodeAll(repo.preferences.first().controlPresets).size
+        val added = repo.importControlPresets(mapOf("Work" to layout, "Fresh" to layout))
+        assertEquals(2, added)
+        val all = ControlProfiles.decodeAll(repo.preferences.first().controlPresets)
+        assertEquals(storedBefore + 2, all.size)
+        assertTrue("Work (2)" in all)
+        assertTrue("Fresh" in all)
+        assertEquals(layout, all["Work (2)"])
+    }
+    @Test fun importedProfilesRespectCountAndSizeCaps() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val repo = DesktopPreferencesRepository(context)
+        val storedBefore = ControlProfiles.decodeAll(repo.preferences.first().controlPresets).size
+        val layout = """{"preset":"X","items":[]}"""
+        val many = (1..80).associate { "Bulk$it" to layout }
+        val oversized = mapOf("TooBig" to "z".repeat(20000))
+        val added = repo.importControlPresets(many + oversized)
+        assertEquals((64 - storedBefore).coerceAtLeast(0), added)
+        val all = ControlProfiles.decodeAll(repo.preferences.first().controlPresets)
+        assertTrue(all.size <= 64)
+        assertFalse("TooBig" in all)
     }
 }

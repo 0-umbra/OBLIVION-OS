@@ -23,7 +23,7 @@ fun webAddress(input: String): String? {
 data class WebTab(val id: Int, val url: String = WEB_HOME, val title: String = "New tab")
 data class WebState(val tabs: List<WebTab> = listOf(WebTab(0)), val activeId: Int = 0, val nextId: Int = 1) {
     val active: WebTab get() = tabs.first { it.id == activeId }
-    fun add(): WebState = if (tabs.size >= 3) this else copy(tabs = tabs + WebTab(nextId), activeId = nextId, nextId = nextId + 1)
+    fun add(): WebState = if (tabs.size >= 8) this else copy(tabs = tabs + WebTab(nextId), activeId = nextId, nextId = nextId + 1)
     fun select(id: Int): WebState = if (tabs.any { it.id == id }) copy(activeId = id) else this
     fun close(id: Int): WebState {
         if (tabs.size == 1 || tabs.none { it.id == id }) return this

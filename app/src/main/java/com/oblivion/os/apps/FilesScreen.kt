@@ -39,6 +39,7 @@ fun FilesScreen(preferences: PreferencesViewModel, folder: String?, model: Files
     var create by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf("Name") }
     BackHandler(enabled = menu != null) { menu = null }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -65,19 +66,35 @@ fun FilesScreen(preferences: PreferencesViewModel, folder: String?, model: Files
             TextButton(onClick = { menu = null; model.back() }, enabled = model.path.size > 1) { Text("Up") }
             if (model.canCreate) TextButton(onClick = { name = ""; create = true }, enabled = !model.loading) { Text("New folder") }
             if (model.canPaste) TextButton(onClick = model::paste, enabled = !model.loading) { Text("Paste") }
+            if (model.path.isNotEmpty()) TextButton(onClick = model::selectAllVisible) { Text("Select all") }
+            if (model.selectedUris.isNotEmpty()) TextButton(onClick = { model.copySelected(false) }, enabled = !model.loading) { Text("Copy (${model.selectedUris.size})") }
+            if (model.selectedUris.isNotEmpty()) TextButton(onClick = { model.copySelected(true) }, enabled = !model.loading) { Text("Cut") }
+            if (model.selectedUris.isNotEmpty()) TextButton(onClick = model::deleteSelected, enabled = !model.loading) { Text("Delete selected") }
+            if (model.selectedUris.isNotEmpty()) TextButton(onClick = model::clearSelection) { Text("Clear") }
         }
         if (model.path.isEmpty()) Text("Choose a folder to browse files you grant access to.")
         else Text("Granted folder  /  ${model.path.size - 1} levels deep", style = MaterialTheme.typography.bodySmall)
-        if (model.path.isNotEmpty()) OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("Filter this folder") }, modifier = Modifier.fillMaxWidth())
+        if (model.path.isNotEmpty()) {
+            OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("Search this folder") }, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { sortMode = when (sortMode) { "Name" -> "Modified"; "Modified" -> "Size"; else -> "Name" } }) { Text("Sort: $sortMode") }
+            }
+        }
         if (model.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        val visible = model.entries.filter { it.name.contains(query, ignoreCase = true) }
+        val filtered = model.entries.filter { it.name.contains(query, ignoreCase = true) }
+        val visible = when (sortMode) {
+            "Modified" -> filtered.sortedWith(compareByDescending<FileEntry> { it.folder }.thenByDescending { it.modified })
+            "Size" -> filtered.sortedWith(compareByDescending<FileEntry> { it.folder }.thenByDescending { it.size ?: -1L })
+            else -> filtered.sortedWith(compareByDescending<FileEntry> { it.folder }.thenBy { it.name.lowercase() })
+        }
         if (model.path.isNotEmpty() && !model.loading && visible.isEmpty() && model.error == null) Text("No matching items.")
         LazyColumn { items(visible, key = { it.uri.toString() }) { entry ->
             Column {
                 Row(Modifier.fillMaxWidth().pointerInput(entry.uri) {
                     awaitPointerEventScope { while (true) { val event = awaitPointerEvent(); if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) menu = entry } }
                 }.combinedClickable(onClick = { open(entry) }, onLongClick = { menu = entry }).padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Checkbox(checked = entry.uri.toString() in model.selectedUris, onCheckedChange = { model.toggleSelection(entry) })
                     Text("${if (entry.folder) "▣" else "▤"}  ${entry.name}", modifier = Modifier.weight(1f), maxLines = 2)
                     Text(if (entry.folder) "Folder" else "${fileKind(entry.name, false)} · ${entry.size?.let { "$it B" } ?: "Size unknown"}", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { menu = entry }) { Text("⋮") }

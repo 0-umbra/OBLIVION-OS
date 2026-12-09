@@ -10,6 +10,8 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import com.oblivion.os.controlstudio.ControlLayout
+import com.oblivion.os.controlstudio.ControlItem
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -82,17 +84,27 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     private var panelGesture = false
     private var movementPointer = -1
     private val panelRect = RectF()
-    private fun panelSide() = 46 * density * buttonScale
-    private fun panelHeight() = panelSide() * 4 + buttonSpacing * density * 3
+    // Typed control layout: parsed once per distinct layout string instead of per frame.
+    private var controls: List<ControlItem> = ControlLayout.default().items
+    private var layoutSignature: String? = null
+    private fun control(index: Int): ControlItem? = controls.getOrNull(index)
+    private fun controlCount() = controls.size
+    private fun panelSide(index: Int = 0) = 46 * density * buttonScale * (control(index)?.size ?: 1f)
+    private fun panelHeight() = controls.indices.sumOf { (panelSide(it) * controls[it].height).toDouble() }.toFloat() + buttonSpacing * density * (controls.size - 1).coerceAtLeast(0)
     private fun maxPanelX() = (width - panelSide()).coerceAtLeast(0f)
     private fun maxPanelY() = (height - panelHeight()).coerceAtLeast(0f)
     private fun anchorX(): Float = if (panelX >= 0f) panelX * maxPanelX() else (if (panelLeft) 8 * density else width - 8 * density - panelSide()).coerceIn(0f, maxPanelX())
     private fun anchorY(): Float = if (panelY >= 0f) panelY * maxPanelY() else (height - 55 * density - panelHeight()).coerceIn(0f, maxPanelY())
     private fun buttonRect(index: Int): RectF {
-        val side = panelSide()
-        val left = anchorX()
-        val top = anchorY() + (side + buttonSpacing * density) * index
-        panelRect.set(left, top, left + side, top + side)
+        val cfg = control(index) ?: return panelRect.apply { set(0f, 0f, 0f, 0f) }
+        val w = panelSide(index) * cfg.width
+        val h = panelSide(index) * cfg.height
+        var defaultTop = anchorY()
+        for (i in 0 until index) defaultTop += panelSide(i) * controls[i].height + buttonSpacing * density
+        val maxX = (width - w).coerceAtLeast(0f); val maxY = (height - h).coerceAtLeast(0f)
+        val x = if (cfg.x >= 0f) cfg.x * maxX else anchorX()
+        val y = if (cfg.y >= 0f) cfg.y * maxY else defaultTop.coerceIn(0f, maxY)
+        panelRect.set(x, y, x + w, y + h)
         return panelRect
     }
     private fun handleRect(): RectF {
@@ -105,21 +117,29 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     }
     private fun panelHit(x: Float, y: Float): Int {
         if (!panelVisible) return -1
-        return (0..3).firstOrNull { buttonRect(it).contains(x, y) } ?: -1
+        return controls.indices.firstOrNull { controls[it].visible && buttonRect(it).contains(x, y) } ?: -1
     }
     private fun pressPanel(index: Int, pointer: Int) {
         panelGesture = true; panelPointer = pointer; panelButton = index
-        when (index) {
-            0 -> if (!held) { downTime = SystemClock.uptimeMillis(); held = true; sendTouch(MotionEvent.ACTION_DOWN) }
-            1 -> sendClick(true)
-            2 -> startWheel(1f)
-            3 -> startWheel(-1f)
+        val cfg = control(index) ?: return
+        when (cfg.action) {
+            "left" -> if (!held) { downTime = SystemClock.uptimeMillis(); held = true; sendTouch(MotionEvent.ACTION_DOWN) }
+            "right" -> sendClick(true)
+            "scroll_up" -> startWheel(1f)
+            "scroll_down" -> startWheel(-1f)
+            "key" -> sendKey(cfg.keyCode, true)
+            "click" -> sendClick(false)
         }
         invalidate()
     }
     private fun finishPanel(cancel: Boolean) {
-        if (panelButton == 0) releaseDrag(cancel)
-        if (panelButton == 2 || panelButton == 3) stopWheel(cancel)
+        val cfg = control(panelButton)
+        if (cfg != null) when (cfg.action) {
+            "left" -> releaseDrag(cancel)
+            "scroll_up", "scroll_down" -> stopWheel(cancel)
+            // Always release the key, even on cancel, so nothing stays pressed.
+            "key" -> sendKey(cfg.keyCode, false)
+        }
         panelPointer = -1; panelButton = -1; invalidate()
     }
     private val ownLocation = IntArray(2)
@@ -131,9 +151,13 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         for (i in 0 until event.pointerCount) sum += event.getY(i)
         return sum / event.pointerCount
     }
-    fun configure(size: Float, speed: Float, style: Int, showPanel: Boolean = true, left: Boolean = false, wheelSpeed: Float = 1f, wheelSensitivity: Float = 1f, acceleration: Float = 1f, smooth: Boolean = true, x: Float = -1f, y: Float = -1f, buttonSize: Float = 1f, spacing: Float = 0f, opacity: Float = .85f, handleAlpha: Float = .85f, showCursor: Boolean = true, hx: Float = -1f, hy: Float = -1f, handleSize: Float = 1f) {
+    fun configure(size: Float, speed: Float, style: Int, showPanel: Boolean = true, left: Boolean = false, wheelSpeed: Float = 1f, wheelSensitivity: Float = 1f, acceleration: Float = 1f, smooth: Boolean = true, x: Float = -1f, y: Float = -1f, buttonSize: Float = 1f, spacing: Float = 0f, opacity: Float = .85f, handleAlpha: Float = .85f, showCursor: Boolean = true, hx: Float = -1f, hy: Float = -1f, handleSize: Float = 1f, layoutJson: String = "") {
         if (!showPanel && panelPointer != -1) finishPanel(true)
         panelVisible = showPanel; panelLeft = left
+        if (layoutJson != layoutSignature) {
+            layoutSignature = layoutJson
+            controls = ControlLayout.parse(layoutJson).items
+        }
         panelX = x; panelY = y; buttonScale = buttonSize.coerceIn(.75f, 1.15f); buttonSpacing = spacing.coerceIn(0f, 6f)
         buttonOpacity = opacity.coerceIn(.3f, 1f); handleOpacity = handleAlpha.coerceIn(.3f, 1f); cursorVisible = showCursor
         if (!handleGesture) { handleX = hx; handleY = hy }; handleScale = handleSize.coerceIn(.75f, 1.5f)
@@ -157,13 +181,24 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         paint.color = Color.WHITE; paint.strokeWidth = 2 * density
         for (i in 0..2) canvas.drawLine(handle.left + handle.width() * .25f, handle.top + handle.height() * (.3f + i * .18f), handle.right - handle.width() * .25f, handle.top + handle.height() * (.3f + i * .18f), paint)
         if (panelVisible) {
-            val labels = arrayOf("L", "R", "↑", "↓")
-            for (i in labels.indices) {
+            for (i in 0 until controlCount()) {
+                val cfg = controls[i]; if (!cfg.visible) continue
                 val rect = buttonRect(i)
-                paint.color = if (panelButton == i) Color.rgb(121, 112, 184) else Color.argb((buttonOpacity * 255).toInt(), 40, 45, 65)
-                canvas.drawRoundRect(rect, 6 * density, 6 * density, paint)
-                paint.color = Color.WHITE; paint.textSize = 19 * density; paint.textAlign = Paint.Align.CENTER
-                canvas.drawText(labels[i], rect.centerX(), rect.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
+                val alpha = (buttonOpacity * cfg.opacity * 255).toInt()
+                val fill = runCatching { Color.parseColor(cfg.fill) }.getOrDefault(Color.rgb(40, 45, 65))
+                val border = runCatching { Color.parseColor(cfg.border) }.getOrDefault(Color.rgb(169, 154, 232))
+                val text = runCatching { Color.parseColor(cfg.text) }.getOrDefault(Color.rgb(240, 240, 242))
+                paint.style = Paint.Style.FILL
+                paint.color = if (panelButton == i) Color.rgb(121, 112, 184) else Color.argb(alpha, Color.red(fill), Color.green(fill), Color.blue(fill))
+                val radius = cfg.radius * density
+                canvas.drawRoundRect(rect, radius, radius, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = cfg.borderWidth * density
+                paint.color = Color.argb(alpha, Color.red(border), Color.green(border), Color.blue(border))
+                if (paint.strokeWidth > 0f) canvas.drawRoundRect(rect, radius, radius, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = text; paint.textSize = cfg.fontSize * density; paint.textAlign = Paint.Align.CENTER
+                canvas.drawText(cfg.label.take(10), rect.centerX(), rect.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
             }
             paint.textAlign = Paint.Align.LEFT
         }
@@ -202,7 +237,9 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (handleGesture) return true
                 if (panelGesture) {
-                    if (panelButton == 0 && movementPointer == -1) {
+                    // Follow the finger with the cursor while a left-click control is held,
+                    // whatever index that control has in a custom layout.
+                    if (control(panelButton)?.action == "left" && movementPointer == -1) {
                         movementPointer = event.getPointerId(event.actionIndex)
                         lastX = event.getX(event.actionIndex); lastY = event.getY(event.actionIndex)
                     }
@@ -310,6 +347,11 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             val e = MotionEvent.obtain(now, now, action, 1, arrayOf(properties), arrayOf(coords), 0, MotionEvent.BUTTON_SECONDARY, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
             desktop.dispatchTouchEvent(e); e.recycle()
         }
+    }
+    private fun sendKey(keyCode: Int, down: Boolean) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_UNKNOWN) return
+        val now = SystemClock.uptimeMillis()
+        desktop.dispatchKeyEvent(android.view.KeyEvent(now, now, if (down) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP, keyCode, 0))
     }
     private fun sendScroll(amount: Float) {
         if (held) return

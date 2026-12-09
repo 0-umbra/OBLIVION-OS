@@ -1,6 +1,12 @@
 package com.oblivion.os.ui.desktop
 
 import android.graphics.BitmapFactory
+import android.widget.VideoView
+import android.media.MediaPlayer
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.app.DownloadManager
@@ -55,6 +61,7 @@ import com.oblivion.os.apps.CalculatorScreen
 import com.oblivion.os.apps.NotesScreen
 import com.oblivion.os.apps.SettingsScreen
 import com.oblivion.os.apps.FilesScreen
+import com.oblivion.os.apps.DocumentsScreen
 import com.oblivion.os.web.WebWorkspace
 import com.oblivion.os.data.DesktopPreferences
 import com.oblivion.os.viewmodel.PreferencesViewModel
@@ -137,7 +144,7 @@ fun DesktopScreen(preferences: PreferencesViewModel, settings: DesktopPreference
                                     TextButton(onClick = { windows.close(app.id) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) { Text("×", color = Color.White, fontSize = 22.sp) }
                                 }
                                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                                    when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen(); "settings" -> SettingsScreen(preferences, settings); "files" -> FilesScreen(preferences, settings.folder); "web" -> WebWorkspace() }
+                                    when (app.id) { "calculator" -> CalculatorScreen(); "notes" -> NotesScreen(); "settings" -> SettingsScreen(preferences, settings); "files" -> FilesScreen(preferences, settings.folder); "web" -> WebWorkspace(); "documents" -> DocumentsScreen() }
                                     if (!compact && !window.maximized) Text("◢", color = Violet, modifier = Modifier.align(Alignment.BottomEnd).size(36.dp).pointerInput(app.id, widthPx, heightPx) {
                                         detectDragGestures(onDragStart = { windows.open(app.id) }) { change, amount -> change.consume(); windows.resize(app.id, amount.x / widthPx, amount.y / heightPx) }
                                     }.padding(8.dp))
@@ -204,6 +211,28 @@ private fun DesktopShortcuts(selected: String?, settings: DesktopPreferences, on
 @Composable
 private fun Wallpaper(uri: String?) {
     val context = LocalContext.current
+    if (uri?.startsWith("video:") == true) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val videoUri = remember(uri) { Uri.parse(uri.removePrefix("video:")) }
+        val player = remember(uri) { mutableStateOf<VideoView?>(null) }
+        // On decode failure nothing is drawn, so the static DefaultWallpaper behind this
+        // layer remains visible instead of a black screen.
+        var videoFailed by remember(uri) { mutableStateOf(false) }
+        DisposableEffect(lifecycle, uri) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) { Lifecycle.Event.ON_RESUME -> player.value?.start(); Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> player.value?.pause(); else -> Unit }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer); player.value?.stopPlayback(); player.value = null }
+        }
+        if (!videoFailed) AndroidView(factory = { ctx -> VideoView(ctx).apply {
+            setVideoURI(videoUri); tag = videoUri.toString()
+            setOnPreparedListener { mp: MediaPlayer -> mp.isLooping = true; mp.setVolume(0f, 0f); start() }
+            setOnErrorListener { _, _, _ -> videoFailed = true; true }
+            player.value = this
+        } }, modifier = Modifier.fillMaxSize(), update = { view -> if (view.tag != videoUri.toString()) { view.tag = videoUri.toString(); view.setVideoURI(videoUri) } })
+        return
+    }
     val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, uri) {
         value = if (uri == null) null else withContext(Dispatchers.IO) {
             try {

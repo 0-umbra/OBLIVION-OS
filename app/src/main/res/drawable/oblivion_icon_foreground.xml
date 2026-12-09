@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Original portal-like O monogram; kept inside the adaptive-icon safe zone. -->
+    <path android:pathData="M54,21 C35.8,21 23,34.8 23,54 C23,73.2 35.8,87 54,87 C72.2,87 85,73.2 85,54 C85,34.8 72.2,21 54,21 Z M54,34 C64.7,34 72,42 72,54 C72,66 64.7,74 54,74 C43.3,74 36,66 36,54 C36,42 43.3,34 54,34 Z"
+        android:fillColor="#A99AE8" android:fillType="evenOdd" />
+    <path android:pathData="M69,20 L85,20 L85,36 L74,36 L74,31 L69,31 Z"
+        android:fillColor="#83A6C9" />
+    <path android:pathData="M53,41 L64,54 L53,67 L44,67 L55,54 L44,41 Z"
+        android:fillColor="#111318" />
+</vector>
