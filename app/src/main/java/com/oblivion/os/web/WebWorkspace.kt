@@ -157,7 +157,24 @@ fun WebWorkspace(model: WebViewModel = viewModel()) {
             try { parcel.unmarshall(bytes, 0, bytes.size); parcel.setDataPosition(0); val bundle = parcel.readBundle(WebView::class.java.classLoader) ?: Bundle(); web.restoreState(bundle) != null } finally { parcel.recycle() }
         }.getOrDefault(false)
         if (!restored) web.loadUrl(active.url)
+        // Browser overlay controls (`browser_*` actions) route to the open workspace and
+        // call the WebView's own supported methods; they are dropped while it is closed.
+        val handler: (BrowserCommand) -> Unit = { command ->
+            when (command) {
+                BrowserCommand.BACK -> if (web.canGoBack()) web.goBack()
+                BrowserCommand.FORWARD -> if (web.canGoForward()) web.goForward()
+                BrowserCommand.RELOAD -> web.reload()
+                BrowserCommand.HOME -> { web.loadUrl(WEB_HOME); address = WEB_HOME }
+                BrowserCommand.NEW_TAB -> model.add()
+                BrowserCommand.NEXT_TAB -> model.nextTab()
+                BrowserCommand.PREV_TAB -> model.prevTab()
+                BrowserCommand.ZOOM_IN -> web.zoomIn()
+                BrowserCommand.ZOOM_OUT -> web.zoomOut()
+            }
+        }
+        model.browserTarget = handler
         onDispose {
+            if (model.browserTarget === handler) model.browserTarget = null
             persistWebViewState()
             lifecycle.removeObserver(observer)
             web.stopLoading(); (web.parent as? android.view.ViewGroup)?.removeView(web)

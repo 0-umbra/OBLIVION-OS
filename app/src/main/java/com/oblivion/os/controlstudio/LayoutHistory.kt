@@ -16,6 +16,7 @@ class LayoutHistory(private val limit: Int = DEFAULT_LIMIT) {
     private val past = ArrayDeque<String>()
     private val future = ArrayDeque<String>()
     private var gestureOpen = false
+    private var gestureRecorded = false
 
     var present: String = ""
         private set
@@ -29,6 +30,7 @@ class LayoutHistory(private val limit: Int = DEFAULT_LIMIT) {
         future.clear()
         present = state
         gestureOpen = false
+        gestureRecorded = false
     }
 
     /** Records [next] as a discrete change, clearing the redo stack. */
@@ -40,10 +42,14 @@ class LayoutHistory(private val limit: Int = DEFAULT_LIMIT) {
         future.clear()
     }
 
-    /** Opens one undo boundary for a continuous gesture; no-op if already open. */
+    /**
+     * Opens one undo boundary for a continuous gesture; no-op if already open. The
+     * boundary is only recorded once the gesture actually changes the state, so a drag
+     * that starts and ends without moving anything adds no phantom undo step.
+     */
     fun beginGesture() {
         if (gestureOpen) return
-        pushBoundary()
+        gestureRecorded = false
         future.clear()
         gestureOpen = true
     }
@@ -51,15 +57,18 @@ class LayoutHistory(private val limit: Int = DEFAULT_LIMIT) {
     /** Applies the latest state inside an open gesture without adding an undo step. */
     fun update(next: String) {
         if (!gestureOpen) { commit(next); return }
+        if (next == present) return
+        if (!gestureRecorded) { pushBoundary(); gestureRecorded = true }
         present = next
     }
 
     /** Closes the current gesture boundary. */
-    fun endGesture() { gestureOpen = false }
+    fun endGesture() { gestureOpen = false; gestureRecorded = false }
 
     fun undo(): String? {
         if (past.isEmpty()) return null
         gestureOpen = false
+        gestureRecorded = false
         future.addLast(present)
         present = past.removeLast()
         return present
@@ -68,6 +77,7 @@ class LayoutHistory(private val limit: Int = DEFAULT_LIMIT) {
     fun redo(): String? {
         if (future.isEmpty()) return null
         gestureOpen = false
+        gestureRecorded = false
         past.addLast(present)
         present = future.removeLast()
         return present

@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.oblivion.os.controlstudio.ControlLayout
 import com.oblivion.os.controlstudio.ControlItem
+import com.oblivion.os.web.BrowserCommand
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -72,6 +73,13 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     var onHandleMove: (Float, Float) -> Unit = { _, _ -> }
     var onPanelMove: (Float, Float) -> Unit = { _, _ -> }
     var onPanelToggle: () -> Unit = {}
+
+    /**
+     * Receives `browser_*` control actions (see [com.oblivion.os.web.BrowserCommand]).
+     * The owner routes them to the open Web Workspace; they are momentary and only fire
+     * while the workspace is open.
+     */
+    var onBrowserAction: (String) -> Unit = {}
     private var handleGesture = false
     private var handleMoved = false
     private var handleStartX = 0f
@@ -79,9 +87,12 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
     private var anchorStartX = 0f
     private var anchorStartY = 0f
     private val handleRect = RectF()
-    private var panelPointer = -1
-    private var panelButton = -1
-    private var panelGesture = false
+
+    /** One in-flight panel press per finger, so controls can be combined (e.g. hold Ctrl, tap E). */
+    private class PanelPress(val pointerId: Int, val index: Int, val cfg: ControlItem)
+
+    private val panelPresses = LinkedHashMap<Int, PanelPress>()
+    private var dragPointer = -1
     private var movementPointer = -1
     private val panelRect = RectF()
     // Typed control layout: parsed once per distinct layout string instead of per frame.
@@ -119,28 +130,36 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         if (!panelVisible) return -1
         return controls.indices.firstOrNull { controls[it].visible && buttonRect(it).contains(x, y) } ?: -1
     }
-    private fun pressPanel(index: Int, pointer: Int) {
-        panelGesture = true; panelPointer = pointer; panelButton = index
+    private fun pressPanel(index: Int, pointerId: Int) {
         val cfg = control(index) ?: return
+        // Capture the control at press time so a layout swap mid-hold still releases the
+        // exact key that was pressed instead of whatever now sits at this index.
+        panelPresses[pointerId] = PanelPress(pointerId, index, cfg)
         when (cfg.action) {
-            "left" -> if (!held) { downTime = SystemClock.uptimeMillis(); held = true; sendTouch(MotionEvent.ACTION_DOWN) }
+            "left" -> if (!held) { downTime = SystemClock.uptimeMillis(); held = true; dragPointer = pointerId; sendTouch(MotionEvent.ACTION_DOWN) }
             "right" -> sendClick(true)
             "scroll_up" -> startWheel(1f)
             "scroll_down" -> startWheel(-1f)
             "key" -> sendKey(cfg.keyCode, true)
             "click" -> sendClick(false)
+            else -> if (BrowserCommand.fromAction(cfg.action) != null) onBrowserAction(cfg.action)
         }
         invalidate()
     }
-    private fun finishPanel(cancel: Boolean) {
-        val cfg = control(panelButton)
-        if (cfg != null) when (cfg.action) {
-            "left" -> releaseDrag(cancel)
-            "scroll_up", "scroll_down" -> stopWheel(cancel)
+    private fun finishPanel(pointerId: Int, cancel: Boolean) {
+        val press = panelPresses[pointerId] ?: return
+        when (press.cfg.action) {
+            "left" -> if (dragPointer == pointerId) { releaseDrag(cancel); dragPointer = -1 }
+            "scroll_up", "scroll_down" -> if (panelPresses.values.none { it.pointerId != pointerId && (it.cfg.action == "scroll_up" || it.cfg.action == "scroll_down") }) stopWheel(cancel)
             // Always release the key, even on cancel, so nothing stays pressed.
-            "key" -> sendKey(cfg.keyCode, false)
+            "key" -> sendKey(press.cfg.keyCode, false)
         }
-        panelPointer = -1; panelButton = -1; invalidate()
+        panelPresses.remove(pointerId)
+        invalidate()
+    }
+    private fun finishAllPanels(cancel: Boolean) {
+        panelPresses.keys.toList().forEach { finishPanel(it, cancel) }
+        panelPresses.clear()
     }
     private val ownLocation = IntArray(2)
     private val targetLocation = IntArray(2)
@@ -152,7 +171,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         return sum / event.pointerCount
     }
     fun configure(size: Float, speed: Float, style: Int, showPanel: Boolean = true, left: Boolean = false, wheelSpeed: Float = 1f, wheelSensitivity: Float = 1f, acceleration: Float = 1f, smooth: Boolean = true, x: Float = -1f, y: Float = -1f, buttonSize: Float = 1f, spacing: Float = 0f, opacity: Float = .85f, handleAlpha: Float = .85f, showCursor: Boolean = true, hx: Float = -1f, hy: Float = -1f, handleSize: Float = 1f, layoutJson: String = "") {
-        if (!showPanel && panelPointer != -1) finishPanel(true)
+        if (!showPanel && panelPresses.isNotEmpty()) finishAllPanels(true)
         panelVisible = showPanel; panelLeft = left
         if (layoutJson != layoutSignature) {
             layoutSignature = layoutJson
@@ -189,7 +208,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 val border = runCatching { Color.parseColor(cfg.border) }.getOrDefault(Color.rgb(169, 154, 232))
                 val text = runCatching { Color.parseColor(cfg.text) }.getOrDefault(Color.rgb(240, 240, 242))
                 paint.style = Paint.Style.FILL
-                paint.color = if (panelButton == i) Color.rgb(121, 112, 184) else Color.argb(alpha, Color.red(fill), Color.green(fill), Color.blue(fill))
+                paint.color = if (panelPresses.values.any { it.index == i }) Color.rgb(121, 112, 184) else Color.argb(alpha, Color.red(fill), Color.green(fill), Color.blue(fill))
                 val radius = cfg.radius * density
                 canvas.drawRoundRect(rect, radius, radius, paint)
                 paint.style = Paint.Style.STROKE
@@ -223,7 +242,9 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                panelGesture = false; movementPointer = -1
+                // A new gesture starts; release anything left over from a broken sequence.
+                if (panelPresses.isNotEmpty()) finishAllPanels(true)
+                movementPointer = -1
                 if (handleRect().contains(event.x, event.y)) {
                     handleGesture = true; handleMoved = false; handleStartX = event.x; handleStartY = event.y
                     anchorStartX = handleRect().left; anchorStartY = handleRect().top; return true
@@ -236,12 +257,23 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (handleGesture) return true
-                if (panelGesture) {
+                val pointerId = event.getPointerId(event.actionIndex)
+                val px = event.getX(event.actionIndex)
+                val py = event.getY(event.actionIndex)
+                // While a cursor drag is running, extra fingers keep driving that drag.
+                val cursorDragging = held && dragPointer == -1
+                val hit = panelHit(px, py)
+                if (hit >= 0 && !cursorDragging) {
+                    // Pressing another control while one is held enables key combinations.
+                    pressPanel(hit, pointerId)
+                    return true
+                }
+                if (panelPresses.isNotEmpty() || cursorDragging) {
                     // Follow the finger with the cursor while a left-click control is held,
                     // whatever index that control has in a custom layout.
-                    if (control(panelButton)?.action == "left" && movementPointer == -1) {
-                        movementPointer = event.getPointerId(event.actionIndex)
-                        lastX = event.getX(event.actionIndex); lastY = event.getY(event.actionIndex)
+                    if (held && movementPointer == -1) {
+                        movementPointer = pointerId
+                        lastX = px; lastY = py
                     }
                     return true
                 }
@@ -252,12 +284,9 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (handleGesture) return true
-                if (panelGesture) {
-                    val released = event.getPointerId(event.actionIndex)
-                    if (released == panelPointer) finishPanel(false)
-                    if (released == movementPointer) movementPointer = -1
-                    return true
-                }
+                val released = event.getPointerId(event.actionIndex)
+                if (released == movementPointer) { movementPointer = -1; return true }
+                if (panelPresses.containsKey(released)) { finishPanel(released, cancel = false); return true }
                 val remaining = if (event.actionIndex == 0) 1 else 0
                 if (remaining < event.pointerCount) lastY = event.getY(remaining)
                 return true
@@ -275,7 +304,7 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                     }
                     return true
                 }
-                if (panelGesture) {
+                if (panelPresses.isNotEmpty() || movementPointer != -1) {
                     val index = event.findPointerIndex(movementPointer)
                     if (held && index >= 0) {
                         val x = event.getX(index); val y = event.getY(index)
@@ -312,7 +341,9 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                     if (handleMoved) onHandleMove(handleX, handleY) else onPanelToggle()
                     return true
                 }
-                if (panelGesture) { finishPanel(false); panelGesture = false; movementPointer = -1; return true }
+                if (panelPresses.isNotEmpty() || movementPointer != -1) {
+                    finishAllPanels(cancel = false); movementPointer = -1; return true
+                }
                 if (held) releaseDrag(cancel = false)
                 else if (!moved && !multi) {
                     sendClick(event.eventTime - pressStarted >= android.view.ViewConfiguration.getLongPressTimeout())
@@ -320,12 +351,25 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
                 }
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> { handleGesture = false; if (panelGesture) finishPanel(true) else releaseDrag(cancel = true); panelGesture = false; movementPointer = -1; return true }
+            MotionEvent.ACTION_CANCEL -> {
+                handleGesture = false
+                finishAllPanels(cancel = true)
+                movementPointer = -1
+                releaseDrag(cancel = true)
+                return true
+            }
         }
         return true
     }
     override fun performClick(): Boolean { super.performClick(); return true }
-    override fun onDetachedFromWindow() { stopWheel(true); releaseDrag(cancel = true); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        // Release held keys, drags and the wheel so nothing stays pressed when the view goes away.
+        finishAllPanels(cancel = true)
+        movementPointer = -1
+        stopWheel(true)
+        releaseDrag(cancel = true)
+        super.onDetachedFromWindow()
+    }
     private fun releaseDrag(cancel: Boolean) { if (held) { sendTouch(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP); held = false; invalidate() } }
     private fun targetPosition(): Pair<Float, Float> {
         getLocationOnScreen(ownLocation); desktop.getLocationOnScreen(targetLocation)
@@ -348,10 +392,30 @@ class VirtualMouseView(context: Context, private val desktop: View) : View(conte
             desktop.dispatchTouchEvent(e); e.recycle()
         }
     }
+    /**
+     * Meta state built from the key controls currently held on the panel, so a held
+     * modifier (Ctrl, Shift, Alt) combined with another control dispatches a real key
+     * combination instead of two unrelated bare keys.
+     */
+    private fun currentMetaState(): Int {
+        var meta = 0
+        for (press in panelPresses.values) when (press.cfg.keyCode) {
+            android.view.KeyEvent.KEYCODE_CTRL_LEFT, android.view.KeyEvent.KEYCODE_CTRL_RIGHT -> meta = meta or android.view.KeyEvent.META_CTRL_ON
+            android.view.KeyEvent.KEYCODE_SHIFT_LEFT, android.view.KeyEvent.KEYCODE_SHIFT_RIGHT -> meta = meta or android.view.KeyEvent.META_SHIFT_ON
+            android.view.KeyEvent.KEYCODE_ALT_LEFT, android.view.KeyEvent.KEYCODE_ALT_RIGHT -> meta = meta or android.view.KeyEvent.META_ALT_ON
+        }
+        return meta
+    }
     private fun sendKey(keyCode: Int, down: Boolean) {
         if (keyCode == android.view.KeyEvent.KEYCODE_UNKNOWN) return
         val now = SystemClock.uptimeMillis()
-        desktop.dispatchKeyEvent(android.view.KeyEvent(now, now, if (down) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP, keyCode, 0))
+        desktop.dispatchKeyEvent(
+            android.view.KeyEvent(
+                now, now,
+                if (down) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP,
+                keyCode, 0, currentMetaState(),
+            )
+        )
     }
     private fun sendScroll(amount: Float) {
         if (held) return
