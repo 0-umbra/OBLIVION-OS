@@ -1,33 +1,55 @@
 # OBLIVION OS
 
-**BEYOND THE BOUNDARIES OF MOBILE.**
+**A Windows compatibility environment for Android — built on Winlator.**
 
-OBLIVION OS is a native Android desktop-inspired app, not an operating-system replacement or Windows emulator. It runs inside Android without root or overlays.
+![Obsidian Eclipse](assets/oblivion/banner-dark.png)
 
-## Current development
+OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_64 applications with Wine and Box86/Box64. It is a branded, rebranded distribution of the open-source [Winlator](https://github.com/brunodev85/winlator) project (LGPL-2.1), updated to present the OBLIVION OS identity. All code, native libraries, runtime assets and compatibility features remain their upstream originals.
 
-The interactive shell includes a searchable Start menu, customizable pinned tiles, desktop shortcuts, a taskbar and internal app windows. Web Workspace is an internal Android WebView with up to three tabs, address/search, navigation, zoom and Android DownloadManager handoff on Android 10+. Tab switching recreates the WebView, so back history is not retained across tab switches. Downloads, especially authenticated downloads, may fail; check Android Downloads for status. The search home uses DuckDuckGo, a third-party website. Calculator and Notes remain available in All Applications for existing users but are no longer default desktop shortcuts or pins; Notes stores notes locally in SQLite. File Explorer uses Android's folder picker and can only access folders explicitly granted by the user. It supports filtering, opening, information, and provider-permitted folder creation, rename and deletion; confirmation is required for deletion. Provider-supported copy and move work for one file at a time within the same document provider; cross-provider transfers, folders, bulk operations, application listing and installer handoff are not implemented. Settings offers theme and document-picker wallpaper selection. DataStore retains preferences, pinned apps and the chosen folder; folder and wallpaper access depend on Android document-provider permissions.
+## Features
 
-On larger screens restored windows can be moved by the title and resized from the bottom-right handle; phones use maximized windows. Back and Escape dismiss the Start menu or minimize the active window. A physical mouse uses Android's normal in-app pointer. This remains a draft: device-specific touch, document providers, permission revocation, wallpaper display and window behavior require real-device verification. There are no Android shutdown or restart controls.
+- Run Windows (x86_64) applications inside Android: Wine + Box64, Box86-style compatibility, and an ARM64-native stack — no root or overlays required.
+- Multiple graphics paths (Vortek, Gladio, Zink, VirGL, Turnip), DXVK, VKD3D, and the CNC DDraw wrapper for Windows games.
+- Per-app containers and shortcuts with individual graphics, audio, screen-effect and environment overrides.
+- Configurable input controls (games, joysticks, keyboards) and an input-controls profile editor.
+- Foreground service, wake-lock handling, Picture-in-Picture, task manager, and container file manager.
+- OBLIVION OS identity: deep obsidian + electric violet theme, original Obsidian Eclipse logo, launcher icons and splash screen.
 
-## Technology and structure
+## Honest status
 
-Kotlin, native Android, Jetpack Compose, Material 3, MVVM, Gradle Kotlin DSL and a version catalog. Minimum Android 8 (API 26), target and compile API 35. JDK 17 and Android SDK 35 are needed to build. The `apps` package holds the registry and built-in apps, `window` contains window state, `viewmodel` owns UI state, `data` stores preferences, and `ui` contains the desktop and theme. Notes are kept in a private local SQLite database. There are no background services.
-
-For the PC compatibility evaluation and Android productivity boundaries, see [PC compatibility and workspace research](docs/pc-compatibility.md).
+Target device: Motorola Moto E13 / Android 13 / Unisoc T606 / Mali-G57 MP1 / 8 GB RAM. **No Windows game is guaranteed to run on this hardware.** GPU driver support, performance, memory usage, thermal behaviour and battery impact must be measured on the target device. Turnip (Adreno) will not help on Mali. Stability, low memory usage and compatibility on the Moto E13 are prioritised over visual effects.
 
 ## Build
 
-Push a branch or open a PR against `develop`. In GitHub Actions, open the Android CI run and download `oblivion-os-debug` after a successful run. Locally run `./gradlew :app:assembleDebug :app:testDebugUnitTest` with JDK 17 and SDK 35 installed.
+Requirements: JDK 17, Android SDK 35 (build-tools 35.0.0, platform android-35), NDK `24.0.8215888`, CMake `3.22.1`, and ARM64 architecture support.
 
-No Windows or Linux emulation, arbitrary Android app embedding, root or global overlays are included.
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
 
-## Desktop controls
+The debug APK is generated at `app/build/outputs/apk/debug/*-debug.apk`. CI runs the same commands and publishes the APK as the `oblivion-os-debug` artifact.
 
-The app requests landscape and hides system bars with Android's transient immersive mode. Swipe from an edge to reveal system navigation; OBLIVION OS cannot disable it. The desktop respects display cutouts. Select an icon with one click or tap; double-click or double-tap to launch. The Start menu also launches apps directly. Right-click an empty desktop area for desktop settings. On larger screens, restore a window and drag its title bar or resize at the lower-right corner. Double-click the title bar to maximize or restore. Escape dismisses Start or minimizes the active window; Alt+Tab cycles app windows if Android delivers the shortcut to the app. None of these controls operate outside the app. Mouse, cutout, gesture-navigation and device-specific behavior still require physical-device testing.
+## Source integration
 
-## Touch-controlled virtual mouse
+The Android application vendored in this repository is a snapshot of the upstream `winlator-app` submodule at commit `d8a1a25084afa1530e76cf2739b8aa730624b7f3` (branch `main`). The following upstream submodules are preserved as Git submodules with pinned revisions:
 
-Virtual Mouse is enabled by default and can be changed under Settings → Touch controls. Swipe anywhere inside the desktop to move the cursor; tap to click and double-tap to double-click. Hold and release for right-click; hold and then move to drag. Two fingers scroll. An optional left/right-side panel offers L, R and scroll controls; hold L and move with another finger to drag. Direct Touch mode disables cursor interception. Cursor size, shape and sensitivity and desktop appearance controls are saved locally. Android-owned pickers, keyboard, dialogs and separate popup windows may require direct touch; gesture, cutout and provider behavior still needs device verification.
+| Submodule | Pinned commit |
+|-----------|----------------|
+| `gladio`   | `95b09faae04ffa23c604c25f1754550cf8155177` |
+| `vortek`   | `4e0d790ef8afee4766b40e194bc82d2505d5ea0f` |
 
-The external Browser, Downloads and Android Settings shortcuts in Start open separate Android activities when available; the internal Web Workspace is launched from the application list or desktop shortcut. Those shortcuts do not provide internal browser or download manager windows. Recent apps are collected only during the current session. App and game discovery are explicitly unavailable; no Windows compatibility runtime or game installer is included. Pin preferences explicitly saved by an existing user are preserved, including Calculator and Notes pins.
+The upstream `winlator` root repository also ships `installable_components/` and `wine_addons/` directories, which are **not bundled into the APK**. The app downloads them at runtime from the upstream repository over the network (see `GeneralComponents.java`, `WineUtils.java`, `InputControlsFragment.java`); the official upstream download URLs are preserved.
+
+Do not merge or rewrite the vendored app blindly. To update the app, re-sync it from the upstream `winlator-app` repository at a pinned commit and review the changes.
+
+## Credits and third-party apps
+
+This project is a rebranded distribution of [Winlator](https://github.com/brunodev85/winlator), © their authors, distributed under the LGPL-2.1-or-later (see `LICENSE`).
+
+Credits: GLIBC Patches by Termux Pacman · Wine (winehq.org) · Box86/Box64 by ptitSeb · Mesa (Turnip/Zink/VirGL) · DXVK · VKD3D · CNC DDraw · Gladio · Vortek
+
+This project is provided as-is with no warranty. Users are responsible for lawfully obtained Windows games and their rights.
+
+## License
+
+LGPL-2.1-or-later (see `LICENSE`). Third-party components are described above. See the About dialog in the app for credits.
