@@ -15,7 +15,7 @@
 EGLContext globalEGLContext = EGL_NO_CONTEXT;
 
 JNIEXPORT jobjectArray JNICALL
-Java_com_winlator_core_GPUHelper_vkGetDeviceExtensions(JNIEnv *env, jclass obj) {
+Java_com_oblivion_os_core_GPUHelper_vkGetDeviceExtensions(JNIEnv *env, jclass obj) {
     VkInstanceCreateInfo createInfo = {0};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     VkExtensionProperties* properties = NULL;
@@ -63,7 +63,7 @@ done:
 }
 
 JNIEXPORT jint JNICALL
-Java_com_winlator_core_GPUHelper_vkGetApiVersion() {
+Java_com_oblivion_os_core_GPUHelper_vkGetApiVersion() {
     int version = 0;
     char* content = fileGetContents(APP_CACHE_DIR "/.vk-api-version", NULL, NULL);
     if (content) {
@@ -126,12 +126,12 @@ done:
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_core_GPUHelper_setGlobalEGLContext(JNIEnv *env, jclass obj) {
+Java_com_oblivion_os_core_GPUHelper_setGlobalEGLContext(JNIEnv *env, jclass obj) {
     globalEGLContext = eglGetCurrentContext();
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_winlator_core_GPUHelper_createOffscreenEGLContext(JNIEnv *env, jclass obj,
+Java_com_oblivion_os_core_GPUHelper_createOffscreenEGLContext(JNIEnv *env, jclass obj,
                                                            jboolean sharedContext) {
     static const EGLint confAttribList[] = {
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
@@ -162,7 +162,7 @@ Java_com_winlator_core_GPUHelper_createOffscreenEGLContext(JNIEnv *env, jclass o
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_core_GPUHelper_destroyOffscreenEGLContext(JNIEnv *env, jclass obj,
+Java_com_oblivion_os_core_GPUHelper_destroyOffscreenEGLContext(JNIEnv *env, jclass obj,
                                                             jlong contextPtr) {
     if (contextPtr == 0) return;
     EGLDisplay eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);

@@ -15,6 +15,18 @@ OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_6
 - Foreground service, wake-lock handling, Picture-in-Picture, task manager, and container file manager.
 - OBLIVION OS identity: deep obsidian + electric violet theme, original Obsidian Eclipse logo, launcher icons and splash screen.
 
+
+## Independent application identity
+
+OBLIVION OS is a completely separate Android application from the upstream Winlator app:
+
+- **Application ID / namespace:** `com.oblivion.os` (not `com.winlator`).
+- **Coexistence:** installing or updating OBLIVION OS never replaces Winlator; it installs as its own app with its own data directory (`/data/data/com.oblivion.os/`). Winlator installations and data are not migrated or modified.
+- **Visibility:** the visible app name remains **OBLIVION OS** (with the original Obsidian Eclipse logo, icons and deep obsidian + electric violet theme).
+- **Intentional upstream references preserved:** Wine registry keys (`Software\Winlator\...`), the profile download path (`Winlator/profiles/`), the native library name (`winlator`, loaded via `System.loadLibrary("winlator")`), internal wake-lock / notification tag strings, the GLX vendor string (`Winlator`), the internal CMake/build identifiers (`winlator`, `project(Winlator)`), and the upstream runtime download URLs are internal compatibility identifiers and are unchanged.
+- **Native JNI bridge:** all 77 JNI exports were renamed from `Java_com_winlator_*` to `Java_com_oblivion_os_*` and verified to match the `com.oblivion.os` Java classes 1:1.
+- **Submodules:** the pinned upstream submodules (`gladio` @ `95b09fa`, `vortek` @ `4e0d790`) are preserved at their pinned revisions and are not modified; their upstream vendored path defines are intentionally untouched (they are not compiled by this app — the app builds its own copies under `app/src/main/cpp/`).
+
 ## Honest status
 
 Target device: Motorola Moto E13 / Android 13 / Unisoc T606 / Mali-G57 MP1 / 8 GB RAM. **No Windows game is guaranteed to run on this hardware.** GPU driver support, performance, memory usage, thermal behaviour and battery impact must be measured on the target device. Turnip (Adreno) will not help on Mali. Stability, low memory usage and compatibility on the Moto E13 are prioritised over visual effects.
