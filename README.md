@@ -54,7 +54,7 @@ Debug APKs are installed on the device as apps, so they must be signed with a st
       -dname "CN=OBLIVION OS CI Debug, O=OBLIVION OS, C=IN"
     base64 -w0 debug.keystore   # paste into the DEBUG_KEYSTORE_BASE64 secret
     ```
-  - **Fallback:** a persistent, non-committed GitHub Actions cache holds the standard AGP debug keystore. The first fallback run generates a fresh keystore; later runs restore the same one.
+  - **Fallback (best-effort, not a guarantee):** a persistent, non-committed GitHub Actions cache holds the standard AGP debug keystore. The first fallback run generates a fresh keystore; later runs restore the same one. If the cache is evicted or the save is skipped, a fresh keystore is generated and APKs will no longer be update-compatible — check that the cache is listed in the Actions UI ("Actions caches") after a run, or simply create the secret above and use the primary path, which is deterministic.
 - The workflow prints the APK certificate fingerprint (SHA-256/MD5), `versionCode`/`versionName`, and runs `zipalign`/`apksigner`/`aapt2` verification on every build, and fails before uploading if the APK is not valid. No signing material is ever committed to this repository.
 - Debug APKs are intentionally **not** minified/obfuscated (`minifyEnabled false`), keeping the debug build comparable to a release build in the packaged files while remaining debuggable.
 
