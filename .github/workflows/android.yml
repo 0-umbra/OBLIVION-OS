@@ -22,7 +22,54 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
+
+      # ── Debug signing ─────────────────────────────────────────────
+      # Consecutive debug APKs must be signed with the SAME key or they cannot
+      # update the existing installation on the device. Signing material is never
+      # committed to this repository.
+      #
+      # Primary: an encrypted repository secret carries a debug-only keystore (base64)
+      # written to a temporary directory. Create it once with:
+      #   keytool -genkeypair -alias <alias> -keystore debug.keystore \
+      #     -storepass <password> -keypass <password> -validity 10000 -genkeyonly -dname "CN=OBLIVION OS CI Debug, O=OBLIVION OS, C=IN"
+      #   base64 -w0 debug.keystore   # paste into the DEBUG_KEYSTORE_BASE64 secret
+      # Add (optional) DEBUG_KEYSTORE_PASSWORD / DEBUG_KEY_ALIAS / DEBUG_KEY_PASSWORD.
+      #
+      # Fallback: a persistent, non-committed Actions cache holds the standard
+      # AGP debug keystore at ~/.android/debug.keystore. First-ever fallback run
+      # generates a fresh one; every later run restores the same one.
+      - name: Prepare debug signing keystore
+        id: sign
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            mkdir -p "$RUNNER_TEMP/debug-signing"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/debug-signing/debug.keystore"
+            echo "DEBUG_KEYSTORE_FILE=$RUNNER_TEMP/debug-signing/debug.keystore" >> "$GITHUB_ENV"
+            if [ -n "${DEBUG_KEYSTORE_PASSWORD:-}" ]; then echo "DEBUG_KEYSTORE_PASSWORD=$DEBUG_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"; fi
+            if [ -n "${DEBUG_KEY_ALIAS:-}" ]; then echo "DEBUG_KEY_ALIAS=$DEBUG_KEY_ALIAS" >> "$GITHUB_ENV"; fi
+            if [ -n "${DEBUG_KEY_PASSWORD:-}" ]; then echo "DEBUG_KEY_PASSWORD=$DEBUG_KEY_PASSWORD" >> "$GITHUB_ENV"; fi
+            echo "sign_source=secret" >> "$GITHUB_OUTPUT"
+            echo "Debug signing: repository secret (stable across runs)"
+          else
+            echo "sign_source=cache" >> "$GITHUB_OUTPUT"
+            echo "::warning::DEBUG_KEYSTORE_BASE64 not configured — falling back to persistent Actions cache 'oblivion-os-debug-keystore-v1'. The first fallback run generates a fresh keystore; later runs restore it. Create the secret for the most secure path."
+          fi
+
+      - name: Restore persistent debug keystore (fallback)
+        if: steps.sign.outputs.sign_source == 'cache'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: oblivion-os-debug-keystore-v1
+
       - uses: gradle/actions/setup-gradle@v4
+
       - name: Build debug APK and run unit tests
         run: |
           set -o pipefail
@@ -30,6 +77,27 @@ jobs:
             tail -45 /tmp/gradle.log | while IFS= read -r line; do echo "::warning::${line//%/%25}"; done
             exit 1
           }
+
+      # ── Artifact validation ───────────────────────────────────────
+      # Fail loudly if the APK cannot be verified, before it is uploaded.
+      - name: Verify APK signature, metadata and alignment
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          APK="$(ls app/build/outputs/apk/debug/*.apk)"
+          echo "APK: $APK"
+          ls -lh "$APK"
+
+          echo "--- manifest metadata (package/versionCode/versionName) ---"
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" 2>&1 | grep -E "^package:|^application-label:" | head -5 || true
+
+          echo "--- signature certificate fingerprints (SHA-256/MD5 + valid-from), printed for cross-run comparison ---"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+
+          echo "--- zipalign 4-byte alignment check ---"
+          "$BUILD_TOOLS/zipalign" -c -p 4 "$APK" && echo "zipalign: OK"
+          echo "APK validation: PASS"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

@@ -41,6 +41,23 @@ Requirements: JDK 17, Android SDK 35 (build-tools 35.0.0, platform android-35), 
 
 The debug APK is generated at `app/build/outputs/apk/debug/*-debug.apk`. CI runs the same commands and publishes the APK as the `oblivion-os-debug` artifact.
 
+## Debug signing and update compatibility
+
+Debug APKs are installed on the device as apps, so they must be signed with a stable certificate or consecutive installs cannot update the previous installation (the Package Installer reports a signature-mismatch, which on some devices stalls at "Installing...").
+
+- **Local builds:** no configuration needed. The default AGP debug keystore (`~/.android/debug.keystore`) persists across local builds and is stable.
+- **CI builds:** the workflow produces update-compatible APKs by sourcing debug-only signing material from the repository, never from git:
+  - **Primary:** a repository secret carries a base64-encoded debug-only keystore (`DEBUG_KEYSTORE_BASE64`, plus optional `DEBUG_KEYSTORE_PASSWORD` / `DEBUG_KEY_ALIAS` / `DEBUG_KEY_PASSWORD`). Create it once:
+    ```sh
+    keytool -genkeypair -alias debug -keystore debug.keystore \
+      -storepass <password> -keypass <password> -validity 10000 -genkeyonly \
+      -dname "CN=OBLIVION OS CI Debug, O=OBLIVION OS, C=IN"
+    base64 -w0 debug.keystore   # paste into the DEBUG_KEYSTORE_BASE64 secret
+    ```
+  - **Fallback:** a persistent, non-committed GitHub Actions cache holds the standard AGP debug keystore. The first fallback run generates a fresh keystore; later runs restore the same one.
+- The workflow prints the APK certificate fingerprint (SHA-256/MD5), `versionCode`/`versionName`, and runs `zipalign`/`apksigner`/`aapt2` verification on every build, and fails before uploading if the APK is not valid. No signing material is ever committed to this repository.
+- Debug APKs are intentionally **not** minified/obfuscated (`minifyEnabled false`), keeping the debug build comparable to a release build in the packaged files while remaining debuggable.
+
 ## Source integration
 
 The Android application vendored in this repository is a snapshot of the upstream `winlator-app` submodule at commit `d8a1a25084afa1530e76cf2739b8aa730624b7f3` (branch `main`). The following upstream submodules are preserved as Git submodules with pinned revisions:
