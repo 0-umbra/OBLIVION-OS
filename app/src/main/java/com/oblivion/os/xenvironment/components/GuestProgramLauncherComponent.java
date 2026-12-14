@@ -109,12 +109,30 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         File shmDir = new File(rootDir, "/tmp/shm");
         if (!shmDir.isDirectory()) shmDir.mkdirs();
 
-        String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
-
         File box64File = new File(rootDir, "usr/local/bin/box64");
         if (!box64File.isFile()) {
             throw new RuntimeException("Box64 not found: " + box64File.getPath() + ". Failed to extract box64.");
         }
+
+        // The prebuilt box64 binary ships with its ELF .interp (and DT_RUNPATH)
+        // hardcoded to the upstream Winlator data path
+        // (/data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1), which does not
+        // exist for com.oblivion.os, so a direct execve of the box64 file fails with
+        // ENOENT before any user code runs. Invoke the rootfs dynamic loader explicitly
+        // instead — the same convention the kernel uses when following .interp:
+        //   argv = [loaderPath, box64Path, ...guestArgs]
+        // which delivers to box64 the identical argv (argv[0] = box64Path) that the
+        // .interp mechanism would. LD_LIBRARY_PATH (set above to the rootfs lib dir) is
+        // honored by the loader before the stale DT_RUNPATH, so libc/libm/libresolv
+        // resolve from the rootfs regardless of the stale runpath inside the binary.
+        File loaderFile = new File(rootDir, "usr/lib/ld-linux-aarch64.so.1");
+        if (!loaderFile.isFile()) {
+            throw new RuntimeException("Dynamic loader not found: " + loaderFile.getPath() + ". Failed to install rootfs.");
+        }
+
+        String loaderPath = loaderFile.getAbsolutePath();
+        String box64Path = box64File.getAbsolutePath();
+        String command = loaderPath + " " + box64Path + " " + guestExecutable;
 
         int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
             synchronized (lock) {
