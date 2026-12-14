@@ -17,6 +17,8 @@
     <string name="installing_system_files">Установка системных файлов...</string>
     <string name="updating_system_files">Обновление системных файлов...</string>
     <string name="starting_up">Запуск...</string>
+    <string name="container_startup_failed">Не удалось запустить контейнер: %1$s</string>
+    <string name="container_startup_timeout">Превышено время запуска контейнера: окно не было создано. Проверьте журналы.</string>
     <string name="unable_to_install_system_files">Невозможно установить системные файлы</string>
     <string name="keyboard">Клавиатура</string>
     <string name="toggle_fullscreen">Полный экран</string>

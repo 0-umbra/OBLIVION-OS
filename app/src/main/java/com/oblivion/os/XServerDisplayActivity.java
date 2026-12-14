@@ -97,9 +97,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import android.util.Log;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
@@ -137,6 +141,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
 
+    private static final String LOG_TAG = "OBLIVION-Startup";
+    /** Time without a mapped window after which the preloader is failed instead of spinning forever. */
+    private static final long STARTUP_WATCHDOG_TIMEOUT_MS = 120_000L;
+    private final Timer startupWatchdogTimer = new Timer("oblivion-startup-watchdog", true);
+    private TimerTask startupWatchdogTask;
+    private boolean startupFailed = false;
+    private boolean startupWindowMapped = false;
+    private boolean destroyed = false;
+    private PreloaderDialog preloaderDialog;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
@@ -146,7 +160,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         setContentView(R.layout.xserver_display_activity);
         ForegroundService.startSession(this);
 
-        final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
+        preloaderDialog = new PreloaderDialog(this);
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
         boolean useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false);
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
@@ -246,7 +260,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             public void onMapWindow(Window window) {
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
                     updateCursorVisibility();
-                    preloaderDialog.closeOnUiThread();
+                    startupWindowMapped = true;
+                    closeStartupPreloader();
                     flags[0] = true;
                 }
 
@@ -266,14 +281,33 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         setupUI();
+        startStartupWatchdog();
 
         Executors.newSingleThreadExecutor().execute(() -> {
-            if (!isGenerateWineprefix()) {
-                setupWineSystemFiles();
-                extractGraphicsDriverFiles();
-                changeWineAudioDriver();
+            String stage = "setupWineSystemFiles";
+            try {
+                if (!isGenerateWineprefix()) {
+                    stage = "setupWineSystemFiles";
+                    logStartupStage(stage);
+                    setupWineSystemFiles();
+
+                    stage = "extractGraphicsDriverFiles";
+                    logStartupStage(stage);
+                    extractGraphicsDriverFiles();
+
+                    stage = "changeWineAudioDriver";
+                    logStartupStage(stage);
+                    changeWineAudioDriver();
+                }
+
+                stage = "setupXEnvironment";
+                logStartupStage(stage);
+                setupXEnvironment();
+                logStartupStage("environment started OK");
             }
-            setupXEnvironment();
+            catch (Throwable t) {
+                failStartup(stage, t);
+            }
         });
     }
 
@@ -341,6 +375,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
+        cancelStartupWatchdog();
+        startupWatchdogTimer.purge();
+        startupWatchdogTimer.cancel();
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
@@ -427,6 +465,84 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         return preferences;
     }
 
+    private void logExtraction(String what, boolean success) {
+        if (success) Log.d(LOG_TAG, "[startup] extracted " + what);
+        else Log.e(LOG_TAG, "[startup] extraction FAILED: " + what);
+    }
+
+    private void logStartupStage(String stage) {
+        Log.d(LOG_TAG, "[startup] " + stage + " @ " + System.currentTimeMillis());
+    }
+
+    private void startStartupWatchdog() {
+        if (isGenerateWineprefix()) return;
+        cancelStartupWatchdog();
+        startupWatchdogTask = new TimerTask() {
+            @Override
+            public void run() {
+                if (!destroyedAlready() && !startupFailed && !startupWindowMapped && preloaderDialog != null && preloaderDialog.isShowing()) {
+                    failStartup("window-map timeout", null);
+                }
+            }
+        };
+        startupWatchdogTimer.schedule(startupWatchdogTask, STARTUP_WATCHDOG_TIMEOUT_MS);
+    }
+
+    private void cancelStartupWatchdog() {
+        if (startupWatchdogTask != null) {
+            startupWatchdogTask.cancel();
+            startupWatchdogTask = null;
+        }
+    }
+
+    private void closeStartupPreloader() {
+        cancelStartupWatchdog();
+        preloaderDialog.closeOnUiThread();
+    }
+
+    private void failStartup(String stage, Throwable throwable) {
+        if (startupFailed) return;
+        startupFailed = true;
+        cancelStartupWatchdog();
+        try {
+            preloaderDialog.closeOnUiThread();
+
+            if (throwable != null) {
+                Log.e(LOG_TAG, "[startup] stage '" + stage + "' failed: " + throwable.getMessage(), throwable);
+            }
+            else {
+                Log.e(LOG_TAG, "[startup] stage '" + stage + "' failed: window-map timeout");
+            }
+
+            String reason;
+            if (throwable != null && throwable.getMessage() != null) reason = throwable.getMessage();
+            else reason = stage;
+
+            if (throwable == null) {
+                AppUtils.showToast(this, getString(R.string.container_startup_timeout));
+            }
+            else {
+                AppUtils.showToast(this, getString(R.string.container_startup_failed, stage + ": " + reason));
+            }
+
+            stopEnvironmentQuietly();
+        }
+        catch (Throwable ignored) {}
+    }
+
+    private void stopEnvironmentQuietly() {
+        try {
+            if (environment != null) environment.stopEnvironmentComponents();
+        }
+        catch (Throwable ignored) {
+            Log.e(LOG_TAG, "[startup] error stopping environment after failure", ignored);
+        }
+    }
+
+    private boolean destroyedAlready() {
+        return destroyed || isFinishing();
+    }
+
     private void exit() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
@@ -449,16 +565,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         boolean wineprefixWasUpdated = WineUtils.isWineprefixWasUpdated(container);
         if (!container.getExtra("appVersion").equals(appVersion) || !container.getExtra("rfsVersion").equals(rfsVersion) || wineprefixWasUpdated) {
+            Log.d(LOG_TAG, "[startup] applyGeneralPatches (appVersion/rfsVersion changed or wineprefix updated)");
             applyGeneralPatches(container);
             container.putExtra("appVersion", appVersion);
             container.putExtra("rfsVersion", rfsVersion);
             containerDataChanged = true;
         }
 
+        Log.d(LOG_TAG, "[startup] verifyUserRegistry");
         if (verifyUserRegistry()) containerDataChanged = true;
+        Log.d(LOG_TAG, "[startup] extractDXWrapperFiles");
         if (extractDXWrapperFiles()) containerDataChanged = true;
 
         if (!wincomponents.equals(container.getExtra("wincomponents"))) {
+            Log.d(LOG_TAG, "[startup] extractWinComponentFiles");
             extractWinComponentFiles();
             container.putExtra("wincomponents", wincomponents);
             containerDataChanged = true;
@@ -466,6 +586,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         String desktopTheme = container.getDesktopTheme();
         if (!(desktopTheme+","+xServer.screenInfo).equals(container.getExtra("desktopTheme"))) {
+            Log.d(LOG_TAG, "[startup] applyWineTheme");
             WineThemeManager.apply(this, new WineThemeManager.ThemeInfo(desktopTheme), xServer.screenInfo);
             container.putExtra("desktopTheme", desktopTheme+","+xServer.screenInfo);
             containerDataChanged = true;
@@ -493,6 +614,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void setupXEnvironment() {
+        Log.d(LOG_TAG, "[startup] setupXEnvironment: root=" + rootFS.getRootDir().getPath());
         String rootPath = rootFS.getRootDir().getPath();
         envVars.put("MESA_DEBUG", "silent");
         envVars.put("MESA_NO_ERROR", "1");
@@ -556,7 +678,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            if (!startupWindowMapped && !startupFailed && preloaderDialog != null && preloaderDialog.isShowing()) {
+                failStartup("guest process exited before a window was mapped", null);
+            }
+            else {
+                exit();
+            }
+        });
         environment.addComponent(guestProgramLauncherComponent);
 
         if (isGenerateWineprefix()) {
@@ -567,7 +696,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
+        Log.d(LOG_TAG, "[startup] starting environment components");
         environment.startEnvironmentComponents();
+        Log.d(LOG_TAG, "[startup] all components started; winHandler start");
 
         winHandler.start();
         envVars.clear();
@@ -752,10 +883,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if (changed) {
                 String version = graphicsDriverConfig[0].get("version", DefaultVersion.TURNIP);
                 GeneralComponents.extractFile(GeneralComponents.Type.TURNIP, this, version, DefaultVersion.TURNIP);
+                // GeneralComponents.extractFile has no success signal; log the intended target so a silent no-op is visible in the log.
+                Log.d(LOG_TAG, "[startup] turnip extract requested: " + version);
             }
         }
         else if (graphicsDriver[0].equals(GraphicsDrivers.VORTEK) && (changed || MainActivity.DEBUG_MODE)) {
-            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/vortek-" + DefaultVersion.VORTEK + ".tzst", rootDir);
+            logExtraction("vortek " + DefaultVersion.VORTEK, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/vortek-" + DefaultVersion.VORTEK + ".tzst", rootDir));
         }
 
         switch (graphicsDriver[1]) {
@@ -764,7 +897,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 envVars.put("ZINK_CONTEXT_THREADED", "1");
                 if (graphicsDriver[0].equals(GraphicsDrivers.VORTEK)) envVars.put("MESA_GL_VERSION_OVERRIDE", "3.3");
 
-                if (changed) TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/zink-"+DefaultVersion.ZINK+".tzst", rootDir);
+                if (changed) logExtraction("zink " + DefaultVersion.ZINK, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/zink-"+DefaultVersion.ZINK+".tzst", rootDir));
                 break;
             case GraphicsDrivers.VIRGL:
                 envVars.put("GALLIUM_DRIVER", "virpipe");
@@ -772,12 +905,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 envVars.put("VIRGL_SERVER_PATH", rootDir+UnixSocketConfig.VIRGL_SERVER_PATH);
                 VirGLConfigDialog.setEnvVars(graphicsDriverConfig[1], envVars);
 
-                if (changed) TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/virgl-"+DefaultVersion.VIRGL+".tzst", rootDir);
+                if (changed) logExtraction("virgl " + DefaultVersion.VIRGL, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/virgl-"+DefaultVersion.VIRGL+".tzst", rootDir));
                 break;
             case GraphicsDrivers.GLADIO:
                 envVars.put("GLADIO_NO_ERROR", "1");
 
-                if (changed || MainActivity.DEBUG_MODE) TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/gladio-"+DefaultVersion.GLADIO+".tzst", rootDir);
+                if (changed || MainActivity.DEBUG_MODE) logExtraction("gladio " + DefaultVersion.GLADIO, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/gladio-"+DefaultVersion.GLADIO+".tzst", rootDir));
                 break;
         }
     }
@@ -854,7 +987,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             });
 
             if (!hasD3D8DllFile[0]) {
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/d8vk-"+DefaultVersion.D8VK+".tzst", windowsDir);
+                logExtraction("d8vk " + DefaultVersion.D8VK, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/d8vk-"+DefaultVersion.D8VK+".tzst", windowsDir));
             }
             if (!hasD3D10DllFile[0]) restoreBuiltinDllFiles("d3d10.dll", "d3d10_1.dll");
         }
@@ -872,12 +1005,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 File shadersDir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/ProgramData/cnc-ddraw/Shaders");
                 FileUtils.delete(shadersDir);
                 FileUtils.copy(this, assetDir+"/Shaders", shadersDir);
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, assetDir+"/ddraw.tzst", windowsDir);
+                logExtraction("cnc-ddraw " + DefaultVersion.CNC_DDRAW, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, assetDir+"/ddraw.tzst", windowsDir));
                 break;
             case DXWrappers.D7VK:
                 restoreBuiltinDllFiles("ddraw.dll");
                 (new File(containerSysWoW64Dir, "ddraw.dll")).renameTo(new File(containerSysWoW64Dir, "ddraw_.dll"));
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/d7vk-"+DefaultVersion.D7VK+".tzst", windowsDir);
+                logExtraction("d7vk " + DefaultVersion.D7VK, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/d7vk-"+DefaultVersion.D7VK+".tzst", windowsDir));
                 break;
             default:
                 restoreBuiltinDllFiles("ddraw.dll");
@@ -902,7 +1035,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 boolean useNative = wincomponent[1].equals("1");
 
                 if (useNative) {
-                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "wincomponents/"+identifier+".tzst", windowsDir);
+                    logExtraction("wincomponents " + identifier, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "wincomponents/"+identifier+".tzst", windowsDir));
                 }
                 else {
                     JSONObject wincomponentJSONObject = wincomponentsJSONObject.getJSONObject(identifier);
@@ -914,11 +1047,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                         }
                     }
                     else {
-                        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "wincomponents/"+identifier+".tzst", windowsDir, (destination, size) -> {
+                        logExtraction("wincomponents-listener " + identifier, TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "wincomponents/"+identifier+".tzst", windowsDir, (destination, size) -> {
                             String name = destination.getName();
                             if (name.endsWith(".dll") || name.endsWith(".manifest") || name.endsWith("_deadbeef")) FileUtils.delete(destination);
                             return null;
-                        });
+                        }));
                     }
                 }
 
@@ -928,7 +1061,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if (!builtinDlls.isEmpty()) restoreBuiltinDllFiles(builtinDlls.toArray(new String[0]));
             WineUtils.overrideWinComponentDlls(this, container, wincomponents);
         }
-        catch (JSONException e) {}
+        catch (JSONException e) {
+            Log.e(LOG_TAG, "[startup] extractWinComponentFiles swallowed JSONException: " + e.getMessage(), e);
+        }
     }
 
     private void restoreBuiltinDllFiles(final String... dlls) {
@@ -1066,6 +1201,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private void changeWineAudioDriver() {
         if (!audioDriver.equals(container.getExtra("audioDriver"))) {
+            Log.d(LOG_TAG, "[startup] changeWineAudioDriver: " + audioDriver);
             File rootDir = rootFS.getRootDir();
             File userRegFile = new File(rootDir, RootFS.WINEPREFIX+"/user.reg");
             try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
@@ -1084,8 +1220,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void applyGeneralPatches(Container container) {
         File rootDir = rootFS.getRootDir();
         FileUtils.delete(new File(rootDir, "/opt/apps"));
-        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "rootfs_patches.tzst", rootDir);
-        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "pulseaudio.tzst", new File(getFilesDir(), "pulseaudio"));
+        logExtraction("rootfs_patches.tzst", TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "rootfs_patches.tzst", rootDir));
+        logExtraction("pulseaudio.tzst", TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "pulseaudio.tzst", new File(getFilesDir(), "pulseaudio")));
         WineUtils.applySystemTweaks(this, wineInfo);
         container.putExtra("dxwrapper", null);
         container.putExtra("desktopTheme", null);

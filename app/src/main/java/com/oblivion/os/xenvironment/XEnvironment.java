@@ -1,6 +1,7 @@
 package com.oblivion.os.xenvironment;
 
 import android.content.Context;
+import android.util.Log;
 
 import com.oblivion.os.core.FileUtils;
 
@@ -54,11 +55,29 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
 
     public void startEnvironmentComponents() {
         FileUtils.clear(getTmpDir());
-        for (EnvironmentComponent environmentComponent : this) environmentComponent.start();
+        for (EnvironmentComponent environmentComponent : this) {
+            String name = environmentComponent.getClass().getSimpleName();
+            try {
+                Log.d("OBLIVION-Startup", "[startup] start component: " + name);
+                environmentComponent.start();
+                Log.d("OBLIVION-Startup", "[startup] component started OK: " + name);
+            }
+            catch (Throwable t) {
+                Log.e("OBLIVION-Startup", "[startup] component start FAILED: " + name, t);
+                throw t;
+            }
+        }
     }
 
     public void stopEnvironmentComponents() {
-        for (EnvironmentComponent environmentComponent : this) environmentComponent.stop();
+        for (EnvironmentComponent environmentComponent : this) {
+            try {
+                environmentComponent.stop();
+            }
+            catch (Throwable t) {
+                Log.e("OBLIVION-Startup", "[startup] component stop error: " + environmentComponent.getClass().getSimpleName(), t);
+            }
+        }
     }
 
     public void onPause() {

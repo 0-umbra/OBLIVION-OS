@@ -3,6 +3,7 @@ package com.oblivion.os.xenvironment.components;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Process;
+import android.util.Log;
 
 import androidx.preference.PreferenceManager;
 
@@ -35,9 +36,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public void start() {
         synchronized (lock) {
             stop();
+            Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: extracting box64");
             extractBox64File();
             copyDefaultBox64RCFile();
+            Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: exec guest program");
             pid = execGuestProgram();
+            Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: guest started, pid=" + pid);
         }
     }
 
@@ -107,12 +111,23 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
 
-        return ProcessHelper.exec(command, envVars, rootDir, (status) -> {
+        File box64File = new File(rootDir, "usr/local/bin/box64");
+        if (!box64File.isFile()) {
+            throw new RuntimeException("Box64 not found: " + box64File.getPath() + ". Failed to extract box64.");
+        }
+
+        int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
             }
             if (terminationCallback != null) terminationCallback.call(status);
         });
+
+        if (guestPid == -1) {
+            throw new RuntimeException("Guest process failed to start: " + command);
+        }
+
+        return guestPid;
     }
 
     private void extractBox64File() {
@@ -122,6 +137,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         String currentBox64Version = preferences.getString("current_box64_version", "");
 
         if (!box64Version.equals(currentBox64Version)) {
+            Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: extracting box64 " + box64Version);
             GeneralComponents.extractFile(GeneralComponents.Type.BOX64, context, box64Version, DefaultVersion.BOX64);
             preferences.edit().putString("current_box64_version", box64Version).apply();
         }

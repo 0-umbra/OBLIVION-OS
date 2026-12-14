@@ -1,6 +1,7 @@
 package com.oblivion.os.core;
 
 import android.os.Process;
+import android.util.Log;
 import android.system.Os;
 import android.system.OsConstants;
 
@@ -89,7 +90,9 @@ public abstract class ProcessHelper {
 
             if (terminationCallback != null) createWaitForThread(process, terminationCallback);
         }
-        catch (Exception e) {}
+        catch (Exception e) {
+            Log.e("OBLIVION-Startup", "[startup] process exec FAILED: " + command + " :: " + e.getMessage(), e);
+        }
         return pid;
     }
 
