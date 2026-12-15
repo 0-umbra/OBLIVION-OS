@@ -12,13 +12,21 @@
         android:layout_height="match_parent" />
 
     <com.google.android.material.navigation.NavigationView
-        android:layout_width="wrap_content"
+        android:id="@+id/NavigationView"
+        android:layout_width="304dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:id="@+id/NavigationView"
-        app:headerLayout="@layout/main_menu_header"
-        app:itemIconTint="?attr/colorAccent"
-        app:itemTextColor="?attr/colorPrimaryText"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="8dp"
         android:background="?attr/colorSecondarySurface"
-        app:menu="@menu/xserver_menu"/>
+        app:headerLayout="@layout/main_menu_header"
+        app:itemBackground="@drawable/navigation_item_background"
+        app:itemHorizontalPadding="16dp"
+        app:itemIconPadding="18dp"
+        app:itemIconSize="24dp"
+        app:itemIconTint="?attr/colorPrimaryVariant"
+        app:itemTextAppearance="@style/NavigationItemText"
+        app:itemTextColor="?attr/colorPrimaryText"
+        app:menu="@menu/xserver_menu" />
 </androidx.drawerlayout.widget.DrawerLayout>

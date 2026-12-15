@@ -12,7 +12,53 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingLeft="@dimen/screen_horizontal_padding"
+            android:paddingTop="16dp"
+            android:paddingRight="@dimen/screen_horizontal_padding"
+            android:paddingBottom="104dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="18dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/surface_card">
+
+                <ImageView
+                    android:layout_width="62dp"
+                    android:layout_height="62dp"
+                    android:src="@drawable/ic_oblivion_emblem"
+                    android:contentDescription="@string/app_name" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginLeft="16dp"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/TVFormTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textSize="21sp"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorPrimaryText" />
+                    <TextView
+                        android:id="@+id/TVFormSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textSize="13sp"
+                        android:textColor="?attr/colorSecondaryText" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <LinearLayout style="@style/FieldSet">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -188,6 +234,23 @@
                 android:layout_width="match_parent"
                 android:entries="@array/hud_mode_entries" />
 
+                </LinearLayout>
+                <TextView
+                    style="@style/FieldSetLabel"
+                    android:text="@string/container_essentials" />
+            </FrameLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/runtime_foundation"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="?attr/colorPrimaryVariant"
+                android:letterSpacing="0.05" />
+
             <com.google.android.material.tabs.TabLayout
                 android:id="@+id/TabLayout"
                 android:layout_width="match_parent"
@@ -196,8 +259,10 @@
                 android:layout_marginBottom="4dp"
                 android:background="@drawable/tab_layout_background"
                 app:tabTextColor="?attr/tabTextColor"
-                app:tabGravity="center"
-                app:tabMode="auto">
+                app:tabGravity="start"
+                app:tabMode="scrollable"
+                app:tabIndicatorColor="?attr/colorAccent"
+                app:tabSelectedTextColor="?attr/colorAccent">
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="match_parent"
@@ -553,12 +618,25 @@
         </LinearLayout>
     </ScrollView>
 
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/BTConfirm"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="right|bottom"
-        android:tint="#ffffff"
-        android:src="@drawable/icon_confirm"
-        android:layout_margin="16dp" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:layout_gravity="bottom"
+        android:orientation="horizontal"
+        android:gravity="center_vertical|end"
+        android:paddingLeft="@dimen/screen_horizontal_padding"
+        android:paddingRight="@dimen/screen_horizontal_padding"
+        android:background="@drawable/action_dock">
+
+        <Button
+            android:id="@+id/BTCancel"
+            style="@style/ButtonNeutral"
+            android:text="@string/cancel" />
+
+        <Button
+            android:id="@+id/BTConfirm"
+            style="@style/ButtonPositive"
+            android:layout_marginLeft="10dp"
+            android:text="@string/create_container" />
+    </LinearLayout>
 </FrameLayout>

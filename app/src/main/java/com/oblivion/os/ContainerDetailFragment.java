@@ -25,6 +25,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
@@ -107,7 +108,9 @@ public class ContainerDetailFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(isEditMode() ? R.string.edit_container : R.string.new_container);
+        ActionBar actionBar = ((AppCompatActivity)getActivity()).getSupportActionBar();
+        actionBar.setTitle(isEditMode() ? R.string.edit_container : R.string.new_container);
+        actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
     }
 
     public boolean isEditMode() {
@@ -122,6 +125,14 @@ public class ContainerDetailFragment extends Fragment {
         final View view = inflater.inflate(R.layout.container_detail_fragment, root, false);
         manager = new ContainerManager(context);
         container = containerId > 0 ? manager.getContainerById(containerId) : null;
+
+        ((TextView)view.findViewById(R.id.TVFormTitle)).setText(isEditMode()
+            ? R.string.edit_container_welcome : R.string.new_container_welcome);
+        ((TextView)view.findViewById(R.id.TVFormSubtitle)).setText(isEditMode()
+            ? R.string.edit_container_description : R.string.new_container_description);
+        ((TextView)view.findViewById(R.id.BTConfirm)).setText(isEditMode()
+            ? R.string.save_changes : R.string.create_container);
+        view.findViewById(R.id.BTCancel).setOnClickListener((v) -> closeEditor());
 
         final EditText etName = view.findViewById(R.id.ETName);
 
@@ -181,9 +192,24 @@ public class ContainerDetailFragment extends Fragment {
             if (tabResId == R.id.LLTabAdvanced) if ((byte)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
         }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
-        view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
+        final View confirmButton = view.findViewById(R.id.BTConfirm);
+        confirmButton.setOnClickListener((v) -> {
+            String name = etName.getText().toString().trim();
+            if (name.isEmpty()) {
+                etName.setError(getString(R.string.container_name_required));
+                etName.requestFocus();
+                return;
+            }
+            if (!isScreenSizeValid(view)) {
+                EditText width = view.findViewById(R.id.ETScreenWidth);
+                EditText height = view.findViewById(R.id.ETScreenHeight);
+                width.setError(getString(R.string.screen_size_invalid));
+                height.setError(getString(R.string.screen_size_invalid));
+                width.requestFocus();
+                return;
+            }
+
             try {
-                String name = etName.getText().toString();
                 String screenSize = getScreenSize(view);
                 String envVars = envVarsView.getEnvVars();
                 String graphicsDriver = graphicsDriverPicker.getGraphicsDriver();
@@ -226,7 +252,7 @@ public class ContainerDetailFragment extends Fragment {
                     boolean requireRestart = graphicsDriver.equals(GraphicsDrivers.VORTEK) && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig);
                     if (requireRestart) ContentDialog.confirm(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app, () -> AppUtils.restartApplication(context));
 
-                    getActivity().onBackPressed();
+                    closeEditor();
                 }
                 else {
                     JSONObject data = new JSONObject();
@@ -252,6 +278,7 @@ public class ContainerDetailFragment extends Fragment {
                         data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
                     }
 
+                    confirmButton.setEnabled(false);
                     preloaderDialog.show(R.string.creating_container);
                     manager.createContainerAsync(data, (container) -> {
                         if (container != null) {
@@ -259,13 +286,42 @@ public class ContainerDetailFragment extends Fragment {
                             saveWineRegistryKeys(view);
                         }
                         preloaderDialog.close();
-                        getActivity().onBackPressed();
+                        confirmButton.setEnabled(true);
+                        if (container != null) closeEditor();
+                        else AppUtils.showToast(context, R.string.container_creation_failed);
                     });
                 }
             }
             catch (JSONException e) {}
         });
         return view;
+    }
+
+    private boolean isScreenSizeValid(View view) {
+        Spinner screenSize = view.findViewById(R.id.SScreenSize);
+        if (screenSize.getSelectedItemPosition() != 0) return true;
+
+        String widthValue = ((EditText)view.findViewById(R.id.ETScreenWidth)).getText().toString().trim();
+        String heightValue = ((EditText)view.findViewById(R.id.ETScreenHeight)).getText().toString().trim();
+        if (!widthValue.matches("[0-9]+") || !heightValue.matches("[0-9]+")) return false;
+
+        try {
+            int width = Integer.parseInt(widthValue);
+            int height = Integer.parseInt(heightValue);
+            return width > 0 && height > 0 && (width % 2) == 0 && (height % 2) == 0;
+        }
+        catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private void closeEditor() {
+        if (getParentFragmentManager().getBackStackEntryCount() > 0) {
+            getParentFragmentManager().popBackStack();
+        }
+        else if (getActivity() instanceof MainActivity) {
+            ((MainActivity)getActivity()).showFragment(new ContainersFragment());
+        }
     }
 
     private void saveWineRegistryKeys(View view) {

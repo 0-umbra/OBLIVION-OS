@@ -5,7 +5,8 @@
     android:id="@+id/DrawerLayout"
     android:fitsSystemWindows="true"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?attr/colorPrimarySurface">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,28 +14,42 @@
         android:orientation="vertical">
 
         <androidx.appcompat.widget.Toolbar
-            android:layout_width="match_parent"
-            android:layout_height="?actionBarSize"
             android:id="@+id/Toolbar"
-            app:layout_scrollFlags="enterAlways|scroll"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/toolbar_height"
+            android:paddingRight="4dp"
             app:title="@string/app_name" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/colorOutline" />
 
         <FrameLayout
             android:id="@+id/FLFragmentContainer"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="?attr/colorPrimarySurface" />
     </LinearLayout>
 
     <com.google.android.material.navigation.NavigationView
-        android:layout_width="wrap_content"
+        android:id="@+id/NavigationView"
+        android:layout_width="304dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:id="@+id/NavigationView"
         android:fitsSystemWindows="true"
-        app:headerLayout="@layout/main_menu_header"
-        app:itemIconTint="?attr/colorAccent"
-        app:itemTextColor="?attr/colorPrimaryText"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="12dp"
         android:background="?attr/colorSecondarySurface"
-        app:menu="@menu/main_menu"/>
+        app:headerLayout="@layout/main_menu_header"
+        app:itemBackground="@drawable/navigation_item_background"
+        app:itemHorizontalPadding="16dp"
+        app:itemIconPadding="18dp"
+        app:itemIconSize="24dp"
+        app:itemIconTint="?attr/colorPrimaryVariant"
+        app:itemTextAppearance="@style/NavigationItemText"
+        app:itemTextColor="?attr/colorPrimaryText"
+        app:menu="@menu/main_menu" />
 </androidx.drawerlayout.widget.DrawerLayout>

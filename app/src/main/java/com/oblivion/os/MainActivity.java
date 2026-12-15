@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Menu;
 import android.view.MenuItem;
 
 import androidx.annotation.IntRange;
@@ -41,6 +42,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public static final byte EDIT_INPUT_CONTROLS_REQUEST_CODE = 3;
     public static final byte OPEN_DIRECTORY_REQUEST_CODE = 4;
     private DrawerLayout drawerLayout;
+    private NavigationView navigationView;
     public final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
     private boolean editInputControls = false;
     private int selectedProfileId;
@@ -55,7 +57,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         setContentView(R.layout.main_activity);
 
         drawerLayout = findViewById(R.id.DrawerLayout);
-        NavigationView navigationView = findViewById(R.id.NavigationView);
+        navigationView = findViewById(R.id.NavigationView);
         navigationView.setNavigationItemSelectedListener(this);
 
         setSupportActionBar(findViewById(R.id.Toolbar));
@@ -169,6 +171,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 finish();
             }
             else {
+                if (currentFragment instanceof ContainerDetailFragment) {
+                    onBackPressed();
+                    return true;
+                }
                 if (currentFragment instanceof BaseFileManagerFragment) {
                     BaseFileManagerFragment fileManagerFragment = (BaseFileManagerFragment)currentFragment;
                     if (fileManagerFragment.onOptionsMenuClicked()) return true;
@@ -186,7 +192,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
 
-        switch (item.getItemId()) {
+        int itemId = item.getItemId();
+        if (itemId == R.id.menu_item_shortcuts || itemId == R.id.menu_item_containers ||
+            itemId == R.id.menu_item_input_controls || itemId == R.id.menu_item_settings) {
+            clearCheckedItems(navigationView.getMenu());
+            item.setChecked(true);
+        }
+
+        switch (itemId) {
             case R.id.menu_item_shortcuts:
                 preferences.edit().putBoolean("show_shortcuts_first", true).apply();
                 showFragment(new ShortcutsFragment());
@@ -212,12 +225,26 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return true;
     }
 
+    private void clearCheckedItems(Menu menu) {
+        for (int i = 0; i < menu.size(); i++) {
+            MenuItem menuItem = menu.getItem(i);
+            menuItem.setChecked(false);
+            if (menuItem.hasSubMenu()) clearCheckedItems(menuItem.getSubMenu());
+        }
+    }
+
     public void showFragment(Fragment fragment) {
         FragmentManager fragmentManager = getSupportFragmentManager();
         fragmentManager.beginTransaction()
+            .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
             .replace(R.id.FLFragmentContainer, fragment)
             .commit();
 
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar != null) {
+            actionBar.setHomeAsUpIndicator(fragment instanceof ContainerDetailFragment
+                ? R.drawable.icon_action_bar_back : R.drawable.icon_action_bar_menu);
+        }
         drawerLayout.closeDrawer(GravityCompat.START);
         currentFragment = fragment;
     }

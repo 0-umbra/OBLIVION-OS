@@ -11,7 +11,6 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -19,11 +18,8 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
-import androidx.recyclerview.widget.DividerItemDecoration;
-import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.oblivion.os.container.Container;
@@ -38,7 +34,7 @@ import java.util.List;
 
 public class ContainersFragment extends Fragment {
     private RecyclerView recyclerView;
-    private TextView emptyTextView;
+    private View emptyState;
     private ContainerManager manager;
     private PreloaderDialog preloaderDialog;
 
@@ -60,22 +56,28 @@ public class ContainersFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        FrameLayout frameLayout = (FrameLayout)inflater.inflate(R.layout.containers_fragment, container, false);
-        recyclerView = frameLayout.findViewById(R.id.RecyclerView);
-        Context context = recyclerView.getContext();
-        emptyTextView = frameLayout.findViewById(R.id.TVEmptyText);
-        recyclerView.setLayoutManager(new LinearLayoutManager(context));
+        View view = inflater.inflate(R.layout.containers_fragment, container, false);
+        recyclerView = view.findViewById(R.id.RecyclerView);
+        emptyState = view.findViewById(R.id.EmptyState);
 
-        DividerItemDecoration itemDecoration = new DividerItemDecoration(recyclerView.getContext(), DividerItemDecoration.VERTICAL);
-        itemDecoration.setDrawable(ContextCompat.getDrawable(context, R.drawable.list_item_divider));
-        recyclerView.addItemDecoration(itemDecoration);
-        return frameLayout;
+        int spanCount = getResources().getConfiguration().screenWidthDp >= 600 ? 2 : 1;
+        recyclerView.setLayoutManager(new GridLayoutManager(recyclerView.getContext(), spanCount));
+        view.findViewById(R.id.BTCreateContainer).setOnClickListener((v) -> openContainerCreator());
+        view.findViewById(R.id.BTEmptyCreate).setOnClickListener((v) -> openContainerCreator());
+        return view;
     }
 
     private void loadContainersList() {
         ArrayList<Container> containers = manager.getContainers();
         recyclerView.setAdapter(new ContainersAdapter(containers));
-        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);
+        boolean isEmpty = containers.isEmpty();
+        emptyState.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        recyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+    }
+
+    private void openContainerCreator() {
+        if (!RootFS.find(getContext()).isValid()) return;
+        ((MainActivity)getActivity()).showFragment(new ContainerDetailFragment());
     }
 
     @Override
@@ -86,12 +88,7 @@ public class ContainersFragment extends Fragment {
     @Override
     public boolean onOptionsItemSelected(MenuItem menuItem) {
         if (menuItem.getItemId() == R.id.menu_item_add) {
-            if (!RootFS.find(getContext()).isValid()) return false;
-            FragmentManager fragmentManager = getParentFragmentManager();
-            fragmentManager.beginTransaction()
-                .addToBackStack(null)
-                .replace(R.id.FLFragmentContainer, new ContainerDetailFragment())
-                .commit();
+            openContainerCreator();
             return true;
         }
         else return super.onOptionsItemSelected(menuItem);
@@ -101,15 +98,17 @@ public class ContainersFragment extends Fragment {
         private final List<Container> data;
 
         private class ViewHolder extends RecyclerView.ViewHolder {
-            private final ImageView runButton;
-            private final ImageView menuButton;
+            private final View runButton;
+            private final View menuButton;
             private final ImageView imageView;
             private final TextView title;
+            private final TextView subtitle;
 
             private ViewHolder(View view) {
                 super(view);
                 this.imageView = view.findViewById(R.id.ImageView);
                 this.title = view.findViewById(R.id.TVTitle);
+                this.subtitle = view.findViewById(R.id.TVSubtitle);
                 this.runButton = view.findViewById(R.id.BTRun);
                 this.menuButton = view.findViewById(R.id.BTMenu);
             }
@@ -129,6 +128,8 @@ public class ContainersFragment extends Fragment {
             final Container item = data.get(position);
             holder.imageView.setImageResource(R.drawable.icon_container);
             holder.title.setText(item.getName());
+            holder.subtitle.setText(getString(R.string.container_summary,
+                item.getScreenSize(), item.getWineVersion()));
             holder.runButton.setOnClickListener((view) -> runContainer(item));
             holder.menuButton.setOnClickListener((view) -> showListItemMenu(view, item));
         }

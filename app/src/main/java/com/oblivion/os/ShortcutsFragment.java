@@ -48,6 +48,7 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
         Shortcut selectedFolder = !folderStack.isEmpty() ? folderStack.peek() : null;
         ArrayList<Shortcut> shortcuts = manager.loadShortcuts(selectedFolder);
         recyclerView.setAdapter(new ShortcutsAdapter(shortcuts));
+        emptyTextView.setText(R.string.shortcuts_empty_description);
         emptyTextView.setVisibility(shortcuts.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
