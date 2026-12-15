@@ -16,6 +16,7 @@ import com.oblivion.os.core.FileUtils;
 import com.oblivion.os.core.GeneralComponents;
 import com.oblivion.os.core.LocaleHelper;
 import com.oblivion.os.core.ProcessHelper;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
 import com.oblivion.os.widget.LogView;
 import com.oblivion.os.xconnector.UnixSocketConfig;
 import com.oblivion.os.xenvironment.EnvironmentComponent;
@@ -23,6 +24,7 @@ import com.oblivion.os.xenvironment.RootFS;
 
 import java.io.File;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
@@ -37,11 +39,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         synchronized (lock) {
             stop();
             Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: extracting box64");
+            DiagnosticLog.event(environment.getContext(), "PROCESS", "Preparing Box64 guest launcher");
             extractBox64File();
             copyDefaultBox64RCFile();
             Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: exec guest program");
             pid = execGuestProgram();
             Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: guest started, pid=" + pid);
+            DiagnosticLog.event(environment.getContext(), "PROCESS", "Box64/Wine guest process started; pid=" + pid);
         }
     }
 
@@ -133,15 +137,36 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         String loaderPath = loaderFile.getAbsolutePath();
         String box64Path = box64File.getAbsolutePath();
         String command = loaderPath + " " + box64Path + " " + guestExecutable;
+        int environmentVariableCount = 0;
+        for (String ignored : envVars) environmentVariableCount++;
 
+        Context context = environment.getContext();
+        DiagnosticLog.event(context, "PROCESS",
+                "Launching Box64/Wine guest process; command=" + command
+                        + "; workingDirectory=rootfs; environmentVariableCount=" + environmentVariableCount);
+
+        final int outputLimit = 200;
+        AtomicInteger outputLineCount = new AtomicInteger();
         int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
+            DiagnosticLog.event(context, "PROCESS", "Box64/Wine guest process exited; exitCode=" + status);
             synchronized (lock) {
                 pid = -1;
             }
             if (terminationCallback != null) terminationCallback.call(status);
+        }, (line) -> {
+            int lineNumber = outputLineCount.getAndIncrement();
+            if (lineNumber < outputLimit) {
+                DiagnosticLog.event(context, "PROCESS OUTPUT", line);
+            }
+            else if (lineNumber == outputLimit) {
+                DiagnosticLog.event(context, "PROCESS OUTPUT", "Output capture limit reached; further process output omitted");
+            }
         });
 
         if (guestPid == -1) {
+            DiagnosticLog.event(context, "PROCESS",
+                    "Box64/Wine guest process failed to start; command=" + command
+                            + "; workingDirectory=rootfs; environmentVariableCount=" + environmentVariableCount);
             throw new RuntimeException("Guest process failed to start: " + command);
         }
 

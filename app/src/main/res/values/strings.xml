@@ -236,6 +236,14 @@
     <string name="bring_to_front">Bring to Front</string>
     <string name="options">Options</string>
     <string name="logs">Logs</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="clear_diagnostic_logs">Clear diagnostic logs</string>
+    <string name="export_diagnostic_logs">Export diagnostic logs</string>
+    <string name="share_diagnostic_logs">Share diagnostic logs</string>
+    <string name="confirm_clear_diagnostic_logs">Clear all retained diagnostic logs?</string>
+    <string name="diagnostic_logs_cleared">Diagnostic logs cleared</string>
+    <string name="unable_to_clear_diagnostic_logs">Unable to clear diagnostic logs</string>
+    <string name="unable_to_export_diagnostic_logs">Unable to export diagnostic logs</string>
     <string name="enable_wine_debug">Enable Wine debug</string>
     <string name="box64_logs">Box64 Logs</string>
     <string name="export">Export</string>

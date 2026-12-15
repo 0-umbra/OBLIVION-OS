@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal">
+
+    <ImageButton
+        style="@style/ListMenuButton"
+        android:id="@+id/BTDiagnosticsClear"
+        android:src="@drawable/icon_remove"
+        android:contentDescription="@string/clear_diagnostic_logs"
+        android:layout_marginRight="8dp" />
+
+    <ImageButton
+        style="@style/ListMenuButton"
+        android:id="@+id/BTDiagnosticsExport"
+        android:src="@drawable/icon_export"
+        android:contentDescription="@string/export_diagnostic_logs" />
+</LinearLayout>

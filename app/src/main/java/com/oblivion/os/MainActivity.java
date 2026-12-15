@@ -26,6 +26,7 @@ import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
 import com.oblivion.os.contentdialog.AboutDialog;
+import com.oblivion.os.contentdialog.DiagnosticsDialog;
 import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.LocaleHelper;
@@ -199,6 +200,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 break;
             case R.id.menu_item_settings:
                 showFragment(new SettingsFragment());
+                break;
+            case R.id.menu_item_diagnostics:
+                (new DiagnosticsDialog(this)).show();
+                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_about:
                 (new AboutDialog(this)).show();

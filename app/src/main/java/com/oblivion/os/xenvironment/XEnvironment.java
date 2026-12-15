@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
     public XEnvironment(Context context, RootFS rootFS) {
         this.context = context;
         this.rootFS = rootFS;
+        DiagnosticLog.event(context, "ENVIRONMENT", "RootFS environment selected; valid=" + rootFS.isValid());
     }
 
     public Context getContext() {
@@ -54,16 +56,21 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
     }
 
     public void startEnvironmentComponents() {
+        DiagnosticLog.event(context, "ENVIRONMENT", "Preparing temporary environment directory");
         FileUtils.clear(getTmpDir());
+        DiagnosticLog.event(context, "ENVIRONMENT", "Temporary environment directory prepared; starting components");
         for (EnvironmentComponent environmentComponent : this) {
             String name = environmentComponent.getClass().getSimpleName();
             try {
                 Log.d("OBLIVION-Startup", "[startup] start component: " + name);
+                DiagnosticLog.event(context, "ENVIRONMENT", "Starting component: " + name);
                 environmentComponent.start();
                 Log.d("OBLIVION-Startup", "[startup] component started OK: " + name);
+                DiagnosticLog.event(context, "ENVIRONMENT", "Component started: " + name);
             }
             catch (Throwable t) {
                 Log.e("OBLIVION-Startup", "[startup] component start FAILED: " + name, t);
+                DiagnosticLog.exception(context, "ENVIRONMENT", "Component failed to start: " + name, t);
                 throw t;
             }
         }
@@ -75,7 +82,9 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
                 environmentComponent.stop();
             }
             catch (Throwable t) {
-                Log.e("OBLIVION-Startup", "[startup] component stop error: " + environmentComponent.getClass().getSimpleName(), t);
+                String name = environmentComponent.getClass().getSimpleName();
+                Log.e("OBLIVION-Startup", "[startup] component stop error: " + name, t);
+                DiagnosticLog.exception(context, "ENVIRONMENT", "Component failed to stop: " + name, t);
             }
         }
     }

@@ -39,6 +39,7 @@ import com.oblivion.os.contentdialog.AudioDriverConfigDialog;
 import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.contentdialog.DXVKConfigDialog;
 import com.oblivion.os.contentdialog.DebugDialog;
+import com.oblivion.os.contentdialog.DiagnosticsDialog;
 import com.oblivion.os.contentdialog.ScreenEffectDialog;
 import com.oblivion.os.contentdialog.TurnipConfigDialog;
 import com.oblivion.os.contentdialog.VKD3DConfigDialog;
@@ -62,6 +63,7 @@ import com.oblivion.os.core.WineRegistryEditor;
 import com.oblivion.os.core.WineStartMenuCreator;
 import com.oblivion.os.core.WineThemeManager;
 import com.oblivion.os.core.WineUtils;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
 import com.oblivion.os.inputcontrols.ControlsProfile;
 import com.oblivion.os.inputcontrols.ExternalController;
 import com.oblivion.os.inputcontrols.InputControlsManager;
@@ -162,6 +164,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         preloaderDialog = new PreloaderDialog(this);
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
+        DiagnosticLog.event(this, "STARTUP", "Container startup requested; mode="
+                + (isGenerateWineprefix() ? "wineprefix generation" : "container launch"));
         boolean useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false);
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
 
@@ -261,6 +265,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
                     updateCursorVisibility();
                     startupWindowMapped = true;
+                    DiagnosticLog.event(XServerDisplayActivity.this, "STARTUP", "First renderable window mapped; startup completed");
                     closeStartupPreloader();
                     flags[0] = true;
                 }
@@ -447,6 +452,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 enterPictureInPictureMode(pipParams);
                 drawerLayout.closeDrawers();
                 break;
+            case R.id.menu_item_diagnostics:
+                (new DiagnosticsDialog(this)).show();
+                drawerLayout.closeDrawers();
+                break;
             case R.id.menu_item_logs:
                 debugDialog.show();
                 drawerLayout.closeDrawers();
@@ -468,19 +477,24 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void logExtraction(String what, boolean success) {
         if (success) Log.d(LOG_TAG, "[startup] extracted " + what);
         else Log.e(LOG_TAG, "[startup] extraction FAILED: " + what);
+        DiagnosticLog.event(this, "STARTUP", (success ? "Extraction completed: " : "Extraction failed: ") + what);
     }
 
     private void logStartupStage(String stage) {
         Log.d(LOG_TAG, "[startup] " + stage + " @ " + System.currentTimeMillis());
+        DiagnosticLog.event(this, "STARTUP STAGE", stage);
     }
 
     private void startStartupWatchdog() {
         if (isGenerateWineprefix()) return;
         cancelStartupWatchdog();
+        DiagnosticLog.event(this, "WATCHDOG", "Startup watchdog armed; timeoutMs=" + STARTUP_WATCHDOG_TIMEOUT_MS);
         startupWatchdogTask = new TimerTask() {
             @Override
             public void run() {
                 if (!destroyedAlready() && !startupFailed && !startupWindowMapped && preloaderDialog != null && preloaderDialog.isShowing()) {
+                    DiagnosticLog.event(XServerDisplayActivity.this, "WATCHDOG",
+                            "Startup watchdog triggered; no renderable window mapped before timeout");
                     failStartup("window-map timeout", null);
                 }
             }
@@ -492,6 +506,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (startupWatchdogTask != null) {
             startupWatchdogTask.cancel();
             startupWatchdogTask = null;
+            DiagnosticLog.event(this, "WATCHDOG", "Startup watchdog cancelled");
         }
     }
 
@@ -509,9 +524,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             if (throwable != null) {
                 Log.e(LOG_TAG, "[startup] stage '" + stage + "' failed: " + throwable.getMessage(), throwable);
+                DiagnosticLog.exception(this, "STARTUP FAILURE", "Stage failed: " + stage, throwable);
             }
             else {
                 Log.e(LOG_TAG, "[startup] stage '" + stage + "' failed: window-map timeout");
+                DiagnosticLog.event(this, "STARTUP FAILURE", "Stage failed: " + stage + "; reason=window-map timeout");
             }
 
             String reason;

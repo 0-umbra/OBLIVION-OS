@@ -8,6 +8,7 @@ import android.system.OsConstants;
 import androidx.annotation.NonNull;
 
 import com.oblivion.os.MainActivity;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -69,10 +70,20 @@ public abstract class ProcessHelper {
     }
 
     public static int exec(String command, EnvVars envVars, File workingDir, Callback<Integer> terminationCallback) {
+        return exec(command, envVars, workingDir, terminationCallback, null);
+    }
+
+    /**
+     * Starts a process and optionally reports its stdout/stderr lines. Existing callers retain the
+     * old redirect-to-/dev/null behavior unless they explicitly request output capture.
+     */
+    public static int exec(String command, EnvVars envVars, File workingDir,
+                           Callback<Integer> terminationCallback, Callback<String> outputCallback) {
         int pid = -1;
         try {
             ProcessBuilder processBuilder = (new ProcessBuilder(splitCommand(command))).directory(workingDir);
-            if (debugCallbacks.isEmpty()) processBuilder.redirectOutput(new File("/dev/null")).redirectErrorStream(true);
+            boolean captureOutput = outputCallback != null || !debugCallbacks.isEmpty();
+            if (!captureOutput) processBuilder.redirectOutput(new File("/dev/null")).redirectErrorStream(true);
 
             Map<String, String> environment = processBuilder.environment();
             for (String name : envVars) environment.put(name, envVars.get(name));
@@ -83,24 +94,38 @@ public abstract class ProcessHelper {
             pid = pidField.getInt(process);
             pidField.setAccessible(false);
 
-            if (!debugCallbacks.isEmpty()) {
-                createDebugThread(process.getInputStream());
-                createDebugThread(process.getErrorStream());
+            if (captureOutput) {
+                createDebugThread(process.getInputStream(), "stdout", outputCallback);
+                createDebugThread(process.getErrorStream(), "stderr", outputCallback);
             }
 
             if (terminationCallback != null) createWaitForThread(process, terminationCallback);
         }
         catch (Exception e) {
-            Log.e("OBLIVION-Startup", "[startup] process exec FAILED: " + command + " :: " + e.getMessage(), e);
+            String safeCommand = DiagnosticLog.redact(command);
+            Log.e("OBLIVION-Startup", "[startup] process exec FAILED: " + safeCommand + " :: " + e.getMessage(), e);
+            if (outputCallback != null) {
+                try {
+                    outputCallback.call("launch error: " + e.getClass().getName() + ": " + e.getMessage());
+                }
+                catch (Throwable ignored) {}
+            }
         }
         return pid;
     }
 
-    private static void createDebugThread(final InputStream inputStream) {
+    private static void createDebugThread(final InputStream inputStream, String streamName,
+                                          Callback<String> outputCallback) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (outputCallback != null) {
+                        try {
+                            outputCallback.call(streamName + ": " + line);
+                        }
+                        catch (Throwable ignored) {}
+                    }
                     synchronized (debugCallbacks) {
                         if (!debugCallbacks.isEmpty()) {
                             for (Callback<String> callback : debugCallbacks) callback.call(line);
@@ -109,7 +134,7 @@ public abstract class ProcessHelper {
                     }
                 }
             }
-            catch (IOException e) {}
+            catch (IOException ignored) {}
         });
     }
 
