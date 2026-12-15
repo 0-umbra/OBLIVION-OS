@@ -22,6 +22,7 @@ import com.oblivion.os.widget.LogView;
 import com.oblivion.os.xconnector.UnixSocketConfig;
 import com.oblivion.os.xenvironment.EnvironmentComponent;
 import com.oblivion.os.xenvironment.RootFS;
+import com.oblivion.os.xenvironment.RootFSPathRelocator;
 
 import java.io.File;
 import java.io.IOException;
@@ -45,6 +46,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: extracting box64");
             DiagnosticLog.event(environment.getContext(), "PROCESS", "Preparing Box64 guest launcher");
             extractBox64File();
+            relocateRootFSRuntimePaths();
             copyDefaultBox64RCFile();
             Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: exec guest program");
             pid = execGuestProgram();
@@ -112,6 +114,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.put("ANDROID_SYSVSHM_SERVER", rootDir+UnixSocketConfig.SYSVSHM_SERVER_PATH);
 
         if (this.envVars != null) envVars.putAll(this.envVars);
+        int relocatedEnvironmentValues = RootFSPathRelocator.relocateEnvironment(envVars, rootDir);
         String guestLibraryPath = envVars.get("LD_LIBRARY_PATH");
         envVars.remove("LD_LIBRARY_PATH");
         envVars.put("BOX64_LD_LIBRARY_PATH", Box64LaunchHelper.mergeGuestLibraryPath(
@@ -138,6 +141,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
 
         Context context = environment.getContext();
+        DiagnosticLog.event(context, "ROOTFS PATHS",
+                "Guest environment path relocation complete; relocatedValues="
+                        + relocatedEnvironmentValues);
         File arm64LibraryDirectory = rootFS.getLibDir();
         File reexecWrapper = createBox64ReexecWrapper(
                 loaderFile, arm64LibraryDirectory, box64File);
@@ -213,6 +219,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                             + "; resolvedExecutable="
                             + (resolvedExecutable != null ? resolvedExecutable.getPath() : "not found"));
             DiagnosticLog.event(context, "WINE ENV", "PATH=" + path);
+            DiagnosticLog.event(context, "WINE ENV", "TMPDIR=" + envVars.get("TMPDIR"));
             DiagnosticLog.event(context, "ANDROID LINKER ENV",
                     "LD_LIBRARY_PATH removed before native process start; ARM64 loader --library-path="
                             + arm64LibraryDirectory.getPath());
@@ -280,6 +287,26 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         ElfHelper.ElfInfo elfInfo = ElfHelper.inspect(elfFile);
         if (elfInfo != null) details.append("; ").append(elfInfo);
         DiagnosticLog.event(context, "EXECUTABLE CHECK", details.toString());
+    }
+
+    private void relocateRootFSRuntimePaths() {
+        Context context = environment.getContext();
+        try {
+            RootFSPathRelocator.Result result = RootFSPathRelocator.ensureRelocated(
+                    context, environment.getRootFS());
+            DiagnosticLog.event(context, "ROOTFS PATHS",
+                    "Runtime path relocation ready; reused=" + result.alreadyRelocated
+                            + "; scannedFiles=" + result.scannedFiles
+                            + "; patchedFiles=" + result.patchedFiles
+                            + "; replacements=" + result.replacements
+                            + "; activeRoot=" + environment.getRootFS().getRootDir().getPath()
+                            + "; appPrivateAlias=" + result.alias.getPath());
+        }
+        catch (IOException failure) {
+            DiagnosticLog.exception(context, "ROOTFS PATHS",
+                    "Unable to relocate stale upstream application-data paths", failure);
+            throw new RuntimeException("Unable to relocate RootFS runtime paths", failure);
+        }
     }
 
     private void extractBox64File() {
