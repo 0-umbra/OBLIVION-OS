@@ -412,4 +412,14 @@
     <string name="files_empty_description">There is nothing in this location yet.</string>
     <string name="legal_and_attribution">Legal &amp; attribution</string>
     <string name="about_product_description">A focused Android workspace for running compatible Windows software.</string>
+    <string name="google_chrome">Google Chrome</string>
+    <string name="google_chrome_title">Google Chrome (Windows)</string>
+    <string name="downloading_google_chrome">Downloading Google Chrome from Google…</string>
+    <string name="google_chrome_launch_action">Launch</string>
+    <string name="google_chrome_install_action">Install</string>
+    <string name="google_chrome_download_action">Download &amp; install</string>
+    <string name="google_chrome_installed_message">Google Chrome is installed in this container:\n%1$s\n\nProfile data: %2$s\nDownloads: %3$s\n\nCompatibility note: Running Chrome under Wine 10.10 WoW64 + Box64 v0.4.4 uses --no-sandbox (reduced process isolation) and --disable-gpu software rendering. Real-world stability must be verified on your device.</string>
+    <string name="google_chrome_missing_message">Google Chrome is not bundled in OBLIVION OS because of Google\'s licensing terms.\n\nThis downloads the official 64-bit Enterprise MSI directly from Google (dl.google.com) into persistent storage (%1$s) and launches Wine\'s MSI installer inside this container without resetting your data.\n\nImportant caveats:\n• Compatibility of modern Windows Chrome under Wine 10.10 WoW64 + Box64 v0.4.4 on ARM64 Android is experimental and unverified on physical hardware.\n• Chrome requires --no-sandbox (reduced browser security) and software rendering (--disable-gpu) under Wine.\n• Installing Chrome is subject to Google Chrome\'s Terms of Service.</string>
+    <string name="google_chrome_installer_ready_message">An official Google Chrome MSI installer is already downloaded in persistent storage:\n%1$s\n\nLaunch Wine\'s MSI installer inside this container? Your existing container files and settings will not be reset.\n\nNote: Running Windows Chrome under Wine 10.10 WoW64 + Box64 v0.4.4 is experimental, requires --no-sandbox and --disable-gpu, and is subject to Google Chrome\'s Terms of Service.</string>
+    <string name="google_chrome_download_failed">Could not download Google Chrome from Google. Check your network connection or download googlechromestandaloneenterprise64.msi from https://chromeenterprise.google/download into your Downloads folder (D:) and open it inside the container.</string>
 </resources>

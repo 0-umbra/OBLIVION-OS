@@ -11,6 +11,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -26,9 +27,11 @@ import com.oblivion.os.container.Container;
 import com.oblivion.os.container.ContainerManager;
 import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.contentdialog.StorageInfoDialog;
+import com.oblivion.os.core.GoogleChromeIntegration;
 import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.xenvironment.RootFS;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -150,6 +153,9 @@ public class ContainersFragment extends Fragment {
                     case R.id.menu_item_file_manager:
                         activity.showFragment(new ContainerFileManagerFragment(container.id));
                         break;
+                    case R.id.menu_item_google_chrome:
+                        showGoogleChromeDialog(activity, container);
+                        break;
                     case R.id.menu_item_edit:
                         activity.showFragment(new ContainerDetailFragment(container.id));
                         break;
@@ -184,6 +190,74 @@ public class ContainersFragment extends Fragment {
             Activity activity = getActivity();
             Intent intent = new Intent(activity, XServerDisplayActivity.class);
             intent.putExtra("container_id", container.id);
+            activity.startActivity(intent);
+        }
+
+        private void showGoogleChromeDialog(MainActivity activity, Container container) {
+            ContentDialog dialog = new ContentDialog(activity);
+            dialog.setTitle(R.string.google_chrome_title);
+            dialog.setIcon(R.drawable.icon_popup_menu_download);
+            Button confirmButton = dialog.findViewById(R.id.BTConfirm);
+
+            GoogleChromeIntegration.ChromeInstallation installation =
+                    GoogleChromeIntegration.findChromeInstallation(container);
+            GoogleChromeIntegration.DownloadsLocation downloads =
+                    GoogleChromeIntegration.getPreferredDownloadsLocation(container);
+
+            if (installation != null) {
+                dialog.setMessage(getString(R.string.google_chrome_installed_message,
+                        installation.dosPath,
+                        GoogleChromeIntegration.USER_DATA_DOS_PATH,
+                        downloads.dosPath));
+                confirmButton.setText(R.string.google_chrome_launch_action);
+                dialog.setOnConfirmCallback(() -> {
+                    GoogleChromeIntegration.syncContainerIntegration(container);
+                    File desktopEntry = GoogleChromeIntegration.getDesktopEntryFile(container);
+                    Intent intent = new Intent(activity, XServerDisplayActivity.class);
+                    intent.putExtra("container_id", container.id);
+                    if (desktopEntry.isFile()) {
+                        intent.putExtra("shortcut_path", desktopEntry.getPath());
+                    }
+                    else {
+                        intent.putExtra("exec_path", GoogleChromeIntegration.getDesktopShortcutFile(container).getPath());
+                    }
+                    activity.startActivity(intent);
+                });
+            }
+            else {
+                File existingInstaller = GoogleChromeIntegration.findDownloadedInstaller(container);
+                if (existingInstaller != null) {
+                    dialog.setMessage(getString(R.string.google_chrome_installer_ready_message,
+                            existingInstaller.getAbsolutePath()));
+                    confirmButton.setText(R.string.google_chrome_install_action);
+                    dialog.setOnConfirmCallback(() -> launchChromeInstaller(activity, container, existingInstaller));
+                }
+                else {
+                    dialog.setMessage(getString(R.string.google_chrome_missing_message, downloads.dosPath));
+                    confirmButton.setText(R.string.google_chrome_download_action);
+                    dialog.setOnConfirmCallback(() ->
+                            GoogleChromeIntegration.downloadOfficialInstaller(activity, container, (installerFile) -> {
+                                if (installerFile != null) {
+                                    launchChromeInstaller(activity, container, installerFile);
+                                }
+                                else {
+                                    ContentDialog errorDialog = new ContentDialog(activity);
+                                    errorDialog.setTitle(R.string.google_chrome_title);
+                                    errorDialog.setMessage(R.string.google_chrome_download_failed);
+                                    errorDialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
+                                    errorDialog.show();
+                                }
+                            }));
+                }
+            }
+            dialog.show();
+        }
+
+        private void launchChromeInstaller(Activity activity, Container container, File installerFile) {
+            File installerShortcut = GoogleChromeIntegration.createInstallerShortcut(container, installerFile);
+            Intent intent = new Intent(activity, XServerDisplayActivity.class);
+            intent.putExtra("container_id", container.id);
+            intent.putExtra("exec_path", installerShortcut.getPath());
             activity.startActivity(intent);
         }
     }
