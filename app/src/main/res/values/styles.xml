@@ -100,7 +100,7 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:windowDimAmount">0.38</item>
+        <item name="android:backgroundDimAmount">0.38</item>
     </style>
     <style name="ContentDialogDark" parent="@style/AppThemeDark">
         <item name="android:windowIsFloating">false</item>
@@ -108,7 +108,7 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:windowDimAmount">0.55</item>
+        <item name="android:backgroundDimAmount">0.55</item>
     </style>
 
     <style name="ComboBox">
