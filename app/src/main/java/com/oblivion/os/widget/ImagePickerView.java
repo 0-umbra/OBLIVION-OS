@@ -98,7 +98,7 @@ public class ImagePickerView extends View implements View.OnClickListener {
             ImageView imageView = itemView.findViewById(R.id.ImageView);
 
             if (source.startsWith("wallpaper-")) {
-                imageView.setImageBitmap(ImageUtils.getBitmapFromAsset(context, "wallpapers/"+source+"/image.png"));
+                imageView.setImageBitmap(ImageUtils.getBitmapFromAsset(context, "wallpapers/"+source+"/image.png", 640));
             }
             else if (source.equals("user-wallpaper")) {
                 imageView.setImageBitmap(BitmapFactory.decodeFile(userWallpaperFile.getPath()));

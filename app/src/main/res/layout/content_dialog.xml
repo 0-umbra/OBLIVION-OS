@@ -3,8 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:gravity="center"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:background="@drawable/popup_surface"
+    android:padding="20dp">
 
     <LinearLayout
         android:id="@+id/LLTitleBar"
@@ -21,19 +24,21 @@
 
             <ImageView
                 android:id="@+id/IVIcon"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:padding="5dp"
                 app:tint="?attr/colorPrimaryVariant"
-                android:layout_marginRight="8dp"
+                android:layout_marginRight="10dp"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/TVTitle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorPrimaryVariant"
+                android:layout_weight="1"
+                android:textColor="?attr/colorPrimaryText"
                 android:textStyle="bold"
-                android:textSize="18sp" />
+                android:textSize="20sp" />
         </LinearLayout>
 
         <View style="@style/HorizontalLine" />
@@ -45,28 +50,30 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="12dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/IVMessageIcon"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             app:tint="?attr/colorPrimaryVariant"
             android:layout_marginRight="16dp"
             android:visibility="gone"/>
 
         <TextView
             android:id="@+id/TVMessage"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:textSize="18sp" />
+            android:layout_weight="1"
+            android:textSize="16sp"
+            android:maxWidth="360dp" />
     </LinearLayout>
 
     <EditText
         style="@style/EditText"
         android:id="@+id/EditText"
-        android:layout_width="280dp"
+        android:layout_width="300dp"
         android:layout_gravity="center_horizontal"
         android:visibility="gone" />
 
@@ -75,6 +82,8 @@
         android:layout_width="340dp"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:divider="?attr/colorOutline"
+        android:dividerHeight="1dp"
         android:visibility="gone" />
 
     <FrameLayout
@@ -96,14 +105,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="right">
+            android:gravity="end">
 
             <TextView
                 android:id="@+id/TVBottomBarText"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="?attr/colorPrimaryVariant"
+                android:textColor="?attr/colorSecondaryText"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -123,13 +132,15 @@
 
             <Button
                 style="@style/ButtonNeutral"
-                android:text="@string/cancel"
-                android:id="@+id/BTCancel" />
+                android:id="@+id/BTCancel"
+                android:layout_marginLeft="8dp"
+                android:text="@string/cancel" />
 
             <Button
-                style="@style/ButtonNeutral"
-                android:text="@string/ok"
-                android:id="@+id/BTConfirm" />
+                style="@style/ButtonPositive"
+                android:id="@+id/BTConfirm"
+                android:layout_marginLeft="8dp"
+                android:text="@string/ok" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

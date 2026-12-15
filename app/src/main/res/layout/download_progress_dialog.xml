@@ -35,7 +35,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     app:trackThickness="10dp"
-                    app:trackColor="#2B3442"
+                    app:trackColor="?attr/colorOutline"
                     app:indicatorColor="?attr/colorAccent"
                     app:indicatorSize="64dp"
                     android:layout_gravity="center" />

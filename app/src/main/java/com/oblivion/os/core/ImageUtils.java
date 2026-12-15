@@ -120,6 +120,21 @@ public abstract class ImageUtils {
         return getBitmapFromAsset(context, filePath, null, options);
     }
 
+    public static Bitmap getBitmapFromAsset(Context context, String filePath, int maxSize) {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        try (InputStream is = context.getAssets().open(filePath)) {
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(is, null, options);
+            options.inSampleSize = calculateInSampleSize(options, maxSize);
+            options.inJustDecodeBounds = false;
+        }
+        catch (IOException e) {
+            e.printStackTrace();
+            return null;
+        }
+        return getBitmapFromAsset(context, filePath, options);
+    }
+
     public static boolean save(Bitmap bitmap, File output, Bitmap.CompressFormat compressFormat, @IntRange(from = 0, to = 100) int quality) {
         FileOutputStream fos = null;
         try {

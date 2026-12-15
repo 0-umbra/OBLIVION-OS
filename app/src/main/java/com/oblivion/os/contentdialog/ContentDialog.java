@@ -14,8 +14,10 @@ import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.preference.PreferenceManager;
 
 import com.oblivion.os.R;
+import com.oblivion.os.SettingsFragment;
 import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.Callback;
 
@@ -31,7 +33,7 @@ public class ContentDialog extends Dialog {
     }
 
     public ContentDialog(@NonNull Context context, int layoutResId) {
-        super(context, R.style.ContentDialog);
+        super(context, getDialogTheme(context));
         contentView = LayoutInflater.from(context).inflate(R.layout.content_dialog, null);
 
         if (layoutResId > 0) {
@@ -54,6 +56,12 @@ public class ContentDialog extends Dialog {
         });
 
         setContentView(contentView);
+    }
+
+    private static int getDialogTheme(Context context) {
+        int appTheme = PreferenceManager.getDefaultSharedPreferences(context)
+            .getInt("app_theme", SettingsFragment.APP_THEME_LIGHT);
+        return appTheme == SettingsFragment.APP_THEME_DARK ? R.style.ContentDialogDark : R.style.ContentDialogLight;
     }
 
     public View getContentView() {

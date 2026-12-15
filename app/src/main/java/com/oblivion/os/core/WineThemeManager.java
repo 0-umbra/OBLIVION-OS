@@ -21,8 +21,9 @@ import java.io.File;
 public abstract class WineThemeManager {
     public enum Theme {LIGHT, DARK}
     public enum BackgroundType {IMAGE, COLOR}
-    public static final String DEFAULT_DESKTOP_THEME = Theme.LIGHT+","+BackgroundType.IMAGE+",#0277bd";
+    public static final String DEFAULT_DESKTOP_THEME = Theme.LIGHT+","+BackgroundType.IMAGE+",#3478B9,0";
     public static final String DEFAULT_WALLPAPER_ID = "wallpaper-1";
+    private static final String DEFAULT_WALLPAPER_ASSET_VERSION = "oblivion-horizon-v1";
 
     public static class ThemeInfo {
         public final Theme theme;
@@ -44,8 +45,22 @@ public abstract class WineThemeManager {
             }
 
             String lastValue = values[values.length-1];
-            wallpaperId = lastValue.startsWith("wallpaper-") ? lastValue : (lastValue.equals("0") ? DEFAULT_WALLPAPER_ID : "user-wallpaper");
+            wallpaperId = lastValue.startsWith("wallpaper-") ? lastValue
+                : (lastValue.equals("0") || values.length < 4 ? DEFAULT_WALLPAPER_ID : "user-wallpaper");
         }
+    }
+
+    /**
+     * Includes the packaged wallpaper revision only for the built-in default. This causes an
+     * existing container to refresh after an app update without touching custom wallpapers or
+     * container configuration.
+     */
+    public static String getCacheKey(String desktopTheme, ScreenInfo screenInfo) {
+        ThemeInfo themeInfo = new ThemeInfo(desktopTheme);
+        String wallpaperRevision = themeInfo.backgroundType == BackgroundType.IMAGE &&
+            themeInfo.wallpaperId.equals(DEFAULT_WALLPAPER_ID)
+            ? DEFAULT_WALLPAPER_ASSET_VERSION : "custom";
+        return desktopTheme+","+screenInfo+","+wallpaperRevision;
     }
 
     public static void apply(Context context, ThemeInfo themeInfo, ScreenInfo screenInfo) {
@@ -129,7 +144,7 @@ public abstract class WineThemeManager {
     }
 
     private static void createWallpaperBMPFile(Context context, String wallpaperId, ScreenInfo screenInfo) {
-        final int outputHeight = 480;
+        final int outputHeight = Math.min(Math.max(screenInfo.height, 480), 1080);
         int outputWidth = (int)Math.ceil(((float)outputHeight / screenInfo.height) * screenInfo.width);
 
         Bitmap outputBitmap = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888);
@@ -156,8 +171,11 @@ public abstract class WineThemeManager {
             int primaryColor = Color.parseColor(config.optString("primaryColor", "#ffffff"));
             int secondaryColor = Color.parseColor(config.optString("secondaryColor", "#ffffff"));
             String orientation = config.optString("orientation", "none");
+            String mode = config.optString("mode", "legacy");
             float scale = (float)config.optDouble("scale", 1.0);
-            Bitmap wallpaperBitmap = ImageUtils.getBitmapFromAsset(context, wallpaperDir+"/image.png");
+            Bitmap wallpaperBitmap = ImageUtils.getBitmapFromAsset(context, wallpaperDir+"/image.png",
+                Math.min(Math.max(outputWidth, outputHeight), 1920));
+            if (wallpaperBitmap == null) return;
             paint.setStyle(Paint.Style.FILL);
 
             if (orientation.equals("horizontal")) {
@@ -173,16 +191,36 @@ public abstract class WineThemeManager {
                 canvas.drawRect(0, outputHeight * 0.5f, outputWidth, outputHeight, paint);
             }
 
-            float targetSize = outputHeight * scale;
-            float centerX = (outputWidth - targetSize) * 0.5f;
-            float centerY = (outputHeight - targetSize) * 0.5f;
-            Rect srcRect = new Rect(0, 0, wallpaperBitmap.getWidth(), wallpaperBitmap.getHeight());
-            RectF dstRect = new RectF(centerX, centerY, centerX + targetSize, centerY + targetSize);
-            canvas.drawBitmap(wallpaperBitmap, srcRect, dstRect, paint);
+            if (mode.equals("cover")) {
+                float sourceRatio = (float)wallpaperBitmap.getWidth() / wallpaperBitmap.getHeight();
+                float targetRatio = (float)outputWidth / outputHeight;
+                Rect srcRect;
+                if (sourceRatio > targetRatio) {
+                    int cropWidth = Math.round(wallpaperBitmap.getHeight() * targetRatio);
+                    int left = (wallpaperBitmap.getWidth() - cropWidth) / 2;
+                    srcRect = new Rect(left, 0, left + cropWidth, wallpaperBitmap.getHeight());
+                }
+                else {
+                    int cropHeight = Math.round(wallpaperBitmap.getWidth() / targetRatio);
+                    int top = (wallpaperBitmap.getHeight() - cropHeight) / 2;
+                    srcRect = new Rect(0, top, wallpaperBitmap.getWidth(), top + cropHeight);
+                }
+                canvas.drawBitmap(wallpaperBitmap, srcRect, new Rect(0, 0, outputWidth, outputHeight), paint);
+            }
+            else {
+                float targetSize = outputHeight * scale;
+                float centerX = (outputWidth - targetSize) * 0.5f;
+                float centerY = (outputHeight - targetSize) * 0.5f;
+                Rect srcRect = new Rect(0, 0, wallpaperBitmap.getWidth(), wallpaperBitmap.getHeight());
+                RectF dstRect = new RectF(centerX, centerY, centerX + targetSize, centerY + targetSize);
+                canvas.drawBitmap(wallpaperBitmap, srcRect, dstRect, paint);
+            }
+            wallpaperBitmap.recycle();
         }
 
         RootFS rootFS = RootFS.find(context);
         MSBitmap.create(outputBitmap, new File(rootFS.getRootDir(), RootFS.USER_CACHE_PATH +"/wallpaper.bmp"));
+        outputBitmap.recycle();
     }
 
     public static File getUserWallpaperFile(Context context) {

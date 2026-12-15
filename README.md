@@ -2,9 +2,9 @@
 
 **A Windows compatibility environment for Android — built on Winlator.**
 
-![Obsidian Eclipse](assets/oblivion/banner-dark.png)
+![OBLIVION OS Horizon Crest](assets/oblivion/banner.png)
 
-OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_64 applications with Wine and Box86/Box64. It is a branded, rebranded distribution of the open-source [Winlator](https://github.com/brunodev85/winlator) project (LGPL-2.1), updated to present the OBLIVION OS identity. All code, native libraries, runtime assets and compatibility features remain their upstream originals.
+OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_64 applications with Wine and Box86/Box64. It is a distinct product experience built from the open-source [Winlator](https://github.com/brunodev85/winlator) project (LGPL-2.1). The Android interface, identity, and default wallpaper are designed for OBLIVION OS; the underlying Wine, Box64, graphics, audio, container-format, and compatibility stack remains intentionally compatible with upstream.
 
 ## Features
 
@@ -13,7 +13,7 @@ OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_6
 - Per-app containers and shortcuts with individual graphics, audio, screen-effect and environment overrides.
 - Configurable input controls (games, joysticks, keyboards) and an input-controls profile editor.
 - Foreground service, wake-lock handling, Picture-in-Picture, task manager, and container file manager.
-- OBLIVION OS identity: deep obsidian + electric violet theme, original Obsidian Eclipse logo, launcher icons and splash screen.
+- OBLIVION OS identity: a bright warm-ivory workspace, optional low-glare dark theme, original Horizon Crest emblem, responsive cards, launcher icons, splash screen, and mountain-lake guest wallpaper.
 
 
 ## Independent application identity
@@ -22,8 +22,8 @@ OBLIVION OS is a completely separate Android application from the upstream Winla
 
 - **Application ID / namespace:** `com.oblivion.os` (not `com.winlator`).
 - **Coexistence:** installing or updating OBLIVION OS never replaces Winlator; it installs as its own app with its own data directory (`/data/data/com.oblivion.os/`). Winlator installations and data are not migrated or modified.
-- **Visibility:** the visible app name remains **OBLIVION OS** (with the original Obsidian Eclipse logo, icons and deep obsidian + electric violet theme).
-- **Intentional upstream references preserved:** Wine registry keys (`Software\Winlator\...`), the profile download path (`Winlator/profiles/`), the native library name (`winlator`, loaded via `System.loadLibrary("winlator")`), internal wake-lock / notification tag strings, the GLX vendor string (`Winlator`), the internal CMake/build identifiers (`winlator`, `project(Winlator)`), and the upstream runtime download URLs are internal compatibility identifiers and are unchanged.
+- **Visibility:** the visible app name remains **OBLIVION OS** (with the original Horizon Crest emblem and bright ocean, teal, green, gold, and slate design system).
+- **Intentional upstream references preserved:** Wine registry keys (`Software\Winlator\...`), the native library name (`winlator`, loaded via `System.loadLibrary("winlator")`), internal wake-lock / notification tag strings, the GLX vendor string (`Winlator`), the internal CMake/build identifiers (`winlator`, `project(Winlator)`), and the upstream runtime download URLs are internal compatibility identifiers and are unchanged.
 - **Native JNI bridge:** all 77 JNI exports were renamed from `Java_com_winlator_*` to `Java_com_oblivion_os_*` and verified to match the `com.oblivion.os` Java classes 1:1.
 - **Submodules:** the pinned upstream submodules (`gladio` @ `95b09fa`, `vortek` @ `4e0d790`) are preserved at their pinned revisions and are not modified; their upstream vendored path defines are intentionally untouched (they are not compiled by this app — the app builds its own copies under `app/src/main/cpp/`).
 

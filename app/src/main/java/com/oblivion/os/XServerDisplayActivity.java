@@ -602,10 +602,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         String desktopTheme = container.getDesktopTheme();
-        if (!(desktopTheme+","+xServer.screenInfo).equals(container.getExtra("desktopTheme"))) {
+        String desktopThemeCacheKey = WineThemeManager.getCacheKey(desktopTheme, xServer.screenInfo);
+        if (!desktopThemeCacheKey.equals(container.getExtra("desktopTheme"))) {
             Log.d(LOG_TAG, "[startup] applyWineTheme");
             WineThemeManager.apply(this, new WineThemeManager.ThemeInfo(desktopTheme), xServer.screenInfo);
-            container.putExtra("desktopTheme", desktopTheme+","+xServer.screenInfo);
+            container.putExtra("desktopTheme", desktopThemeCacheKey);
             containerDataChanged = true;
         }
 

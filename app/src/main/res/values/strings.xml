@@ -377,4 +377,39 @@
     <string name="present_mode">Present Mode</string>
     <string name="async_pipeline_creation">Async pipeline creation</string>
     <string name="file_location">File Location</string>
+
+    <!-- OBLIVION OS product language -->
+    <string name="product_tagline">Windows, thoughtfully within reach.</string>
+    <string name="navigation_description">Open navigation</string>
+    <string name="workspace_label">WORKSPACE</string>
+    <string name="support_label">SUPPORT</string>
+    <string name="containers_intro_title">Your Windows spaces</string>
+    <string name="containers_intro_description">Create, tune, and launch isolated environments without losing sight of what matters.</string>
+    <string name="create_container">Create container</string>
+    <string name="empty_containers_title">A fresh horizon</string>
+    <string name="empty_containers_description">Create your first container to prepare a private Windows workspace with graphics, audio, and controls configured your way.</string>
+    <string name="container_ready">Ready</string>
+    <string name="container_summary">%1$s · %2$s</string>
+    <string name="start_container">Start</string>
+    <string name="manage_container">Manage</string>
+    <string name="new_container_welcome">Build your Windows space</string>
+    <string name="new_container_description">Start with the essentials, then shape graphics, audio, Wine, drives, and performance in clearly separated sections.</string>
+    <string name="edit_container_welcome">Refine this space</string>
+    <string name="edit_container_description">Review every capability without changing established defaults or compatibility.</string>
+    <string name="container_essentials">ESSENTIALS</string>
+    <string name="runtime_foundation">RUNTIME FOUNDATION</string>
+    <string name="save_changes">Save changes</string>
+    <string name="container_name_required">Give this container a name.</string>
+    <string name="container_creation_failed">The container could not be created. Your settings are still here—review them and try again.</string>
+    <string name="screen_size_invalid">Use even numeric values for width and height.</string>
+    <string name="settings_intro_title">Make OBLIVION yours</string>
+    <string name="settings_intro_description">Comfort, controls, system behavior, and advanced runtime tools—organized in one calm place.</string>
+    <string name="save_settings">Save settings</string>
+    <string name="input_intro_title">Controls that fit your hands</string>
+    <string name="input_intro_description">Choose a profile, tune pointer behavior, and map external controllers.</string>
+    <string name="shortcuts_empty_title">No shortcuts here yet</string>
+    <string name="shortcuts_empty_description">Windows app shortcuts appear here after they are created inside a container.</string>
+    <string name="files_empty_description">There is nothing in this location yet.</string>
+    <string name="legal_and_attribution">Legal &amp; attribution</string>
+    <string name="about_product_description">A focused Android workspace for running compatible Windows software.</string>
 </resources>

@@ -45,7 +45,7 @@
             android:layout_height="116dp"
             android:src="@drawable/dashed_frame"
             android:visibility="gone"
-            app:tint="#2B3442" />
+            app:tint="?attr/colorPrimaryVariant" />
 
         <ImageView
             android:id="@+id/IVHidden"
@@ -54,6 +54,6 @@
             android:src="@drawable/icon_hide"
             android:layout_gravity="center"
             android:visibility="gone"
-            app:tint="#2B3442" />
+            app:tint="?attr/colorPrimaryVariant" />
     </FrameLayout>
 </LinearLayout>

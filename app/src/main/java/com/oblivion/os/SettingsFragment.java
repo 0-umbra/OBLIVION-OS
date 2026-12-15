@@ -31,7 +31,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
@@ -130,7 +129,7 @@ public class SettingsFragment extends Fragment {
         loadBox64PresetSpinner(view, sBox64Preset);
 
         final RadioGroup rgAppTheme = view.findViewById(R.id.RGAppTheme);
-        final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_DARK) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
+        final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_LIGHT) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
         rgAppTheme.check(oldAppThemeId);
 
         final CheckBox cbMoveCursorToTouchpoint = view.findViewById(R.id.CBMoveCursorToTouchpoint);
@@ -199,7 +198,7 @@ public class SettingsFragment extends Fragment {
         sbCursorSize.setValue(preferences.getFloat("cursor_scale", 1.0f) * 100);
 
         final ColorPickerView cpvCursorColor = view.findViewById(R.id.CPVCursorColor);
-        cpvCursorColor.setPalette(0xffffff, 0x000000, 0x651fff, 0xffea00, 0xff9100, 0xf50057, 0x00b0ff, 0x1de9b6);
+        cpvCursorColor.setPalette(0xffffff, 0x263547, 0x3478b9, 0x39afa0, 0x64a878, 0xe9b967, 0x5aa9e6, 0xf08b8b);
         cpvCursorColor.setColor(preferences.getInt("cursor_color", 0xffffff));
 
         final Spinner sGamepadModel = view.findViewById(R.id.SGamepadModel);
@@ -273,11 +272,8 @@ public class SettingsFragment extends Fragment {
             if (editor.commit()) {
                 if (!restartApp) {
                     NavigationView navigationView = getActivity().findViewById(R.id.NavigationView);
-                    navigationView.setCheckedItem(R.id.menu_item_containers);
-                    FragmentManager fragmentManager = getParentFragmentManager();
-                    fragmentManager.beginTransaction()
-                        .replace(R.id.FLFragmentContainer, new ContainersFragment())
-                        .commit();
+                    ((MainActivity)getActivity()).onNavigationItemSelected(
+                        navigationView.getMenu().findItem(R.id.menu_item_containers));
                 }
                 else AppUtils.restartActivity(getActivity());
             }
