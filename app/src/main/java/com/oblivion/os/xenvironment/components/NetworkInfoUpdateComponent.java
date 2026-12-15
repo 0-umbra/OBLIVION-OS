@@ -13,6 +13,7 @@ import com.oblivion.os.core.diagnostics.DiagnosticLog;
 import com.oblivion.os.xenvironment.EnvironmentComponent;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 
 public class NetworkInfoUpdateComponent extends EnvironmentComponent {
@@ -69,7 +70,7 @@ public class NetworkInfoUpdateComponent extends EnvironmentComponent {
         List<NetworkHelper.IFAddress> ifAddresses = networkHelper.getIFAddresses();
         List<String> dnsServers = networkHelper.getDnsServers();
         updateIFAddrsFile(ifAddresses);
-        updateEtcHostsFile();
+        updateEtcHostsFile(context);
         String resolvConf = updateEtcResolvConf(dnsServers);
 
         String proxySummary = networkHelper.getHttpProxySummary();
@@ -99,11 +100,14 @@ public class NetworkInfoUpdateComponent extends EnvironmentComponent {
         FileUtils.writeString(file, content.toString());
     }
 
-    private void updateEtcHostsFile() {
-        File etcDir = new File(environment.getRootFS().getRootDir(), "etc");
-        if (!etcDir.isDirectory()) etcDir.mkdirs();
-        File file = new File(etcDir, "hosts");
-        FileUtils.writeString(file, NetworkHelper.formatEtcHosts());
+    private void updateEtcHostsFile(Context context) {
+        File hostsFile = new File(environment.getRootFS().getRootDir(), "etc/hosts");
+        try {
+            NetworkHelper.updateEtcHostsFile(hostsFile);
+        }
+        catch (IOException e) {
+            DiagnosticLog.exception(context, "NETWORK", "Unable to update etc/hosts", e);
+        }
     }
 
     private String updateEtcResolvConf(List<String> dnsServers) {

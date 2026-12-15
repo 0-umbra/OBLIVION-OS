@@ -22,7 +22,10 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -67,6 +70,14 @@ public final class GoogleChromeIntegration {
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 30_000;
     private static final int COPY_BUFFER_SIZE = 32 * 1024;
+    private static final int STANDARD_HTTPS_PORT = 443;
+    private static final Set<String> ALLOWED_REDIRECT_HOSTS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "dl.google.com",
+                    "www.google.com",
+                    "edgedl.me.gvt1.com",
+                    "redirector.gvt1.com"
+            )));
     private static final int[] ICON_BUCKETS = {256, 128, 96, 80, 72, 64, 48};
 
     public static final class ChromeInstallation {
@@ -98,18 +109,33 @@ public final class GoogleChromeIntegration {
 
     public static boolean isAllowedRedirectUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isEmpty()) return false;
+        if (rawUrl.indexOf('\r') != -1 || rawUrl.indexOf('\n') != -1 || rawUrl.indexOf('\\') != -1) {
+            return false;
+        }
+        String trimmed = rawUrl.trim();
         try {
-            URI uri = URI.create(rawUrl.trim());
+            URI uri = URI.create(trimmed);
             if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            if (uri.getUserInfo() != null) return false;
+
+            String rawAuthority = uri.getRawAuthority();
+            if (rawAuthority == null || rawAuthority.isEmpty()
+                    || rawAuthority.indexOf('@') != -1
+                    || rawAuthority.endsWith(":")) {
+                return false;
+            }
+
+            int port = uri.getPort();
+            if (port != -1 && port != STANDARD_HTTPS_PORT) return false;
+
             String host = uri.getHost();
             if (host == null || host.isEmpty()) return false;
-            if (uri.getUserInfo() != null) return false;
             String lowerHost = host.toLowerCase(Locale.ENGLISH);
-            return lowerHost.equals("dl.google.com")
-                    || lowerHost.equals("www.google.com")
-                    || lowerHost.endsWith(".google.com")
-                    || lowerHost.equals("edgedl.me.gvt1.com")
-                    || lowerHost.equals("redirector.gvt1.com");
+            if (!ALLOWED_REDIRECT_HOSTS.contains(lowerHost)) return false;
+
+            String expectedAuthority = port == STANDARD_HTTPS_PORT
+                    ? lowerHost + ":" + STANDARD_HTTPS_PORT : lowerHost;
+            return expectedAuthority.equals(rawAuthority.toLowerCase(Locale.ENGLISH));
         }
         catch (IllegalArgumentException e) {
             return false;
@@ -453,8 +479,9 @@ public final class GoogleChromeIntegration {
                         String location = connection.getHeaderField("Location");
                         connection.disconnect();
                         connection = null;
-                        if (location == null || location.isEmpty()) {
-                            throw new IOException("Redirect without Location header");
+                        if (location == null || location.isEmpty()
+                                || location.indexOf('\r') != -1 || location.indexOf('\n') != -1) {
+                            throw new IOException("Invalid redirect Location header");
                         }
                         currentUrl = new URL(new URL(currentUrl), location).toString();
                         continue;
@@ -464,6 +491,9 @@ public final class GoogleChromeIntegration {
 
                 if (connection == null || responseCode != HttpURLConnection.HTTP_OK) {
                     throw new IOException("Unexpected HTTP response: " + responseCode);
+                }
+                if (!isAllowedRedirectUrl(connection.getURL().toString())) {
+                    throw new IOException("Disallowed final download URL");
                 }
 
                 long contentLength = connection.getContentLengthLong();

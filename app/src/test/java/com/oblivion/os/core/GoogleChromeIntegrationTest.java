@@ -32,9 +32,11 @@ public class GoogleChromeIntegrationTest {
     }
 
     @Test
-    public void redirectAllowlistPermitsOnlyHttpsGoogleDownloadHosts() {
+    public void redirectAllowlistPermitsOnlyHttpsGoogleDownloadHostsOnStandardPort() {
         assertTrue(GoogleChromeIntegration.isAllowedRedirectUrl(
                 "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"));
+        assertTrue(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com:443/dl/chrome/install/googlechromestandaloneenterprise64.msi"));
         assertTrue(GoogleChromeIntegration.isAllowedRedirectUrl(
                 "https://edgedl.me.gvt1.com/edgedl/release2/chrome/installer.msi"));
         assertTrue(GoogleChromeIntegration.isAllowedRedirectUrl(
@@ -45,9 +47,23 @@ public class GoogleChromeIntegrationTest {
         assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
                 "http://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"));
         assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com:8443/dl/chrome/install/googlechromestandaloneenterprise64.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com:80/dl/chrome/install/googlechromestandaloneenterprise64.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com:/dl/chrome/install/googlechromestandaloneenterprise64.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://arbitrary.google.com/chrome.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com./dl/chrome/install/googlechromestandaloneenterprise64.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
                 "https://google.com.evil.example/chrome.msi"));
         assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
                 "https://user:pass@dl.google.com/chrome.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com\\@evil.example/chrome.msi"));
+        assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl(
+                "https://dl.google.com/chrome.msi\r\nX-Injected: 1"));
         assertFalse(GoogleChromeIntegration.isAllowedRedirectUrl("not-a-url"));
     }
 

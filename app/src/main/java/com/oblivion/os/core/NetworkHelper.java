@@ -12,9 +12,16 @@ import android.system.OsConstants;
 
 import androidx.annotation.NonNull;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -169,7 +176,120 @@ public class NetworkHelper {
     }
 
     public static String formatEtcHosts() {
-        return "127.0.0.1\tlocalhost\n::1\tlocalhost\n";
+        return mergeEtcHosts("");
+    }
+
+    public static String mergeEtcHosts(String existingContent) {
+        StringBuilder result = new StringBuilder();
+        result.append("127.0.0.1\tlocalhost\n");
+        result.append("::1\tlocalhost\n");
+
+        if (existingContent == null || existingContent.isEmpty()) {
+            return result.toString();
+        }
+
+        String[] lines = existingContent.split("\\r?\\n|\\r", -1);
+        for (String rawLine : lines) {
+            String trimmed = rawLine.trim();
+            if (trimmed.isEmpty()) continue;
+
+            if (trimmed.startsWith("#")) {
+                result.append(trimmed).append('\n');
+                continue;
+            }
+
+            int hashIndex = rawLine.indexOf('#');
+            String mappingPart = (hashIndex >= 0 ? rawLine.substring(0, hashIndex) : rawLine).trim();
+            String commentPart = hashIndex >= 0 ? rawLine.substring(hashIndex).trim() : null;
+            if (mappingPart.isEmpty()) continue;
+
+            String[] tokens = mappingPart.split("\\s+");
+            if (tokens.length < 2) continue;
+
+            String ip = tokens[0];
+            if (!isNumericIpLiteral(ip)) continue;
+
+            List<String> nonLocalhostNames = new ArrayList<>();
+            boolean removedLocalhost = false;
+            for (int i = 1; i < tokens.length; i++) {
+                String hostname = tokens[i];
+                if (isLocalhostHostname(hostname)) {
+                    removedLocalhost = true;
+                }
+                else {
+                    nonLocalhostNames.add(hostname);
+                }
+            }
+
+            if (nonLocalhostNames.isEmpty()) {
+                continue;
+            }
+
+            if (!removedLocalhost) {
+                result.append(trimmed).append('\n');
+            }
+            else {
+                result.append(ip).append('\t').append(String.join(" ", nonLocalhostNames));
+                if (commentPart != null && !commentPart.isEmpty()) {
+                    result.append('\t').append(commentPart);
+                }
+                result.append('\n');
+            }
+        }
+
+        return result.toString();
+    }
+
+    public static void updateEtcHostsFile(File hostsFile) throws IOException {
+        File parentDir = hostsFile.getParentFile();
+        if (parentDir != null && !parentDir.isDirectory() && !parentDir.mkdirs() && !parentDir.isDirectory()) {
+            throw new IOException("Unable to create directory: " + parentDir);
+        }
+
+        String existing = "";
+        if (hostsFile.isFile()) {
+            existing = new String(Files.readAllBytes(hostsFile.toPath()), StandardCharsets.UTF_8);
+        }
+
+        String updated = mergeEtcHosts(existing);
+        writeFileAtomically(hostsFile, updated);
+    }
+
+    private static void writeFileAtomically(File targetFile, String content) throws IOException {
+        File parentDir = targetFile.getParentFile();
+        if (parentDir == null) {
+            throw new IOException("Target file has no parent directory: " + targetFile);
+        }
+
+        File tempFile = File.createTempFile("." + targetFile.getName() + "-", ".tmp", parentDir);
+        boolean moved = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(tempFile)) {
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
+            }
+            tempFile.setReadable(true, false);
+
+            try {
+                Files.move(tempFile.toPath(), targetFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            }
+            catch (AtomicMoveNotSupportedException e) {
+                Files.move(tempFile.toPath(), targetFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+            moved = true;
+        }
+        finally {
+            if (!moved && tempFile.exists()) {
+                tempFile.delete();
+            }
+        }
+    }
+
+    private static boolean isLocalhostHostname(String hostname) {
+        return "localhost".equalsIgnoreCase(hostname) || "localhost.".equalsIgnoreCase(hostname);
     }
 
     private static boolean isNumericIpLiteral(String value) {
