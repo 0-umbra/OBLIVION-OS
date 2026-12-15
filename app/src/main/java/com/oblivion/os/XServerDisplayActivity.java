@@ -50,6 +50,7 @@ import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
 import com.oblivion.os.core.GeneralComponents;
+import com.oblivion.os.core.GoogleChromeIntegration;
 import com.oblivion.os.core.KeyValueSet;
 import com.oblivion.os.core.LocaleHelper;
 import com.oblivion.os.core.PreloaderDialog;
@@ -611,6 +612,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         WineStartMenuCreator.create(this, container);
+        GoogleChromeIntegration.syncContainerIntegration(container);
         WineUtils.createDosdevicesSymlinks(container, true);
 
         String startupSelection = String.valueOf(container.getStartupSelection());
@@ -621,10 +623,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         boolean openAndroidBrowserFromWine = preferences.getBoolean("open_android_browser_from_wine", true);
-        String openAndroidBrowserFromWineStr = openAndroidBrowserFromWine ? "t" : "f";
-        if (!openAndroidBrowserFromWineStr.equals(container.getExtra("openAndroidBrowserFromWine")) || wineprefixWasUpdated) {
-            WineUtils.changeBrowsersRegistryKey(container, openAndroidBrowserFromWine);
-            container.putExtra("openAndroidBrowserFromWine", openAndroidBrowserFromWineStr);
+        String wineBrowserCommand = openAndroidBrowserFromWine ? "" : GoogleChromeIntegration.getWineBrowserCommand(container);
+        String browserBindingState = (openAndroidBrowserFromWine ? "t" : "f") + ":"
+                + (wineBrowserCommand.isEmpty() ? "default" : "chrome");
+        if (!browserBindingState.equals(container.getExtra("openAndroidBrowserFromWine")) || wineprefixWasUpdated) {
+            WineUtils.changeBrowsersRegistryKey(container, openAndroidBrowserFromWine, wineBrowserCommand);
+            container.putExtra("openAndroidBrowserFromWine", browserBindingState);
             containerDataChanged = true;
         }
 

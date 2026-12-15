@@ -1,0 +1,248 @@
+package com.oblivion.os.core;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+import java.io.File;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+public class ThemePaletteTest {
+    private static final String[] SEMANTIC_THEME_ATTRS = {
+        "colorAccent",
+        "android:colorAccent",
+        "colorAccentPressed",
+        "colorSecondaryAccent",
+        "colorControlActivated",
+        "android:colorControlActivated",
+        "colorControlHighlight",
+        "colorPrimary",
+        "colorPrimaryDark",
+        "colorControlNormal",
+        "colorPrimaryText",
+        "colorSecondaryText",
+        "colorPrimarySurface",
+        "colorSecondarySurface",
+        "colorElevatedSurface",
+        "colorPrimaryVariant",
+        "colorSecondaryVariant",
+        "colorOutline",
+        "colorOnAccent",
+        "colorStatusBadgeBackground",
+        "colorSuccess",
+        "colorWarning",
+        "colorError",
+        "popupMenuBackground",
+        "toolboxBackground",
+        "panelBackground",
+        "preloaderBackground",
+        "progressBarIndeterminateImage"
+    };
+
+    private static final String[] CUSTOM_ATTRS = {
+        "colorPrimaryText",
+        "colorSecondaryText",
+        "colorPrimarySurface",
+        "colorSecondarySurface",
+        "colorPrimaryVariant",
+        "colorSecondaryVariant",
+        "colorOutline",
+        "colorElevatedSurface",
+        "colorOnAccent",
+        "colorAccentPressed",
+        "colorSecondaryAccent",
+        "colorStatusBadgeBackground",
+        "colorSuccess",
+        "colorWarning"
+    };
+
+    private static final String[] LEGACY_OCEAN_HEXES = {
+        "#3478B9", "#285F94", "#DCEEFF", "#F8FAFC", "#0F1822",
+        "#172432", "#203142", "#34495B", "#8CC5E8", "#39AFA0"
+    };
+
+    private static File resolveResFile(String relativePath) {
+        File direct = new File("src/main/res/" + relativePath);
+        if (direct.isFile()) return direct;
+        File fromRoot = new File("app/src/main/res/" + relativePath);
+        if (fromRoot.isFile()) return fromRoot;
+        throw new IllegalStateException("Cannot find resource file: " + relativePath);
+    }
+
+    private static Document parseXml(String relativePath) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(false);
+        return factory.newDocumentBuilder().parse(resolveResFile(relativePath));
+    }
+
+    private static Map<String, String> loadColors() throws Exception {
+        Document doc = parseXml("values/colors.xml");
+        NodeList nodes = doc.getElementsByTagName("color");
+        Map<String, String> colors = new HashMap<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element el = (Element) nodes.item(i);
+            colors.put(el.getAttribute("name"), el.getTextContent().trim().toUpperCase(Locale.ROOT));
+        }
+        return colors;
+    }
+
+    private static Map<String, String> loadStyleItems(String styleName) throws Exception {
+        Document doc = parseXml("values/styles.xml");
+        NodeList styles = doc.getElementsByTagName("style");
+        for (int i = 0; i < styles.getLength(); i++) {
+            Element style = (Element) styles.item(i);
+            if (!styleName.equals(style.getAttribute("name"))) continue;
+            Map<String, String> items = new HashMap<>();
+            NodeList itemNodes = style.getElementsByTagName("item");
+            for (int j = 0; j < itemNodes.getLength(); j++) {
+                Element item = (Element) itemNodes.item(j);
+                items.put(item.getAttribute("name"), item.getTextContent().trim());
+            }
+            return items;
+        }
+        throw new IllegalStateException("Style not found: " + styleName);
+    }
+
+    private static Set<String> loadDeclaredAttrs() throws Exception {
+        Document doc = parseXml("values/attrs.xml");
+        NodeList attrs = doc.getElementsByTagName("attr");
+        Set<String> names = new HashSet<>();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Element el = (Element) attrs.item(i);
+            names.add(el.getAttribute("name"));
+        }
+        return names;
+    }
+
+    private static String resolveColorHex(String value, Map<String, String> colors) {
+        assertNotNull("Missing color value", value);
+        if (value.startsWith("@color/")) {
+            String key = value.substring("@color/".length());
+            String hex = colors.get(key);
+            assertNotNull("Unknown color resource: " + key, hex);
+            return hex;
+        }
+        return value.toUpperCase(Locale.ROOT);
+    }
+
+    private static double relativeLuminance(String hex) {
+        String clean = hex.startsWith("#") ? hex.substring(1) : hex;
+        assertEquals("Expected #RRGGBB hex color: " + hex, 6, clean.length());
+        double[] linear = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double c = Integer.parseInt(clean.substring(i * 2, i * 2 + 2), 16) / 255.0;
+            linear[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    }
+
+    private static double contrastRatio(String fgHex, String bgHex) {
+        double l1 = relativeLuminance(fgHex);
+        double l2 = relativeLuminance(bgHex);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    @Test
+    public void darkThemeUsesExactEspressoAndCopperPalette() throws Exception {
+        Map<String, String> colors = loadColors();
+        Map<String, String> dark = loadStyleItems("AppThemeDark");
+
+        assertEquals("#171411", resolveColorHex(dark.get("colorPrimarySurface"), colors));
+        assertEquals("#29231E", resolveColorHex(dark.get("colorSecondarySurface"), colors));
+        assertEquals("#29231E", resolveColorHex(dark.get("colorPrimary"), colors));
+        assertEquals("#B77D55", resolveColorHex(dark.get("colorAccent"), colors));
+        assertEquals("#C9B69B", resolveColorHex(dark.get("colorSecondaryAccent"), colors));
+        assertEquals("#F0E9DF", resolveColorHex(dark.get("colorPrimaryText"), colors));
+        assertEquals("false", dark.get("android:windowLightStatusBar"));
+    }
+
+    @Test
+    public void lightAndDarkThemesBindAllSemanticTokens() throws Exception {
+        Set<String> declaredAttrs = loadDeclaredAttrs();
+        for (String attr : CUSTOM_ATTRS) {
+            assertTrue("Missing attribute declaration in attrs.xml: " + attr, declaredAttrs.contains(attr));
+        }
+
+        Map<String, String> light = loadStyleItems("AppThemeLight");
+        Map<String, String> dark = loadStyleItems("AppThemeDark");
+
+        for (String attr : SEMANTIC_THEME_ATTRS) {
+            assertTrue("AppThemeLight missing " + attr, light.containsKey(attr));
+            assertTrue("AppThemeDark missing " + attr, dark.containsKey(attr));
+        }
+
+        // Theme switching must change background, surface, primary text, and accent colors.
+        Map<String, String> colors = loadColors();
+        assertFalse(resolveColorHex(light.get("colorPrimarySurface"), colors)
+                .equals(resolveColorHex(dark.get("colorPrimarySurface"), colors)));
+        assertFalse(resolveColorHex(light.get("colorSecondarySurface"), colors)
+                .equals(resolveColorHex(dark.get("colorSecondarySurface"), colors)));
+        assertFalse(resolveColorHex(light.get("colorPrimaryText"), colors)
+                .equals(resolveColorHex(dark.get("colorPrimaryText"), colors)));
+        assertFalse(resolveColorHex(light.get("colorAccent"), colors)
+                .equals(resolveColorHex(dark.get("colorAccent"), colors)));
+        assertEquals("@drawable/progress_bar_indeterminate_light", light.get("progressBarIndeterminateImage"));
+        assertEquals("@drawable/progress_bar_indeterminate_dark", dark.get("progressBarIndeterminateImage"));
+
+        // Ensure Dialog and Fullscreen styles still inherit from AppThemeLight/AppThemeDark.
+        assertFalse(loadStyleItems("ContentDialogLight").containsKey("colorPrimarySurface"));
+        assertFalse(loadStyleItems("ContentDialogDark").containsKey("colorPrimarySurface"));
+    }
+
+    @Test
+    public void bothThemesMeetAccessibilityContrastTargets() throws Exception {
+        Map<String, String> colors = loadColors();
+        Map<String, String> light = loadStyleItems("AppThemeLight");
+        Map<String, String> dark = loadStyleItems("AppThemeDark");
+
+        for (String themeName : new String[]{"light", "dark"}) {
+            Map<String, String> t = "light".equals(themeName) ? light : dark;
+            String bg = resolveColorHex(t.get("colorPrimarySurface"), colors);
+            String surface = resolveColorHex(t.get("colorSecondarySurface"), colors);
+            String elevated = resolveColorHex(t.get("colorElevatedSurface"), colors);
+            String text = resolveColorHex(t.get("colorPrimaryText"), colors);
+            String muted = resolveColorHex(t.get("colorSecondaryText"), colors);
+            String accent = resolveColorHex(t.get("colorAccent"), colors);
+            String accentPressed = resolveColorHex(t.get("colorAccentPressed"), colors);
+            String secondaryAccent = resolveColorHex(t.get("colorSecondaryAccent"), colors);
+            String onAccent = resolveColorHex(t.get("colorOnAccent"), colors);
+            String success = resolveColorHex(t.get("colorSuccess"), colors);
+            String warning = resolveColorHex(t.get("colorWarning"), colors);
+            String error = resolveColorHex(t.get("colorError"), colors);
+
+            assertTrue(themeName + " text on bg >= 4.5", contrastRatio(text, bg) >= 4.5);
+            assertTrue(themeName + " text on surface >= 4.5", contrastRatio(text, surface) >= 4.5);
+            assertTrue(themeName + " muted on bg >= 4.5", contrastRatio(muted, bg) >= 4.5);
+            assertTrue(themeName + " muted on surface >= 4.5", contrastRatio(muted, surface) >= 4.5);
+            assertTrue(themeName + " muted on elevated >= 4.5", contrastRatio(muted, elevated) >= 4.5);
+            assertTrue(themeName + " accent on bg >= 4.5", contrastRatio(accent, bg) >= 4.5);
+            assertTrue(themeName + " onAccent on accent >= 4.5", contrastRatio(onAccent, accent) >= 4.5);
+            assertTrue(themeName + " onAccent on pressed accent >= 4.5", contrastRatio(onAccent, accentPressed) >= 4.5);
+            assertTrue(themeName + " secondaryAccent on surface >= 4.5", contrastRatio(secondaryAccent, surface) >= 4.5);
+            assertTrue(themeName + " success on surface >= 4.5", contrastRatio(success, surface) >= 4.5);
+            assertTrue(themeName + " warning on surface >= 4.5", contrastRatio(warning, surface) >= 4.5);
+            assertTrue(themeName + " error on surface >= 4.5", contrastRatio(error, surface) >= 4.5);
+        }
+    }
+
+    @Test
+    public void noLegacyOceanPaletteValuesRemain() throws Exception {
+        Map<String, String> colors = loadColors();
+        for (String legacyHex : LEGACY_OCEAN_HEXES) {
+            assertFalse("Legacy ocean color still present in colors.xml: " + legacyHex,
+                    colors.containsValue(legacyHex));
+        }
+    }
+}

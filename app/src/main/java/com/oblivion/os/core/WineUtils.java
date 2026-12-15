@@ -107,13 +107,22 @@ public abstract class WineUtils {
     }
 
     public static void changeBrowsersRegistryKey(Container container, boolean useAndroidBrowser) {
+        changeBrowsersRegistryKey(container, useAndroidBrowser, "C:\\windows\\system32\\iexplore.exe");
+    }
+
+    public static void changeBrowsersRegistryKey(Container container, boolean useAndroidBrowser, String windowsBrowserCommand) {
         File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
 
         try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
             if (useAndroidBrowser) {
                 registryEditor.setStringValue("Software\\Wine\\WineBrowser", "Browsers", "C:\\windows\\winhandler.exe /url");
             }
-            else registryEditor.setStringValue("Software\\Wine\\WineBrowser", "Browsers", "C:\\windows\\system32\\iexplore.exe");
+            else {
+                String fallback = "C:\\windows\\system32\\iexplore.exe";
+                String command = windowsBrowserCommand != null && !windowsBrowserCommand.trim().isEmpty()
+                        ? windowsBrowserCommand.trim() : fallback;
+                registryEditor.setStringValue("Software\\Wine\\WineBrowser", "Browsers", command);
+            }
         }
     }
 
