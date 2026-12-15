@@ -108,11 +108,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.put("TMPDIR", rootDir+"/tmp");
         envVars.put("DISPLAY", ":0");
         envVars.put("PATH", rootDir+rootFS.getWinePath()+"/bin:"+rootDir+"/usr/local/bin:"+rootDir+"/usr/bin");
-        envVars.put("LD_LIBRARY_PATH", rootFS.getLibDir().getPath());
         envVars.put("BOX64_LD_LIBRARY_PATH", rootDir+"/lib/x86_64-linux-gnu");
         envVars.put("ANDROID_SYSVSHM_SERVER", rootDir+UnixSocketConfig.SYSVSHM_SERVER_PATH);
 
         if (this.envVars != null) envVars.putAll(this.envVars);
+        String guestLibraryPath = envVars.get("LD_LIBRARY_PATH");
+        envVars.remove("LD_LIBRARY_PATH");
+        envVars.put("BOX64_LD_LIBRARY_PATH", Box64LaunchHelper.mergeGuestLibraryPath(
+                envVars.get("BOX64_LD_LIBRARY_PATH"), guestLibraryPath));
 
         File shmDir = new File(rootDir, "/tmp/shm");
         if (!shmDir.isDirectory()) shmDir.mkdirs();
@@ -127,18 +130,22 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         // rootfs loader fixes the initial launch, but Box64 also execve()s its recorded argv[0]
         // whenever Wine executes its real loader/preloader. Give Box64 an executable wrapper as
         // argv[0]; the wrapper routes every nested re-exec through this same valid ARM64 loader.
-        // LD_LIBRARY_PATH (set above to the rootfs lib dir) resolves Box64's ARM64 dependencies.
+        // Do not expose rootfs LD_LIBRARY_PATH to the wrapper's /system/bin/sh interpreter: Android's
+        // linker would try to load the GNU libc linker script. Use ld-linux --library-path instead.
         File loaderFile = new File(rootDir, "usr/lib/ld-linux-aarch64.so.1");
         if (!loaderFile.isFile()) {
             throw new RuntimeException("Dynamic loader not found: " + loaderFile.getPath() + ". Failed to install rootfs.");
         }
 
         Context context = environment.getContext();
-        File reexecWrapper = createBox64ReexecWrapper(loaderFile, box64File);
-        logLaunchDiagnostics(context, rootFS, envVars, box64File, loaderFile, reexecWrapper);
+        File arm64LibraryDirectory = rootFS.getLibDir();
+        File reexecWrapper = createBox64ReexecWrapper(
+                loaderFile, arm64LibraryDirectory, box64File);
+        logLaunchDiagnostics(context, rootFS, envVars, box64File, loaderFile,
+                arm64LibraryDirectory, reexecWrapper);
 
         String command = Box64LaunchHelper.buildLaunchCommand(
-                loaderFile, box64File, reexecWrapper, guestExecutable);
+                loaderFile, arm64LibraryDirectory, box64File, reexecWrapper, guestExecutable);
         int environmentVariableCount = 0;
         for (String ignored : envVars) environmentVariableCount++;
 
@@ -162,7 +169,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             else if (lineNumber == outputLimit) {
                 DiagnosticLog.event(context, "PROCESS OUTPUT", "Output capture limit reached; further process output omitted");
             }
-        });
+        }, "LD_LIBRARY_PATH");
 
         if (guestPid == -1) {
             DiagnosticLog.event(context, "PROCESS",
@@ -174,9 +181,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         return guestPid;
     }
 
-    private File createBox64ReexecWrapper(File loaderFile, File box64File) {
+    private File createBox64ReexecWrapper(File loaderFile, File arm64LibraryDirectory,
+                                          File box64File) {
         File wrapper = new File(environment.getTmpDir(), "box64-reexec");
-        String script = Box64LaunchHelper.buildReexecWrapper(loaderFile, box64File, wrapper);
+        String script = Box64LaunchHelper.buildReexecWrapper(
+                loaderFile, arm64LibraryDirectory, box64File, wrapper);
         if (!FileUtils.writeString(wrapper, script)) {
             throw new RuntimeException("Unable to create the Box64 re-exec wrapper");
         }
@@ -188,7 +197,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
 
     private void logLaunchDiagnostics(Context context, RootFS rootFS, EnvVars envVars,
-                                      File box64File, File loaderFile, File reexecWrapper) {
+                                      File box64File, File loaderFile,
+                                      File arm64LibraryDirectory, File reexecWrapper) {
         try {
             File rootDir = rootFS.getRootDir();
             File wineDir = new File(rootDir, rootFS.getWinePath());
@@ -203,6 +213,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                             + "; resolvedExecutable="
                             + (resolvedExecutable != null ? resolvedExecutable.getPath() : "not found"));
             DiagnosticLog.event(context, "WINE ENV", "PATH=" + path);
+            DiagnosticLog.event(context, "ANDROID LINKER ENV",
+                    "LD_LIBRARY_PATH removed before native process start; ARM64 loader --library-path="
+                            + arm64LibraryDirectory.getPath());
             for (String name : envVars) {
                 if (name.startsWith("WINE") || name.equals("LD_LIBRARY_PATH")
                         || name.equals("BOX64_LD_LIBRARY_PATH")) {

@@ -79,14 +79,24 @@ public abstract class ProcessHelper {
      */
     public static int exec(String command, EnvVars envVars, File workingDir,
                            Callback<Integer> terminationCallback, Callback<String> outputCallback) {
+        return exec(command, envVars, workingDir, terminationCallback, outputCallback, new String[0]);
+    }
+
+    /**
+     * Starts a process after explicitly removing native environment variables which must not reach
+     * Android's linker. Removal happens after supplied guest variables are copied, so a caller
+     * cannot accidentally reintroduce an isolated variable.
+     */
+    public static int exec(String command, EnvVars envVars, File workingDir,
+                           Callback<Integer> terminationCallback, Callback<String> outputCallback,
+                           String... environmentVariablesToRemove) {
         int pid = -1;
         try {
             ProcessBuilder processBuilder = (new ProcessBuilder(splitCommand(command))).directory(workingDir);
             boolean captureOutput = outputCallback != null || !debugCallbacks.isEmpty();
             if (!captureOutput) processBuilder.redirectOutput(new File("/dev/null")).redirectErrorStream(true);
 
-            Map<String, String> environment = processBuilder.environment();
-            for (String name : envVars) environment.put(name, envVars.get(name));
+            applyEnvironment(processBuilder.environment(), envVars, environmentVariablesToRemove);
 
             java.lang.Process process = processBuilder.start();
             Field pidField = process.getClass().getDeclaredField("pid");
@@ -112,6 +122,14 @@ public abstract class ProcessHelper {
             }
         }
         return pid;
+    }
+
+    static void applyEnvironment(Map<String, String> environment, EnvVars envVars,
+                                 String... environmentVariablesToRemove) {
+        for (String name : envVars) environment.put(name, envVars.get(name));
+        if (environmentVariablesToRemove != null) {
+            for (String name : environmentVariablesToRemove) environment.remove(name);
+        }
     }
 
     private static void createDebugThread(final InputStream inputStream, String streamName,
