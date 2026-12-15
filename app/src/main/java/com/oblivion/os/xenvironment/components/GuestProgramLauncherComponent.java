@@ -11,6 +11,7 @@ import com.oblivion.os.box64.Box64Preset;
 import com.oblivion.os.box64.Box64PresetManager;
 import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.DefaultVersion;
+import com.oblivion.os.core.ElfHelper;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
 import com.oblivion.os.core.GeneralComponents;
@@ -23,7 +24,10 @@ import com.oblivion.os.xenvironment.EnvironmentComponent;
 import com.oblivion.os.xenvironment.RootFS;
 
 import java.io.File;
+import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
@@ -118,29 +122,26 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             throw new RuntimeException("Box64 not found: " + box64File.getPath() + ". Failed to extract box64.");
         }
 
-        // The prebuilt box64 binary ships with its ELF .interp (and DT_RUNPATH)
-        // hardcoded to the upstream Winlator data path
-        // (/data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1), which does not
-        // exist for com.oblivion.os, so a direct execve of the box64 file fails with
-        // ENOENT before any user code runs. Invoke the rootfs dynamic loader explicitly
-        // instead — the same convention the kernel uses when following .interp:
-        //   argv = [loaderPath, box64Path, ...guestArgs]
-        // which delivers to box64 the identical argv (argv[0] = box64Path) that the
-        // .interp mechanism would. LD_LIBRARY_PATH (set above to the rootfs lib dir) is
-        // honored by the loader before the stale DT_RUNPATH, so libc/libm/libresolv
-        // resolve from the rootfs regardless of the stale runpath inside the binary.
+        // The prebuilt Box64 binary ships with its ELF .interp (and DT_RUNPATH) hardcoded to
+        // /data/data/com.winlator. A direct exec therefore fails in com.oblivion.os. The explicit
+        // rootfs loader fixes the initial launch, but Box64 also execve()s its recorded argv[0]
+        // whenever Wine executes its real loader/preloader. Give Box64 an executable wrapper as
+        // argv[0]; the wrapper routes every nested re-exec through this same valid ARM64 loader.
+        // LD_LIBRARY_PATH (set above to the rootfs lib dir) resolves Box64's ARM64 dependencies.
         File loaderFile = new File(rootDir, "usr/lib/ld-linux-aarch64.so.1");
         if (!loaderFile.isFile()) {
             throw new RuntimeException("Dynamic loader not found: " + loaderFile.getPath() + ". Failed to install rootfs.");
         }
 
-        String loaderPath = loaderFile.getAbsolutePath();
-        String box64Path = box64File.getAbsolutePath();
-        String command = loaderPath + " " + box64Path + " " + guestExecutable;
+        Context context = environment.getContext();
+        File reexecWrapper = createBox64ReexecWrapper(loaderFile, box64File);
+        logLaunchDiagnostics(context, rootFS, envVars, box64File, loaderFile, reexecWrapper);
+
+        String command = Box64LaunchHelper.buildLaunchCommand(
+                loaderFile, box64File, reexecWrapper, guestExecutable);
         int environmentVariableCount = 0;
         for (String ignored : envVars) environmentVariableCount++;
 
-        Context context = environment.getContext();
         DiagnosticLog.event(context, "PROCESS",
                 "Launching Box64/Wine guest process; command=" + command
                         + "; workingDirectory=rootfs; environmentVariableCount=" + environmentVariableCount);
@@ -171,6 +172,101 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
 
         return guestPid;
+    }
+
+    private File createBox64ReexecWrapper(File loaderFile, File box64File) {
+        File wrapper = new File(environment.getTmpDir(), "box64-reexec");
+        String script = Box64LaunchHelper.buildReexecWrapper(loaderFile, box64File, wrapper);
+        if (!FileUtils.writeString(wrapper, script)) {
+            throw new RuntimeException("Unable to create the Box64 re-exec wrapper");
+        }
+        FileUtils.chmod(wrapper, 0700);
+        if (!wrapper.isFile() || !wrapper.canRead() || !wrapper.canExecute()) {
+            throw new RuntimeException("Box64 re-exec wrapper is not executable: " + wrapper.getPath());
+        }
+        return wrapper;
+    }
+
+    private void logLaunchDiagnostics(Context context, RootFS rootFS, EnvVars envVars,
+                                      File box64File, File loaderFile, File reexecWrapper) {
+        try {
+            File rootDir = rootFS.getRootDir();
+            File wineDir = new File(rootDir, rootFS.getWinePath());
+            String path = envVars.get("PATH");
+            String[] guestArguments = ProcessHelper.splitCommand(guestExecutable);
+            String requestedExecutable = guestArguments.length > 0 ? guestArguments[0] : "";
+            File resolvedExecutable = Box64LaunchHelper.resolveExecutable(requestedExecutable, path);
+
+            DiagnosticLog.event(context, "WINE CHECK",
+                    "Active Wine directory=" + wineDir.getPath()
+                            + "; requestedExecutable=" + requestedExecutable
+                            + "; resolvedExecutable="
+                            + (resolvedExecutable != null ? resolvedExecutable.getPath() : "not found"));
+            DiagnosticLog.event(context, "WINE ENV", "PATH=" + path);
+            for (String name : envVars) {
+                if (name.startsWith("WINE") || name.equals("LD_LIBRARY_PATH")
+                        || name.equals("BOX64_LD_LIBRARY_PATH")) {
+                    DiagnosticLog.event(context, "WINE ENV", name + "=" + envVars.get(name));
+                }
+            }
+
+            Map<String, File> checks = new LinkedHashMap<>();
+            checks.put("Box64", box64File);
+            checks.put("ARM64 loader", loaderFile);
+            checks.put("Box64 re-exec wrapper", reexecWrapper);
+            if (resolvedExecutable != null) checks.put("resolved Wine executable", resolvedExecutable);
+            checks.put("wine", new File(wineDir, "bin/wine"));
+            checks.put("wine64", new File(wineDir, "bin/wine64"));
+            addWineLoaderChecks(checks, wineDir, "lib");
+            addWineLoaderChecks(checks, wineDir, "lib64");
+
+            for (Map.Entry<String, File> check : checks.entrySet()) {
+                logFileCheck(context, check.getKey(), check.getValue());
+            }
+        }
+        catch (Throwable failure) {
+            // These checks are diagnostic only and must never prevent a launch.
+            DiagnosticLog.exception(context, "WINE CHECK", "Unable to complete pre-launch checks", failure);
+        }
+    }
+
+    private static void addWineLoaderChecks(Map<String, File> checks, File wineDir, String libDir) {
+        File unix64Dir = new File(wineDir, libDir + "/wine/x86_64-unix");
+        checks.put(libDir + " x86-64 Wine loader", new File(unix64Dir, "wine"));
+        checks.put(libDir + " x86-64 Wine preloader", new File(unix64Dir, "wine-preloader"));
+        File unix32Dir = new File(wineDir, libDir + "/wine/i386-unix");
+        checks.put(libDir + " x86 Wine loader", new File(unix32Dir, "wine"));
+        checks.put(libDir + " x86 Wine preloader", new File(unix32Dir, "wine-preloader"));
+    }
+
+    private static void logFileCheck(Context context, String label, File file) {
+        boolean symlink = FileUtils.isSymlink(file);
+        StringBuilder details = new StringBuilder(label)
+                .append(": path=").append(file.getPath())
+                .append("; exists=").append(file.exists())
+                .append("; file=").append(file.isFile())
+                .append("; readable=").append(file.canRead())
+                .append("; executable=").append(file.canExecute())
+                .append("; symlink=").append(symlink);
+
+        File elfFile = file;
+        if (symlink) {
+            String rawTarget = FileUtils.readSymlink(file);
+            File target = new File(rawTarget);
+            if (!target.isAbsolute()) target = new File(file.getParentFile(), rawTarget);
+            try {
+                target = target.getCanonicalFile();
+            }
+            catch (IOException ignored) {}
+            details.append("; symlinkTarget=").append(rawTarget)
+                    .append("; resolvedTarget=").append(target.getPath())
+                    .append("; targetExists=").append(target.exists());
+            elfFile = target;
+        }
+
+        ElfHelper.ElfInfo elfInfo = ElfHelper.inspect(elfFile);
+        if (elfInfo != null) details.append("; ").append(elfInfo);
+        DiagnosticLog.event(context, "EXECUTABLE CHECK", details.toString());
     }
 
     private void extractBox64File() {
