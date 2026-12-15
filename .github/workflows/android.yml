@@ -1,3 +1,4 @@
+# Comment-only smoke marker to trigger the push workflow on this branch.
 name: Android CI
 on:
   push:
