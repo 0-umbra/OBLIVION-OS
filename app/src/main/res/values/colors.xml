@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OBLIVION OS daylight palette -->
+    <color name="oblivion_warm_ivory">#F8FAFC</color>
+    <color name="oblivion_white">#FFFFFF</color>
+    <color name="oblivion_soft_sky">#DCEEFF</color>
+    <color name="oblivion_ocean">#3478B9</color>
+    <color name="oblivion_ocean_pressed">#285F94</color>
+    <color name="oblivion_teal">#39AFA0</color>
+    <color name="oblivion_green">#64A878</color>
+    <color name="oblivion_gold">#E9B967</color>
+    <color name="oblivion_slate">#263547</color>
+    <color name="oblivion_muted">#718096</color>
+    <color name="oblivion_outline">#D7E1EA</color>
+    <color name="oblivion_error">#C84C4C</color>
+
+    <!-- Coherent low-glare night palette -->
+    <color name="oblivion_night">#0F1822</color>
+    <color name="oblivion_night_surface">#172432</color>
+    <color name="oblivion_night_elevated">#203142</color>
+    <color name="oblivion_night_outline">#34495B</color>
+    <color name="oblivion_night_text">#F1F6FA</color>
+    <color name="oblivion_night_muted">#9FB0BF</color>
+    <color name="oblivion_night_sky">#8CC5E8</color>
+</resources>

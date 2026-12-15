@@ -1,0 +1,87 @@
+apply plugin: 'com.android.application'
+
+// Debug signing for CI and other network-built installs.
+//
+// By default (local development, no environment variables set) the debug build type
+// uses the standard AGP default debug keystore (~/.android/debug.keystore), which
+// persists across local builds and is stable for consecutive debug installs.
+//
+// CI exports DEBUG_KEYSTORE_FILE (plus optional DEBUG_KEYSTORE_PASSWORD /
+// DEBUG_KEY_ALIAS / DEBUG_KEY_PASSWORD) pointing at a stable debug-only keystore that
+// the workflow writes to a temporary directory. When those variables are set, the debug
+// build type is signed with that keystore, so consecutive CI artifacts sign with the
+// same certificate and update-replace the previous installation. The keystore itself is
+// never committed to this repository; CI sources it from an encrypted repository secret
+// or from a persistent, non-committed Actions cache.
+def debugKeystoreFile = System.getenv('DEBUG_KEYSTORE_FILE')
+
+android {
+    namespace 'com.oblivion.os'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.oblivion.os'
+        minSdkVersion 26
+        targetSdkVersion 28
+        versionCode 34
+        versionName "11.3"
+    }
+
+    signingConfigs {
+        if (debugKeystoreFile) {
+            debug {
+                def keystore = new File(debugKeystoreFile)
+                if (!keystore.isFile()) {
+                    throw new IllegalArgumentException("DEBUG_KEYSTORE_FILE is set but the keystore file does not exist: ${keystore}")
+                }
+                storeFile keystore
+                storePassword System.getenv('DEBUG_KEYSTORE_PASSWORD') ?: 'android'
+                keyAlias System.getenv('DEBUG_KEY_ALIAS') ?: 'debug'
+                keyPassword System.getenv('DEBUG_KEY_PASSWORD') ?: 'android'
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Debug builds are for development/testing installs only. Do not minify,
+            // obfuscate or shrink them — that is not needed, inflates build time,
+            // degrades debuggability, and makes install behave no better than release.
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+
+            if (debugKeystoreFile) {
+                signingConfig signingConfigs.debug
+            }
+
+            ndk {
+                abiFilters 'arm64-v8a'
+            }
+        }
+    }
+
+    lintOptions {
+        checkReleaseBuilds false
+    }
+
+    ndkVersion '24.0.8215888'
+
+    externalNativeBuild {
+        cmake {
+            version '3.22.1'
+            path 'src/main/cpp/CMakeLists.txt'
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    implementation 'androidx.appcompat:appcompat:1.4.0'
+    implementation 'androidx.preference:preference:1.2.1'
+    implementation 'com.google.android.material:material:1.4.0'
+    implementation 'com.github.luben:zstd-jni:1.5.6-10@aar'
+    implementation 'org.tukaani:xz:1.12'
+    implementation 'org.apache.commons:commons-compress:1.28.0'
+    implementation 'androidx.lifecycle:lifecycle-process:2.5.1'
+}
