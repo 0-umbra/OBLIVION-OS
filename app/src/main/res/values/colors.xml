@@ -1,25 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- OBLIVION OS daylight palette -->
-    <color name="oblivion_warm_ivory">#F8FAFC</color>
-    <color name="oblivion_white">#FFFFFF</color>
-    <color name="oblivion_soft_sky">#DCEEFF</color>
-    <color name="oblivion_ocean">#3478B9</color>
-    <color name="oblivion_ocean_pressed">#285F94</color>
-    <color name="oblivion_teal">#39AFA0</color>
-    <color name="oblivion_green">#64A878</color>
-    <color name="oblivion_gold">#E9B967</color>
-    <color name="oblivion_slate">#263547</color>
-    <color name="oblivion_muted">#718096</color>
-    <color name="oblivion_outline">#D7E1EA</color>
-    <color name="oblivion_error">#C84C4C</color>
+    <!-- Espresso & Copper light palette (complementary warm parchment theme) -->
+    <color name="oblivion_cream_bg">#F5EFE8</color>
+    <color name="oblivion_cream_surface">#FDFBF8</color>
+    <color name="oblivion_cream_elevated">#EBE2D7</color>
+    <color name="oblivion_cream_control">#E2D7C9</color>
+    <color name="oblivion_cream_outline">#D5C8B8</color>
+    <color name="oblivion_cream_text">#221B16</color>
+    <color name="oblivion_cream_muted">#635448</color>
+    <color name="oblivion_copper_light">#935E3A</color>
+    <color name="oblivion_copper_light_pressed">#77492B</color>
+    <color name="oblivion_umber_light">#6E5540</color>
+    <color name="oblivion_sage_light">#4B7A4D</color>
+    <color name="oblivion_brass_light">#8C5F1C</color>
+    <color name="oblivion_terracotta_light">#A64438</color>
+    <color name="oblivion_sage_light_tint">#1A4B7A4D</color>
+    <color name="oblivion_copper_light_ripple">#24935E3A</color>
 
-    <!-- Coherent low-glare night palette -->
-    <color name="oblivion_night">#0F1822</color>
-    <color name="oblivion_night_surface">#172432</color>
-    <color name="oblivion_night_elevated">#203142</color>
-    <color name="oblivion_night_outline">#34495B</color>
-    <color name="oblivion_night_text">#F1F6FA</color>
-    <color name="oblivion_night_muted">#9FB0BF</color>
-    <color name="oblivion_night_sky">#8CC5E8</color>
+    <!-- Espresso & Copper dark palette (primary brand tokens) -->
+    <color name="oblivion_espresso_bg">#171411</color>
+    <color name="oblivion_espresso_surface">#29231E</color>
+    <color name="oblivion_espresso_elevated">#352D26</color>
+    <color name="oblivion_espresso_control">#3F362E</color>
+    <color name="oblivion_espresso_outline">#4B4036</color>
+    <color name="oblivion_espresso_text">#F0E9DF</color>
+    <color name="oblivion_espresso_muted">#BAABA0</color>
+    <color name="oblivion_copper">#B77D55</color>
+    <color name="oblivion_copper_pressed">#C69069</color>
+    <color name="oblivion_sand">#C9B69B</color>
+    <color name="oblivion_sage_dark">#8DB38B</color>
+    <color name="oblivion_brass_dark">#D6A962</color>
+    <color name="oblivion_terracotta_dark">#D98272</color>
+    <color name="oblivion_sage_dark_tint">#248DB38B</color>
+    <color name="oblivion_copper_dark_ripple">#2EB77D55</color>
 </resources>

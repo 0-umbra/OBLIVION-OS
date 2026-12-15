@@ -24,7 +24,7 @@
         <item name="android:toolbarStyle">@style/Toolbar</item>
         <item name="toolbarStyle">@style/Toolbar</item>
         <item name="android:spinnerDropDownItemStyle">@style/SpinnerDropDownItem</item>
-        <item name="android:windowSplashScreenBackground">@color/oblivion_warm_ivory</item>
+        <item name="android:windowSplashScreenBackground">@color/oblivion_cream_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
         <item name="android:windowSplashScreenAnimationDuration">350</item>
         <item name="android:windowSplashScreenBrandingImage">@drawable/logo_banner_splash</item>
@@ -33,23 +33,29 @@
     </style>
 
     <style name="AppThemeLight" parent="@style/AppThemeBase">
-        <item name="colorAccent">@color/oblivion_ocean</item>
-        <item name="android:colorAccent">@color/oblivion_ocean</item>
-        <item name="colorPrimary">@color/oblivion_white</item>
-        <item name="colorPrimaryDark">@color/oblivion_soft_sky</item>
-        <item name="colorControlNormal">#EAF0F5</item>
-        <item name="colorPrimaryText">@color/oblivion_slate</item>
-        <item name="colorSecondaryText">@color/oblivion_muted</item>
-        <item name="colorPrimarySurface">@color/oblivion_warm_ivory</item>
-        <item name="colorSecondarySurface">@color/oblivion_white</item>
-        <item name="colorElevatedSurface">#EEF7FF</item>
-        <item name="colorPrimaryVariant">@color/oblivion_ocean</item>
-        <item name="colorSecondaryVariant">@color/oblivion_outline</item>
-        <item name="colorOutline">@color/oblivion_outline</item>
-        <item name="colorOnAccent">@color/oblivion_white</item>
-        <item name="colorSuccess">@color/oblivion_green</item>
-        <item name="colorWarning">@color/oblivion_gold</item>
-        <item name="colorError">@color/oblivion_error</item>
+        <item name="colorAccent">@color/oblivion_copper_light</item>
+        <item name="android:colorAccent">@color/oblivion_copper_light</item>
+        <item name="colorAccentPressed">@color/oblivion_copper_light_pressed</item>
+        <item name="colorSecondaryAccent">@color/oblivion_umber_light</item>
+        <item name="colorControlActivated">@color/oblivion_copper_light</item>
+        <item name="android:colorControlActivated">@color/oblivion_copper_light</item>
+        <item name="colorControlHighlight">@color/oblivion_copper_light_ripple</item>
+        <item name="colorPrimary">@color/oblivion_cream_surface</item>
+        <item name="colorPrimaryDark">@color/oblivion_cream_elevated</item>
+        <item name="colorControlNormal">@color/oblivion_cream_control</item>
+        <item name="colorPrimaryText">@color/oblivion_cream_text</item>
+        <item name="colorSecondaryText">@color/oblivion_cream_muted</item>
+        <item name="colorPrimarySurface">@color/oblivion_cream_bg</item>
+        <item name="colorSecondarySurface">@color/oblivion_cream_surface</item>
+        <item name="colorElevatedSurface">@color/oblivion_cream_elevated</item>
+        <item name="colorPrimaryVariant">@color/oblivion_copper_light</item>
+        <item name="colorSecondaryVariant">@color/oblivion_cream_outline</item>
+        <item name="colorOutline">@color/oblivion_cream_outline</item>
+        <item name="colorOnAccent">@color/oblivion_cream_surface</item>
+        <item name="colorStatusBadgeBackground">@color/oblivion_sage_light_tint</item>
+        <item name="colorSuccess">@color/oblivion_sage_light</item>
+        <item name="colorWarning">@color/oblivion_brass_light</item>
+        <item name="colorError">@color/oblivion_terracotta_light</item>
         <item name="popupMenuBackground">@drawable/popup_surface</item>
         <item name="toolboxBackground">@drawable/toolbox_surface</item>
         <item name="panelBackground">@drawable/surface_card</item>
@@ -59,23 +65,29 @@
 
     <style name="AppThemeDark" parent="@style/AppThemeBase">
         <item name="android:windowLightStatusBar">false</item>
-        <item name="colorAccent">@color/oblivion_night_sky</item>
-        <item name="android:colorAccent">@color/oblivion_night_sky</item>
-        <item name="colorPrimary">@color/oblivion_night_surface</item>
-        <item name="colorPrimaryDark">@color/oblivion_night</item>
-        <item name="colorControlNormal">#293B4C</item>
-        <item name="colorPrimaryText">@color/oblivion_night_text</item>
-        <item name="colorSecondaryText">@color/oblivion_night_muted</item>
-        <item name="colorPrimarySurface">@color/oblivion_night</item>
-        <item name="colorSecondarySurface">@color/oblivion_night_surface</item>
-        <item name="colorElevatedSurface">@color/oblivion_night_elevated</item>
-        <item name="colorPrimaryVariant">@color/oblivion_night_sky</item>
-        <item name="colorSecondaryVariant">@color/oblivion_night_outline</item>
-        <item name="colorOutline">@color/oblivion_night_outline</item>
-        <item name="colorOnAccent">@color/oblivion_night</item>
-        <item name="colorSuccess">#80C995</item>
-        <item name="colorWarning">#F2C979</item>
-        <item name="colorError">#F08B8B</item>
+        <item name="colorAccent">@color/oblivion_copper</item>
+        <item name="android:colorAccent">@color/oblivion_copper</item>
+        <item name="colorAccentPressed">@color/oblivion_copper_pressed</item>
+        <item name="colorSecondaryAccent">@color/oblivion_sand</item>
+        <item name="colorControlActivated">@color/oblivion_copper</item>
+        <item name="android:colorControlActivated">@color/oblivion_copper</item>
+        <item name="colorControlHighlight">@color/oblivion_copper_dark_ripple</item>
+        <item name="colorPrimary">@color/oblivion_espresso_surface</item>
+        <item name="colorPrimaryDark">@color/oblivion_espresso_bg</item>
+        <item name="colorControlNormal">@color/oblivion_espresso_control</item>
+        <item name="colorPrimaryText">@color/oblivion_espresso_text</item>
+        <item name="colorSecondaryText">@color/oblivion_espresso_muted</item>
+        <item name="colorPrimarySurface">@color/oblivion_espresso_bg</item>
+        <item name="colorSecondarySurface">@color/oblivion_espresso_surface</item>
+        <item name="colorElevatedSurface">@color/oblivion_espresso_elevated</item>
+        <item name="colorPrimaryVariant">@color/oblivion_copper</item>
+        <item name="colorSecondaryVariant">@color/oblivion_espresso_outline</item>
+        <item name="colorOutline">@color/oblivion_espresso_outline</item>
+        <item name="colorOnAccent">@color/oblivion_espresso_bg</item>
+        <item name="colorStatusBadgeBackground">@color/oblivion_sage_dark_tint</item>
+        <item name="colorSuccess">@color/oblivion_sage_dark</item>
+        <item name="colorWarning">@color/oblivion_brass_dark</item>
+        <item name="colorError">@color/oblivion_terracotta_dark</item>
         <item name="popupMenuBackground">@drawable/popup_surface</item>
         <item name="toolboxBackground">@drawable/toolbox_surface</item>
         <item name="panelBackground">@drawable/surface_card</item>
@@ -210,7 +222,7 @@
     </style>
     <style name="ButtonNeutral" parent="BaseButton">
         <item name="android:background">@drawable/button_neutral</item>
-        <item name="android:textColor">?attr/colorPrimaryVariant</item>
+        <item name="android:textColor">?attr/colorSecondaryAccent</item>
     </style>
     <style name="ButtonPositive" parent="BaseButton">
         <item name="android:background">@drawable/button_positive</item>
@@ -276,10 +288,10 @@
         <item name="android:paddingLeft">8dp</item>
         <item name="android:paddingRight">8dp</item>
         <item name="android:layout_marginLeft">12dp</item>
-        <item name="android:textColor">?attr/colorPrimaryVariant</item>
+        <item name="android:textColor">?attr/colorSecondaryAccent</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:letterSpacing">0.04</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:letterSpacing">0.06</item>
     </style>
 
     <style name="TableHead">
