@@ -1,7 +1,7 @@
 package com.oblivion.os.widget;
 
 import android.app.ActivityManager;
-import android.content.ComponentCallbacks;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -31,9 +31,9 @@ import com.oblivion.os.core.WineThemeManager;
  *       than {@link #MAX_BITMAP_DIMENSION}px on the long side), and one shared
  *       bitmap slot is reused across instances;</li>
  *   <li>low-RAM devices skip the decode entirely;</li>
- *   <li>on {@link ComponentCallbacks#TRIM_MEMORY_RUNNING_LOW} and above the
+ *   <li>on {@link ComponentCallbacks2#TRIM_MEMORY_RUNNING_LOW} and above the
  *       animation stops and the current frame is kept (static fallback);</li>
- *   <li>on {@link ComponentCallbacks#TRIM_MEMORY_BACKGROUND} and above the
+ *   <li>on {@link ComponentCallbacks2#TRIM_MEMORY_BACKGROUND} and above the
  *       bitmap is recycled and the view draws a plain espresso wash until the
  *       next foreground decode succeeds;</li>
  *   <li>frames are capped around 25 fps and stop whenever the view is not
@@ -60,9 +60,15 @@ public class WallpaperView extends View {
     private boolean staticMode; // true while animation is suspended
     private long driftStartUptime;
 
-    private final ComponentCallbacks componentCallbacks = new ComponentCallbacks() {
+    private final ComponentCallbacks2 componentCallbacks = new ComponentCallbacks2() {
         @Override
         public void onConfigurationChanged(@NonNull Configuration newConfig) {}
+
+        @Override
+        public void onLowMemory() {
+            // Extreme pressure: drop to the static fallback immediately.
+            handleTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
+        }
 
         @Override
         public void onTrimMemory(int level) { handleTrimMemory(level); }
@@ -83,10 +89,10 @@ public class WallpaperView extends View {
 
     /**
      * Low-memory handling. Also invoked through the app-wide
-     * {@link ComponentCallbacks} registered while this view is attached.
+     * {@link ComponentCallbacks2} registered while this view is attached.
      */
     public void handleTrimMemory(int level) {
-        if (level >= ComponentCallbacks.TRIM_MEMORY_BACKGROUND) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             staticMode = true;
             synchronized (DECODE_LOCK) {
                 Bitmap bitmap = cachedBitmap;
@@ -96,7 +102,7 @@ public class WallpaperView extends View {
             }
             invalidate();
         }
-        else if (level >= ComponentCallbacks.TRIM_MEMORY_RUNNING_LOW) {
+        else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             // Keep the decoded frame but stop animating (static fallback).
             staticMode = true;
             invalidate();
