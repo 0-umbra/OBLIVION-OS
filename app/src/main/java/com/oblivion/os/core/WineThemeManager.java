@@ -21,7 +21,7 @@ import java.io.File;
 public abstract class WineThemeManager {
     public enum Theme {LIGHT, DARK}
     public enum BackgroundType {IMAGE, COLOR}
-    public static final String DEFAULT_DESKTOP_THEME = Theme.LIGHT+","+BackgroundType.IMAGE+",#3478B9,0";
+    public static final String DEFAULT_DESKTOP_THEME = Theme.LIGHT+","+BackgroundType.IMAGE+",#29231E,0";
     public static final String DEFAULT_WALLPAPER_ID = "wallpaper-1";
     private static final String DEFAULT_WALLPAPER_ASSET_VERSION = "oblivion-horizon-v1";
 

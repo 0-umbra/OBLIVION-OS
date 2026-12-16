@@ -50,7 +50,8 @@ public class ContainersFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         manager = new ContainerManager(getContext());
         loadContainersList();
-        ((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(R.string.containers);
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.containers);
     }
 
     @Nullable
@@ -76,8 +77,10 @@ public class ContainersFragment extends Fragment {
     }
 
     private void openContainerCreator() {
-        if (!RootFS.find(getContext()).isValid()) return;
-        ((MainActivity)getActivity()).showFragment(new ContainerDetailFragment());
+        Context context = getContext();
+        MainActivity activity = (MainActivity)getActivity();
+        if (context == null || activity == null || !RootFS.find(context).isValid()) return;
+        activity.showFragment(new ContainerDetailFragment());
     }
 
     @Override
@@ -140,7 +143,9 @@ public class ContainersFragment extends Fragment {
         }
 
         private void showListItemMenu(View anchorView, Container container) {
-            MainActivity activity = (MainActivity)getActivity();
+            final MainActivity activity = (MainActivity)getActivity();
+            final Context context = getContext();
+            if (activity == null || context == null) return;
             PopupMenu listItemMenu = new PopupMenu(activity, anchorView);
             listItemMenu.inflate(R.menu.container_popup_menu);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listItemMenu.setForceShowIcon(true);
@@ -154,7 +159,7 @@ public class ContainersFragment extends Fragment {
                         activity.showFragment(new ContainerDetailFragment(container.id));
                         break;
                     case R.id.menu_item_duplicate:
-                        ContentDialog.confirm(getContext(), R.string.do_you_want_to_duplicate_this_container, () -> {
+                        ContentDialog.confirm(context, R.string.do_you_want_to_duplicate_this_container, () -> {
                             preloaderDialog.show(R.string.duplicating_container);
                             manager.duplicateContainerAsync(container, () -> {
                                 preloaderDialog.close();
@@ -163,7 +168,7 @@ public class ContainersFragment extends Fragment {
                         });
                         break;
                     case R.id.menu_item_remove:
-                        ContentDialog.confirm(getContext(), R.string.do_you_want_to_remove_this_container, () -> {
+                        ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_container, () -> {
                             preloaderDialog.show(R.string.removing_container);
                             manager.removeContainerAsync(container, () -> {
                                 preloaderDialog.close();
@@ -182,6 +187,7 @@ public class ContainersFragment extends Fragment {
 
         private void runContainer(Container container) {
             Activity activity = getActivity();
+            if (activity == null) return;
             Intent intent = new Intent(activity, XServerDisplayActivity.class);
             intent.putExtra("container_id", container.id);
             activity.startActivity(intent);

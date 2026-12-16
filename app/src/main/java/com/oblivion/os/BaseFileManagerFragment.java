@@ -91,7 +91,8 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(getHomeTitle());
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(getHomeTitle());
         refreshContent();
     }
 
@@ -154,6 +155,7 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
     protected void pasteFiles() {
         if (clipboard == null) return;
         FragmentActivity activity = getActivity();
+        if (activity == null) return;
 
         for (File file : clipboard.files) {
             File targetFile = new File(clipboard.targetDir, file.getName());
@@ -181,11 +183,13 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
     }
 
     protected void removeFile(final File file) {
+        final FragmentActivity activity = getActivity();
         preloaderDialog.show(R.string.removing_files);
         Executors.newSingleThreadExecutor().execute(() -> {
             FileUtils.delete(file);
 
-            getActivity().runOnUiThread(() -> {
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
                 clearClipboard();
                 refreshContent();
                 preloaderDialog.close();

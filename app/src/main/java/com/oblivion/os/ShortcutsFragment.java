@@ -192,6 +192,7 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
 
         private void showListItemMenu(View anchorView, final Shortcut shortcut) {
             final Context context = getContext();
+            if (context == null) return;
             PopupMenu listItemMenu = new PopupMenu(context, anchorView);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listItemMenu.setForceShowIcon(true);
 
@@ -231,6 +232,7 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
 
         private void runFromShortcut(Shortcut shortcut) {
             AppCompatActivity activity = (AppCompatActivity)getActivity();
+            if (activity == null) return;
 
             if (shortcut.file.isDirectory()) {
                 folderStack.push(shortcut);

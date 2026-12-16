@@ -19,10 +19,11 @@ public class AboutDialog extends ContentDialog {
             final PackageInfo pInfo = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
 
             TextView tvWebpage = findViewById(R.id.TVWebpage);
-            tvWebpage.setText(Html.fromHtml("Based on <a href=\"https://github.com/brunodev85/winlator\">Winlator</a>, © its authors, licensed under LGPL-2.1-or-later", Html.FROM_HTML_MODE_LEGACY));
+            // Legal attribution only — no promotional "based on" origin wording.
+            tvWebpage.setText(Html.fromHtml("<a href=\"https://github.com/brunodev85/winlator\">Winlator</a> © its authors, licensed under LGPL-2.1-or-later", Html.FROM_HTML_MODE_LEGACY));
             tvWebpage.setMovementMethod(LinkMovementMethod.getInstance());
 
-            ((TextView)findViewById(R.id.TVAppVersion)).setText(context.getString(R.string.version)+" "+pInfo.versionName);
+            ((TextView)findViewById(R.id.TVAppVersion)).setText(context.getString(R.string.container_platform_version, pInfo.versionName));
 
             String creditsAndThirdPartyAppsHTML = String.join("<br />",
                 "GLIBC Patches by (<a href=\"https://github.com/termux-pacman/glibc-packages\">Termux Pacman</a>)",

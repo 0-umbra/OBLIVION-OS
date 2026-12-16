@@ -108,7 +108,9 @@ public class ContainerDetailFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ActionBar actionBar = ((AppCompatActivity)getActivity()).getSupportActionBar();
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
+        if (actionBar == null) return;
         actionBar.setTitle(isEditMode() ? R.string.edit_container : R.string.new_container);
         actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
     }
@@ -550,6 +552,7 @@ public class ContainerDetailFragment extends Fragment {
 
     private void showDriveSearchPopupMenu(View anchorView, final Drive drive, final EditText editText) {
         final FragmentActivity activity = getActivity();
+        if (activity == null) return;
         final Fragment $this = ContainerDetailFragment.this;
 
         PopupMenu popupMenu = new PopupMenu(activity, anchorView);

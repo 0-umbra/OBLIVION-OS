@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -31,6 +32,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
@@ -89,7 +91,8 @@ public class SettingsFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(R.string.settings);
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.settings);
     }
 
     @Override
@@ -271,11 +274,15 @@ public class SettingsFragment extends Fragment {
 
             if (editor.commit()) {
                 if (!restartApp) {
-                    NavigationView navigationView = getActivity().findViewById(R.id.NavigationView);
-                    ((MainActivity)getActivity()).onNavigationItemSelected(
-                        navigationView.getMenu().findItem(R.id.menu_item_containers));
+                    MainActivity activity = (MainActivity)getActivity();
+                    NavigationView navigationView = activity != null ? activity.findViewById(R.id.NavigationView) : null;
+                    MenuItem containersItem = navigationView != null ? navigationView.getMenu().findItem(R.id.menu_item_containers) : null;
+                    if (activity != null && containersItem != null) activity.onNavigationItemSelected(containersItem);
                 }
-                else AppUtils.restartActivity(getActivity());
+                else {
+                    Activity activity = getActivity();
+                    if (activity != null) AppUtils.restartActivity(activity);
+                }
             }
         });
 
@@ -338,6 +345,7 @@ public class SettingsFragment extends Fragment {
 
     private void removeInstalledWine(WineInfo wineInfo, Runnable onSuccess) {
         final Activity activity = getActivity();
+        if (activity == null) return;
         ContainerManager manager = new ContainerManager(activity);
 
         ArrayList<Container> containers = manager.getContainers();
@@ -395,7 +403,8 @@ public class SettingsFragment extends Fragment {
                             return;
                         }
 
-                        getActivity().runOnUiThread(() -> showWineInstallDialog(wineInfo));
+                        FragmentActivity hostActivity = getActivity();
+                        if (hostActivity != null) hostActivity.runOnUiThread(() -> showWineInstallDialog(wineInfo));
                     });
                 }
                 else {
@@ -408,7 +417,8 @@ public class SettingsFragment extends Fragment {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        getActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE);
+        FragmentActivity hostActivity = getActivity();
+        if (hostActivity != null) hostActivity.startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE);
     }
 
     private void installWine(final WineInfo wineInfo) {

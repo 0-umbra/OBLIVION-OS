@@ -21,7 +21,7 @@ OBLIVION OS owns the Android shell, navigation, container and shortcut managemen
 
 ## Design system
 
-The default daylight system uses Warm Ivory `#F8FAFC`, White `#FFFFFF`, Soft Sky `#DCEEFF`, Ocean Blue `#3478B9`, Teal `#39AFA0`, Green `#64A878`, Gold `#E9B967`, Slate `#263547`, and Muted `#718096`. Semantic light/dark tokens are assigned in `values/styles.xml`; shared card, popup, field, action, badge, toolbox, and navigation drawables consume those tokens. The optional dark appearance uses low-glare navy surfaces while retaining the same semantic hierarchy.
+The default system is Espresso/Copper/Ivory: Espresso `#171411`, Surface `#29231E`, Copper `#B77D55`, Copper Light `#935E3A`, and Ivory `#F0E9DF`. Semantic light/dark tokens are assigned in `values/styles.xml`; shared card, popup, field, action, badge, toolbox, and navigation drawables consume those tokens. `ThemePaletteTest` pins the exact hexes, contrast ratios, and the absence of legacy ocean tones.
 
 Touch controls target at least 48 dp. Typography uses a compact 13/15/20–22 sp hierarchy, rounded 12–18 dp surfaces, restrained one-pixel outlines, and no expensive blur or shadow stack. Navigation and fragment changes use short platform fades only.
 
@@ -35,12 +35,16 @@ The **Horizon Crest** is an original open-hexagon emblem combining a mountain su
 
 A built-in wallpaper revision is included only in the runtime cache key. Existing containers using the default ID regenerate the updated packaged wallpaper on next launch; custom wallpapers and persisted container configuration are not changed.
 
+## Home screen live wallpaper
+
+The Android home surface (Containers workspace) floats its intro and container cards over `widget/WallpaperView`, a live backdrop that renders the packaged default wallpaper with a slow drift. It is Zalith-style decoration for the Android shell only and never touches the guest desktop. Memory behavior: bounds-checked decode downsampled to at most 1600 px in RGB_565 with one shared bitmap slot, no decode on low-RAM devices, animation stop with a retained static frame on `TRIM_MEMORY_RUNNING_LOW`, full recycle to a plain espresso wash on `TRIM_MEMORY_BACKGROUND`, and a frame cap of about 25 fps that halts whenever the view is not shown.
+
 ## Responsive and performance decisions
 
 - Container cards use one column on phone portrait widths and two columns at 600 dp or wider.
 - Core screen padding increases on wide/landscape layouts; the runtime drawer uses a compact landscape header.
 - Long editors and settings remain single scrolling surfaces to minimize fragment/object churn, with horizontally scrollable section tabs where necessary.
-- Images are static/vector where possible. There are no blur layers, looping decorative animations, or large card shadow allocations.
+- Images are static/vector where possible. The only looping animation is the bounded home live wallpaper (see above); there are no blur layers or large card shadow allocations.
 - The full-HD wallpaper is sampled for the current guest display and rendered at up to 1080 pixels high; picker thumbnails are separately bounded.
 - Runtime binaries, RootFS relocation, packaged compatibility components, container data, defaults unrelated to appearance, and compatibility identifiers are outside the redesign and remain unchanged.
 

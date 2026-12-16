@@ -4,7 +4,14 @@
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-    <path
-        android:fillColor="#000000"
-        android:pathData="M512,92 L874,302 L874,454 L826,454 L826,316 L512,134 L198,316 L198,454 L150,454 L150,302 Z M150,550 L198,550 L198,708 L512,890 L826,708 L826,550 L874,550 L874,736 L512,946 L150,736 Z M206,594 L380,366 L477,478 L598,304 L818,594 Z M238,622 L380,774 L477,664 L598,840 L786,622 Z M150,550 L874,550 L874,598 L150,598 Z" />
+    <!-- Scaled to 68% so the silhouette stays inside the adaptive-icon safe zone. -->
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.68"
+        android:scaleY="0.68">
+        <path
+            android:fillColor="#000000"
+            android:pathData="M512,92 L874,302 L874,454 L826,454 L826,316 L512,134 L198,316 L198,454 L150,454 L150,302 Z M150,550 L198,550 L198,708 L512,890 L826,708 L826,550 L874,550 L874,736 L512,946 L150,736 Z M206,594 L380,366 L477,478 L598,304 L818,594 Z M238,622 L380,774 L477,664 L598,840 L786,622 Z M150,550 L874,550 L874,598 L150,598 Z" />
+    </group>
 </vector>

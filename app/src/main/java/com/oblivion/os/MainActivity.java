@@ -71,7 +71,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (editInputControls) {
             selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
             actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
-            onNavigationItemSelected(navigationView.getMenu().findItem(R.id.menu_item_input_controls));
+            MenuItem inputControlsItem = navigationView.getMenu().findItem(R.id.menu_item_input_controls);
+            if (inputControlsItem != null) onNavigationItemSelected(inputControlsItem);
             navigationView.setCheckedItem(R.id.menu_item_input_controls);
         }
         else {
@@ -80,7 +81,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             int menuItemId = selectedMenuItemId > 0 ? selectedMenuItemId : (showShortcutsFirst ? R.id.menu_item_shortcuts : R.id.menu_item_containers);
 
             actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
-            onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
+            // Guard findItem(): an unknown id from the intent would otherwise NPE.
+            MenuItem initialItem = navigationView.getMenu().findItem(menuItemId);
+            if (initialItem != null) onNavigationItemSelected(initialItem);
             navigationView.setCheckedItem(menuItemId);
             if (!requestAppPermissions()) RootFSInstaller.installIfNeeded(this);
 
@@ -130,13 +133,24 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     public void onBackPressed() {
+        // Back with the navigation drawer open closes the drawer first instead
+        // of navigating or finishing underneath it.
+        if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.closeDrawers();
+            return;
+        }
+
         if (currentFragment != null && currentFragment.isVisible()) {
             if (currentFragment instanceof BaseFileManagerFragment) {
                 BaseFileManagerFragment fileManagerFragment = (BaseFileManagerFragment)currentFragment;
                 if (fileManagerFragment.onBackPressed()) return;
             }
             else if (currentFragment instanceof ContainersFragment) {
+                // Home screen: exit. Do not fall through to showFragment() —
+                // committing a transaction while finishing can throw
+                // IllegalStateException after onSaveInstanceState.
                 finish();
+                return;
             }
         }
 
@@ -188,7 +202,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
         FragmentManager fragmentManager = getSupportFragmentManager();
-        if (fragmentManager.getBackStackEntryCount() > 0) {
+        if (fragmentManager.getBackStackEntryCount() > 0 && !fragmentManager.isStateSaved()) {
             fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
 
@@ -220,6 +234,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 break;
             case R.id.menu_item_about:
                 (new AboutDialog(this)).show();
+                drawerLayout.closeDrawers();
                 break;
         }
         return true;
@@ -235,10 +250,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     public void showFragment(Fragment fragment) {
         FragmentManager fragmentManager = getSupportFragmentManager();
-        fragmentManager.beginTransaction()
-            .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
-            .replace(R.id.FLFragmentContainer, fragment)
-            .commit();
+        if (!fragmentManager.isStateSaved()) {
+            fragmentManager.beginTransaction()
+                .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
+                .replace(R.id.FLFragmentContainer, fragment)
+                .commitAllowingStateLoss();
+        }
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
