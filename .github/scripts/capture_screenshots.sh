@@ -12,8 +12,33 @@ OUT="screenshots"
 mkdir -p "$OUT"
 
 APK="$(ls app/build/outputs/apk/debug/*.apk)"
+STEP="wait-boot"; echo "Waiting for boot + package manager"
+adb wait-for-device
+for i in $(seq 1 30); do
+  boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  [ "$boot" = "1" ] && break
+  sleep 2
+done
+echo "boot_completed=$boot"
+adb shell pm wait-for-handler 2>/dev/null || true
+
 STEP="install"; echo "Installing $APK"
-adb install -r "$APK"
+install_ok=0
+install_out=""
+for i in 1 2 3; do
+  if install_out="$(adb install -r "$APK" 2>&1)"; then
+    install_ok=1
+    echo "$install_out"
+    break
+  fi
+  echo "install attempt $i failed: $install_out"
+  sleep 5
+done
+if [ "$install_ok" != "1" ]; then
+  echo "::error::adb install failed after retries: ${install_out}"
+  echo "::error::adb devices: $(adb devices | tr '\n' ' ')"
+  exit 1
+fi
 
 # Landscape explicitly (the activity also requests landscape itself).
 adb shell settings put system accelerometer_rotation 0
