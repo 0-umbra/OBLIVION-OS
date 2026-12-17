@@ -7,7 +7,7 @@
         android:layout_marginTop="3dp" android:layout_marginBottom="8dp" android:textSize="12sp"
         android:textColor="?attr/colorSecondaryText" android:text="@string/diagnostics_recent_note" />
     <ScrollView android:id="@+id/DiagnosticLogScrollView" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:fillViewport="true" android:padding="9dp" android:background="@drawable/surface_card_compact">
+        android:layout_weight="1" android:fillViewport="true" android:clipToOutline="true" android:padding="9dp" android:background="@drawable/surface_card_compact">
         <TextView android:id="@+id/TVDiagnosticLog" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:fontFamily="monospace" android:textColor="?attr/colorPrimaryText" android:textIsSelectable="true" android:textSize="11sp" />
     </ScrollView>

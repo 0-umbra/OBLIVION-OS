@@ -12,13 +12,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="43dp"
+        android:minHeight="41dp"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
         android:paddingBottom="2dp"
-        android:layout_marginTop="1dp"
-        android:layout_marginBottom="1dp"
         android:background="@drawable/nav_rail_item_bg">
         <ImageView
             android:layout_width="20dp"
@@ -43,13 +41,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="43dp"
+        android:minHeight="41dp"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
         android:paddingBottom="2dp"
-        android:layout_marginTop="1dp"
-        android:layout_marginBottom="1dp"
         android:background="@drawable/nav_rail_item_bg">
         <ImageView
             android:layout_width="20dp"
@@ -74,13 +70,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="43dp"
+        android:minHeight="41dp"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
         android:paddingBottom="2dp"
-        android:layout_marginTop="1dp"
-        android:layout_marginBottom="1dp"
         android:background="@drawable/nav_rail_item_bg">
         <ImageView
             android:layout_width="20dp"
@@ -105,13 +99,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="43dp"
+        android:minHeight="41dp"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
         android:paddingBottom="2dp"
-        android:layout_marginTop="1dp"
-        android:layout_marginBottom="1dp"
         android:background="@drawable/nav_rail_item_bg">
         <ImageView
             android:layout_width="20dp"
@@ -136,13 +128,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="43dp"
+        android:minHeight="41dp"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
         android:paddingBottom="2dp"
-        android:layout_marginTop="1dp"
-        android:layout_marginBottom="1dp"
         android:background="@drawable/nav_rail_item_bg">
         <ImageView
             android:layout_width="20dp"
@@ -167,13 +157,11 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="43dp"
+        android:minHeight="41dp"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
         android:paddingBottom="2dp"
-        android:layout_marginTop="1dp"
-        android:layout_marginBottom="1dp"
         android:background="@drawable/nav_rail_item_bg">
         <ImageView
             android:layout_width="20dp"

@@ -27,6 +27,7 @@
             android:layout_height="@dimen/toolbar_height"
             android:paddingEnd="10dp"
             app:contentInsetStart="16dp"
+            app:titleMarginStart="6dp"
             android:background="@android:color/transparent"
             app:title="@string/app_name" />
 

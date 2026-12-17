@@ -17,7 +17,7 @@ public class Texture {
     protected int format = GLES11Ext.GL_BGRA;
     protected boolean needsUpdate = true;
     private boolean flipY = false;
-    protected Drawable owner;
+    protected volatile Drawable owner;
 
     public Texture(Drawable owner) {
         this.owner = owner;
@@ -116,15 +116,17 @@ public class Texture {
     }
 
     public void updateFromDrawable() {
-        if (owner == null || owner.getData() == null) return;
-
-        ByteBuffer data = owner.getData();
+        // A queued render can outlive the window's registration with the X server.
+        Drawable drawable = owner;
+        if (drawable == null) return;
+        ByteBuffer data = drawable.getData();
+        if (data == null) return;
         if (!isAllocated()) {
-            allocateTexture(owner.width, owner.height, data);
+            allocateTexture(drawable.width, drawable.height, data);
         }
         else if (needsUpdate) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId);
-            GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, owner.width, owner.height, format, GLES20.GL_UNSIGNED_BYTE, data);
+            GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, drawable.width, drawable.height, format, GLES20.GL_UNSIGNED_BYTE, data);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
             needsUpdate = false;
         }

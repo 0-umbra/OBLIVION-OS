@@ -31,10 +31,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginStart="6dp"
             android:text="@string/mouse"
             android:textSize="10sp"
             android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
 
@@ -63,10 +64,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginStart="6dp"
             android:text="@string/settings_controllers"
             android:textSize="10sp"
             android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
 
@@ -95,10 +97,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginStart="6dp"
             android:text="@string/sound"
             android:textSize="10sp"
             android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
 
@@ -127,10 +130,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginStart="6dp"
             android:text="@string/system"
             android:textSize="10sp"
             android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
 
@@ -159,10 +163,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginStart="6dp"
             android:text="@string/advanced"
             android:textSize="10sp"
             android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
 
@@ -191,10 +196,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginStart="6dp"
             android:text="@string/wallpaper"
             android:textSize="10sp"
             android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
 </LinearLayout>

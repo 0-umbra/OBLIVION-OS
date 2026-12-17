@@ -125,6 +125,11 @@ public class SettingsFragment extends Fragment {
         super.onSaveInstanceState(outState);
         outState.putInt("settings_section", selectedSection);
         outState.putInt("wallpaper_pick_type", requestedWallpaperType);
+        if (wallpaperPreview != null && hasWallpaperChanges()) {
+            outState.putParcelable("wallpaper_draft_uri", wallpaperUri);
+            outState.putInt("wallpaper_draft_type", wallpaperType);
+            outState.putInt("wallpaper_draft_dim", wallpaperDim);
+        }
     }
 
     @Override
@@ -360,6 +365,11 @@ public class SettingsFragment extends Fragment {
         wallpaperType = wallpaperUri == null ? HomeWallpaperStore.TYPE_DEFAULT
                 : preferences.getInt(HomeWallpaperStore.KEY_TYPE, HomeWallpaperStore.TYPE_DEFAULT);
         wallpaperDim = HomeWallpaperStore.clampDim(preferences.getInt(HomeWallpaperStore.KEY_DIM, HomeWallpaperStore.DEFAULT_DIM));
+        if (savedInstanceState != null && savedInstanceState.containsKey("wallpaper_draft_dim")) {
+            wallpaperUri = savedInstanceState.getParcelable("wallpaper_draft_uri");
+            wallpaperType = savedInstanceState.getInt("wallpaper_draft_type");
+            wallpaperDim = HomeWallpaperStore.clampDim(savedInstanceState.getInt("wallpaper_draft_dim"));
+        }
         final SeekBar sbWallpaperDim = view.findViewById(R.id.SBWallpaperDim);
         sbWallpaperDim.setValue(wallpaperDim);
         sbWallpaperDim.setOnValueChangeListener((seekBar, value) -> {
@@ -375,6 +385,8 @@ public class SettingsFragment extends Fragment {
         view.findViewById(R.id.BTWallpaperReset).setOnClickListener(v -> {
             wallpaperUri = null;
             wallpaperType = HomeWallpaperStore.TYPE_DEFAULT;
+            wallpaperDim = HomeWallpaperStore.DEFAULT_DIM;
+            sbWallpaperDim.setValue(wallpaperDim);
             updateWallpaperControls(view);
         });
 
@@ -786,7 +798,7 @@ public class SettingsFragment extends Fragment {
                 WallpaperMedia.apply(app, uri, type, dim);
                 success = true;
             }
-            catch (IOException | SecurityException e) {
+            catch (IOException | RuntimeException e) {
                 DiagnosticLog.event(app, "WALLPAPER", "Wallpaper apply rejected; a durable document grant or saved settings were unavailable");
             }
             final boolean applied = success;

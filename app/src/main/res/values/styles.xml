@@ -39,6 +39,8 @@
         <item name="glassBottom">#E2E1E6F7</item>
         <item name="glassEdge">#B0FFFFFF</item>
         <item name="glassSelectedTop">#FAE8E9FF</item>
+        <item name="modalTop">#FFF2F4FF</item>
+        <item name="modalBottom">#FCE0E5F5</item>
         <item name="colorAccent">@color/oblivion_periwinkle</item>
         <item name="android:colorAccent">@color/oblivion_periwinkle</item>
         <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
@@ -74,6 +76,8 @@
         <item name="glassBottom">#D0181A2A</item>
         <item name="glassEdge">#66B6BFF1</item>
         <item name="glassSelectedTop">#E0393F66</item>
+        <item name="modalTop">#FF24283D</item>
+        <item name="modalBottom">#FC191B2B</item>
         <item name="colorAccent">@color/oblivion_periwinkle</item>
         <item name="android:colorAccent">@color/oblivion_periwinkle</item>
         <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
