@@ -34,10 +34,12 @@ import com.oblivion.os.core.WineThemeManager;
  *   <li>on {@link ComponentCallbacks2#TRIM_MEMORY_RUNNING_LOW} and above the
  *       animation stops and the current frame is kept (static fallback);</li>
  *   <li>on {@link ComponentCallbacks2#TRIM_MEMORY_BACKGROUND} and above the
- *       bitmap is recycled and the view draws a plain espresso wash until the
- *       next foreground decode succeeds;</li>
+ *       bitmap is recycled and the view draws a plain reference-void wash
+ *       until the next foreground decode succeeds;</li>
  *   <li>frames are capped around 25 fps and stop whenever the view is not
- *       shown.</li>
+ *       shown;</li>
+ *   <li>after the frame is blitted, a cheap constant dim plus a pre-built
+ *       top gradient seat the floating UI (no per-frame allocations, no blur).</li>
  * </ul>
  */
 public class WallpaperView extends View {
@@ -47,7 +49,13 @@ public class WallpaperView extends View {
     private static final float OVERSCAN = 1.10f;        // zoom headroom for the drift
     private static final long DRIFT_PERIOD_MS = 60000L; // full there-and-back cycle
     private static final long FRAME_INTERVAL_MS = 40L;  // frame cap (~25 fps)
-    private static final int FALLBACK_COLOR = Color.rgb(23, 20, 17); // Espresso #171411
+    private static final int FALLBACK_COLOR = Color.rgb(14, 13, 20); // reference void #0E0D14
+    // Reference wallpaper treatment: a light overall seat so panels read, plus
+    // a top scrim behind the status bar / floating toolbar.
+    private static final int WALLPAPER_DIM = 0x24000000;  // 14% black
+    private static final int TOP_SCRIM_START = 0x73000000; // 45% black
+    private static final int TOP_SCRIM_END = 0x00000000;
+    private static final float TOP_SCRIM_HEIGHT_DP = 132f;
 
     private static final Object DECODE_LOCK = new Object();
     private static final java.util.concurrent.ExecutorService DECODE_EXECUTOR =
@@ -56,9 +64,11 @@ public class WallpaperView extends View {
     private static boolean decodeAttempted;
 
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint topScrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix drawMatrix = new Matrix();
     private boolean staticMode; // true while animation is suspended
     private long driftStartUptime;
+    private float topScrimHeight;
 
     private final ComponentCallbacks2 componentCallbacks = new ComponentCallbacks2() {
         @Override
@@ -85,6 +95,16 @@ public class WallpaperView extends View {
     public WallpaperView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
         setWillNotDraw(false);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        // Build the top scrim once per size; drawing reuses the shader.
+        topScrimHeight = TOP_SCRIM_HEIGHT_DP * getResources().getDisplayMetrics().density;
+        topScrimPaint.setShader(new android.graphics.LinearGradient(
+            0f, 0f, 0f, topScrimHeight, TOP_SCRIM_START, TOP_SCRIM_END,
+            android.graphics.Shader.TileMode.CLAMP));
     }
 
     /**
@@ -198,7 +218,7 @@ public class WallpaperView extends View {
 
         Bitmap bitmap = cachedBitmap;
         if (bitmap == null || bitmap.isRecycled()) {
-            // Static fallback: plain espresso wash, no allocation.
+            // Static fallback: plain reference-void wash, no allocation.
             canvas.drawColor(FALLBACK_COLOR);
             return;
         }
@@ -222,6 +242,12 @@ public class WallpaperView extends View {
         drawMatrix.setScale(scale, scale);
         drawMatrix.postTranslate(dx, dy);
         canvas.drawBitmap(bitmap, drawMatrix, bitmapPaint);
+
+        // Reference integration: seat the floating surfaces, then scrim the
+        // status-bar / toolbar band for legible white chrome. Both draws are
+        // allocation-free steady state.
+        canvas.drawColor(WALLPAPER_DIM);
+        if (topScrimHeight > 0f) canvas.drawRect(0f, 0f, width, topScrimHeight, topScrimPaint);
 
         if (animate) postInvalidateDelayed(FRAME_INTERVAL_MS);
     }

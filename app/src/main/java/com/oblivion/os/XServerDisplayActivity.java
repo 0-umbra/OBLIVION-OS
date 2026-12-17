@@ -337,6 +337,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         super.onWindowFocusChanged(hasFocus);
 
         if (hasFocus) {
+            // Keep the session in sticky immersive mode: returning from
+            // dialogs, menus or another app must never leave the bars up.
+            AppUtils.hideSystemUI(this);
+
             if (capturePointerOnExternalMouse && inputControlsView != null && touchpadView != null) {
                 // Captured events are delivered to the focused view.
                 View captureView = inputControlsView.getVisibility() == View.VISIBLE ? inputControlsView : touchpadView;

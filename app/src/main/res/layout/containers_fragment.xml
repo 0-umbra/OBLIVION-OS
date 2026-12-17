@@ -1,118 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
-    <com.oblivion.os.widget.WallpaperView
-        android:id="@+id/WallpaperView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
+    <!-- Floating intro strip: context + the clean secondary "create" action,
+         layered directly over the full-bleed wallpaper. -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="@dimen/screen_horizontal_padding"
+        android:layout_marginTop="4dp"
+        android:layout_marginRight="@dimen/screen_horizontal_padding"
+        android:layout_marginBottom="6dp"
+        android:paddingLeft="14dp"
+        android:paddingTop="11dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="11dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/home_scrim_card">
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="@dimen/screen_horizontal_padding"
-            android:layout_marginTop="16dp"
-            android:layout_marginRight="@dimen/screen_horizontal_padding"
-            android:layout_marginBottom="8dp"
-            android:padding="16dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/surface_card">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:paddingRight="12dp">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/containers_intro_title"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorPrimaryText" />
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="@string/containers_intro_description"
-                    android:textSize="13sp"
-                    android:textColor="?attr/colorSecondaryText"
-                    android:maxLines="3"
-                    android:ellipsize="end" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/BTCreateContainer"
-                style="@style/ButtonPositive"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingRight="12dp">
+            <TextView
                 android:layout_width="wrap_content"
-                android:text="@string/create_container" />
+                android:layout_height="wrap_content"
+                android:text="@string/containers_intro_title"
+                android:textSize="16sp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorPrimaryText" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/containers_intro_description"
+                android:textSize="12sp"
+                android:textColor="?attr/colorSecondaryText"
+                android:maxLines="2"
+                android:ellipsize="end" />
         </LinearLayout>
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+        <Button
+            android:id="@+id/BTCreateContainer"
+            style="@style/ButtonPositive"
+            android:layout_width="wrap_content"
+            android:text="@string/create_container" />
+    </LinearLayout>
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/RecyclerView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingLeft="8dp"
-                android:paddingTop="4dp"
-                android:paddingRight="8dp"
-                android:paddingBottom="16dp"
-                android:scrollbars="vertical"
-                app:layoutManager="LinearLayoutManager" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/RecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingLeft="@dimen/screen_horizontal_padding"
+            android:paddingTop="2dp"
+            android:paddingRight="@dimen/screen_horizontal_padding"
+            android:paddingBottom="16dp"
+            android:scrollbars="vertical"
+            app:layoutManager="LinearLayoutManager" />
+
+        <!-- Scroll wrapper so the empty card can never clip on short
+             landscape screens; fillViewport keeps it optically centered. -->
+        <ScrollView
+            android:id="@+id/EmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
 
             <LinearLayout
-                android:id="@+id/EmptyState"
-                android:layout_width="300dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:padding="24dp"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:background="@drawable/surface_card"
-                android:visibility="gone">
+                android:paddingLeft="24dp"
+                android:paddingTop="24dp"
+                android:paddingRight="24dp"
+                android:paddingBottom="24dp">
 
-                <ImageView
-                    android:layout_width="92dp"
-                    android:layout_height="92dp"
-                    android:src="@drawable/ic_oblivion_emblem"
-                    android:contentDescription="@string/app_name" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/empty_containers_title"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorPrimaryText" />
-                <TextView
-                    android:id="@+id/TVEmptyText"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
                     android:gravity="center"
-                    android:text="@string/empty_containers_description"
-                    android:textColor="?attr/colorSecondaryText" />
-                <Button
-                    android:id="@+id/BTEmptyCreate"
-                    style="@style/ButtonPositive"
-                    android:layout_width="match_parent"
-                    android:layout_marginTop="18dp"
-                    android:text="@string/create_container" />
+                    android:padding="22dp"
+                    android:background="@drawable/home_scrim_card">
+
+                    <ImageView
+                        android:layout_width="84dp"
+                        android:layout_height="84dp"
+                        android:src="@drawable/ic_oblivion_emblem"
+                        android:contentDescription="@string/app_name" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/empty_containers_title"
+                        android:textSize="20sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="?attr/colorPrimaryText" />
+                    <TextView
+                        android:id="@+id/TVEmptyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:textSize="13sp"
+                        android:text="@string/empty_containers_description"
+                        android:textColor="?attr/colorSecondaryText" />
+                    <Button
+                        android:id="@+id/BTEmptyCreate"
+                        style="@style/ButtonPositive"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/create_container" />
+                </LinearLayout>
             </LinearLayout>
-        </FrameLayout>
-    </LinearLayout>
-</FrameLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>

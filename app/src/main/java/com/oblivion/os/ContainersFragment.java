@@ -99,6 +99,8 @@ public class ContainersFragment extends Fragment {
 
     private class ContainersAdapter extends RecyclerView.Adapter<ContainersAdapter.ViewHolder> {
         private final List<Container> data;
+        // Reference-style selected state: one row is always visibly selected.
+        private int selectedPosition = 0;
 
         private class ViewHolder extends RecyclerView.ViewHolder {
             private final View runButton;
@@ -106,12 +108,14 @@ public class ContainersFragment extends Fragment {
             private final ImageView imageView;
             private final TextView title;
             private final TextView subtitle;
+            private final TextView state;
 
             private ViewHolder(View view) {
                 super(view);
                 this.imageView = view.findViewById(R.id.ImageView);
                 this.title = view.findViewById(R.id.TVTitle);
                 this.subtitle = view.findViewById(R.id.TVSubtitle);
+                this.state = view.findViewById(R.id.TVState);
                 this.runButton = view.findViewById(R.id.BTRun);
                 this.menuButton = view.findViewById(R.id.BTMenu);
             }
@@ -133,6 +137,16 @@ public class ContainersFragment extends Fragment {
             holder.title.setText(item.getName());
             holder.subtitle.setText(getString(R.string.container_summary,
                 item.getScreenSize(), item.getWineVersion()));
+            holder.state.setText(R.string.container_ready);
+            holder.itemView.setSelected(position == selectedPosition);
+            final int rowPosition = position;
+            holder.itemView.setOnClickListener((view) -> {
+                if (rowPosition == selectedPosition) return;
+                int previous = selectedPosition;
+                selectedPosition = rowPosition;
+                notifyItemChanged(previous);
+                notifyItemChanged(selectedPosition);
+            });
             holder.runButton.setOnClickListener((view) -> runContainer(item));
             holder.menuButton.setOnClickListener((view) -> showListItemMenu(view, item));
         }

@@ -5,8 +5,10 @@
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">?attr/colorPrimary</item>
+        <!-- System bars are hidden in sticky-immersive mode; when they peek,
+             they sit on the reference dark scrim with light icons in both themes. -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/oblivion_scrim_status</item>
         <item name="android:navigationBarColor">?attr/colorPrimarySurface</item>
         <item name="android:windowBackground">?attr/colorPrimarySurface</item>
         <item name="android:colorBackground">?attr/colorPrimarySurface</item>
@@ -24,7 +26,7 @@
         <item name="android:toolbarStyle">@style/Toolbar</item>
         <item name="toolbarStyle">@style/Toolbar</item>
         <item name="android:spinnerDropDownItemStyle">@style/SpinnerDropDownItem</item>
-        <item name="android:windowSplashScreenBackground">@color/oblivion_cream_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/oblivion_void_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
         <item name="android:windowSplashScreenAnimationDuration">350</item>
         <item name="android:windowSplashScreenBrandingImage">@drawable/logo_banner_splash</item>
@@ -33,25 +35,25 @@
     </style>
 
     <style name="AppThemeLight" parent="@style/AppThemeBase">
-        <item name="colorAccent">@color/oblivion_copper_light</item>
-        <item name="android:colorAccent">@color/oblivion_copper_light</item>
-        <item name="colorAccentPressed">@color/oblivion_copper_light_pressed</item>
-        <item name="colorSecondaryAccent">@color/oblivion_umber_light</item>
-        <item name="colorControlActivated">@color/oblivion_copper_light</item>
-        <item name="android:colorControlActivated">@color/oblivion_copper_light</item>
-        <item name="colorControlHighlight">@color/oblivion_copper_light_ripple</item>
-        <item name="colorPrimary">@color/oblivion_cream_surface</item>
-        <item name="colorPrimaryDark">@color/oblivion_cream_elevated</item>
-        <item name="colorControlNormal">@color/oblivion_cream_control</item>
-        <item name="colorPrimaryText">@color/oblivion_cream_text</item>
-        <item name="colorSecondaryText">@color/oblivion_cream_muted</item>
-        <item name="colorPrimarySurface">@color/oblivion_cream_bg</item>
-        <item name="colorSecondarySurface">@color/oblivion_cream_surface</item>
-        <item name="colorElevatedSurface">@color/oblivion_cream_elevated</item>
-        <item name="colorPrimaryVariant">@color/oblivion_copper_light</item>
-        <item name="colorSecondaryVariant">@color/oblivion_cream_outline</item>
-        <item name="colorOutline">@color/oblivion_cream_outline</item>
-        <item name="colorOnAccent">@color/oblivion_cream_surface</item>
+        <item name="colorAccent">@color/oblivion_periwinkle</item>
+        <item name="android:colorAccent">@color/oblivion_periwinkle</item>
+        <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
+        <item name="colorSecondaryAccent">@color/oblivion_indigo</item>
+        <item name="colorControlActivated">@color/oblivion_indigo_control</item>
+        <item name="android:colorControlActivated">@color/oblivion_indigo_control</item>
+        <item name="colorControlHighlight">@color/oblivion_periwinkle_ripple</item>
+        <item name="colorPrimary">@color/oblivion_mist_surface</item>
+        <item name="colorPrimaryDark">@color/oblivion_mist_elevated</item>
+        <item name="colorControlNormal">@color/oblivion_mist_control</item>
+        <item name="colorPrimaryText">@color/oblivion_mist_text</item>
+        <item name="colorSecondaryText">@color/oblivion_mist_muted</item>
+        <item name="colorPrimarySurface">@color/oblivion_mist_bg</item>
+        <item name="colorSecondarySurface">@color/oblivion_mist_surface</item>
+        <item name="colorElevatedSurface">@color/oblivion_mist_elevated</item>
+        <item name="colorPrimaryVariant">@color/oblivion_ink</item>
+        <item name="colorSecondaryVariant">@color/oblivion_mist_outline</item>
+        <item name="colorOutline">@color/oblivion_mist_outline</item>
+        <item name="colorOnAccent">@color/oblivion_ink</item>
         <item name="colorStatusBadgeBackground">@color/oblivion_sage_light_tint</item>
         <item name="colorSuccess">@color/oblivion_sage_light</item>
         <item name="colorWarning">@color/oblivion_brass_light</item>
@@ -64,26 +66,25 @@
     </style>
 
     <style name="AppThemeDark" parent="@style/AppThemeBase">
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="colorAccent">@color/oblivion_copper</item>
-        <item name="android:colorAccent">@color/oblivion_copper</item>
-        <item name="colorAccentPressed">@color/oblivion_copper_pressed</item>
-        <item name="colorSecondaryAccent">@color/oblivion_sand</item>
-        <item name="colorControlActivated">@color/oblivion_copper</item>
-        <item name="android:colorControlActivated">@color/oblivion_copper</item>
-        <item name="colorControlHighlight">@color/oblivion_copper_dark_ripple</item>
-        <item name="colorPrimary">@color/oblivion_espresso_surface</item>
-        <item name="colorPrimaryDark">@color/oblivion_espresso_bg</item>
-        <item name="colorControlNormal">@color/oblivion_espresso_control</item>
-        <item name="colorPrimaryText">@color/oblivion_espresso_text</item>
-        <item name="colorSecondaryText">@color/oblivion_espresso_muted</item>
-        <item name="colorPrimarySurface">@color/oblivion_espresso_bg</item>
-        <item name="colorSecondarySurface">@color/oblivion_espresso_surface</item>
-        <item name="colorElevatedSurface">@color/oblivion_espresso_elevated</item>
-        <item name="colorPrimaryVariant">@color/oblivion_copper</item>
-        <item name="colorSecondaryVariant">@color/oblivion_espresso_outline</item>
-        <item name="colorOutline">@color/oblivion_espresso_outline</item>
-        <item name="colorOnAccent">@color/oblivion_espresso_bg</item>
+        <item name="colorAccent">@color/oblivion_periwinkle</item>
+        <item name="android:colorAccent">@color/oblivion_periwinkle</item>
+        <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
+        <item name="colorSecondaryAccent">@color/oblivion_moon_label</item>
+        <item name="colorControlActivated">@color/oblivion_periwinkle</item>
+        <item name="android:colorControlActivated">@color/oblivion_periwinkle</item>
+        <item name="colorControlHighlight">@color/oblivion_periwinkle_ripple</item>
+        <item name="colorPrimary">@color/oblivion_void_surface</item>
+        <item name="colorPrimaryDark">@color/oblivion_void_bg</item>
+        <item name="colorControlNormal">@color/oblivion_void_control</item>
+        <item name="colorPrimaryText">@color/oblivion_void_text</item>
+        <item name="colorSecondaryText">@color/oblivion_void_muted</item>
+        <item name="colorPrimarySurface">@color/oblivion_void_bg</item>
+        <item name="colorSecondarySurface">@color/oblivion_void_surface</item>
+        <item name="colorElevatedSurface">@color/oblivion_void_elevated</item>
+        <item name="colorPrimaryVariant">@color/oblivion_moon</item>
+        <item name="colorSecondaryVariant">@color/oblivion_void_outline</item>
+        <item name="colorOutline">@color/oblivion_void_outline</item>
+        <item name="colorOnAccent">@color/oblivion_ink</item>
         <item name="colorStatusBadgeBackground">@color/oblivion_sage_dark_tint</item>
         <item name="colorSuccess">@color/oblivion_sage_dark</item>
         <item name="colorWarning">@color/oblivion_brass_dark</item>
@@ -191,8 +192,8 @@
         <item name="android:gravity">center_vertical</item>
     </style>
     <style name="TitleTextAppearance" parent="@style/TextAppearance.AppCompat.Title">
-        <item name="android:textSize">20sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
     </style>
     <style name="Toolbar" parent="@style/Widget.AppCompat.Toolbar">
@@ -212,7 +213,7 @@
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:lines">1</item>
         <item name="android:gravity">center</item>
         <item name="android:paddingLeft">20dp</item>
@@ -347,7 +348,7 @@
     </style>
     <style name="NavigationItemText" parent="@style/TextAppearance.AppCompat.Body1">
         <item name="android:textSize">15sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">0.015</item>
     </style>
 </resources>

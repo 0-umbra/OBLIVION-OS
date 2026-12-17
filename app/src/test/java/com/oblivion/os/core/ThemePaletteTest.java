@@ -19,6 +19,12 @@ import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+/**
+ * Gates the Zalith-reference-derived OBLIVION OS palette: exact dark-theme
+ * hexes extracted from the reference screenshots, semantic token binding in
+ * both themes, accessibility contrast, and the complete absence of the
+ * rejected Espresso/Copper/Ivory and legacy ocean palettes.
+ */
 public class ThemePaletteTest {
     private static final String[] SEMANTIC_THEME_ATTRS = {
         "colorAccent",
@@ -66,6 +72,27 @@ public class ThemePaletteTest {
         "colorStatusBadgeBackground",
         "colorSuccess",
         "colorWarning"
+    };
+
+    /** Exact hexes measured from the Drive reference screenshots. */
+    private static final String REFERENCE_ACCENT = "#BFC2FF";          // Launch / Add Game Folder buttons
+    private static final String REFERENCE_ON_ACCENT = "#272B60";       // Launch label
+    private static final String REFERENCE_SELECTED = "#444559";        // All(2) pill, Release chip, Download pill
+    private static final String REFERENCE_TEXT_PRIMARY = "#E4E1EC";    // row titles
+    private static final String REFERENCE_TEXT_SECONDARY = "#B2B2C3";  // row subtitles
+    private static final String REFERENCE_LABEL = "#C7C5D0";           // app name, chip labels
+    private static final String REFERENCE_BORDER = "#46464F";          // chip outlines
+    private static final String REFERENCE_BADGE = "#E8B9D5";           // Release badge fill
+    private static final String REFERENCE_SCRIM_CARD = "#B814121E";    // rows over wallpaper
+    private static final String REFERENCE_SCRIM_STATUS = "#590E0D14";  // status-bar scrim
+    private static final String REFERENCE_VOID_BG = "#0E0D14";
+
+    /** Espresso/Copper/Ivory tokens (rejected for user-facing UI). */
+    private static final String[] REJECTED_ESPRESSO_COPPER_IVORY_HEXES = {
+        "#171411", "#29231E", "#352D26", "#3F362E", "#4B4036",
+        "#F0E9DF", "#BAABA0", "#F5EFE8", "#FDFBF8", "#EBE2D7",
+        "#E2D7C9", "#D5C8B8", "#221B16", "#635448", "#B77D55",
+        "#C69069", "#935E3A", "#77492B", "#6E5540", "#C9B69B"
     };
 
     private static final String[] LEGACY_OCEAN_HEXES = {
@@ -155,17 +182,38 @@ public class ThemePaletteTest {
     }
 
     @Test
-    public void darkThemeUsesExactEspressoAndCopperPalette() throws Exception {
+    public void darkThemeUsesExactReferencePalette() throws Exception {
         Map<String, String> colors = loadColors();
         Map<String, String> dark = loadStyleItems("AppThemeDark");
+        Map<String, String> base = loadStyleItems("AppThemeBase");
 
-        assertEquals("#171411", resolveColorHex(dark.get("colorPrimarySurface"), colors));
-        assertEquals("#29231E", resolveColorHex(dark.get("colorSecondarySurface"), colors));
-        assertEquals("#29231E", resolveColorHex(dark.get("colorPrimary"), colors));
-        assertEquals("#B77D55", resolveColorHex(dark.get("colorAccent"), colors));
-        assertEquals("#C9B69B", resolveColorHex(dark.get("colorSecondaryAccent"), colors));
-        assertEquals("#F0E9DF", resolveColorHex(dark.get("colorPrimaryText"), colors));
-        assertEquals("false", dark.get("android:windowLightStatusBar"));
+        assertEquals(REFERENCE_VOID_BG, resolveColorHex(dark.get("colorPrimarySurface"), colors));
+        assertEquals("#17141F", resolveColorHex(dark.get("colorSecondarySurface"), colors));
+        assertEquals("#17141F", resolveColorHex(dark.get("colorPrimary"), colors));
+        assertEquals(REFERENCE_ACCENT, resolveColorHex(dark.get("colorAccent"), colors));
+        assertEquals(REFERENCE_LABEL, resolveColorHex(dark.get("colorSecondaryAccent"), colors));
+        assertEquals(REFERENCE_TEXT_PRIMARY, resolveColorHex(dark.get("colorPrimaryText"), colors));
+        assertEquals(REFERENCE_TEXT_SECONDARY, resolveColorHex(dark.get("colorSecondaryText"), colors));
+        assertEquals(REFERENCE_ON_ACCENT, resolveColorHex(dark.get("colorOnAccent"), colors));
+        assertEquals("#E4E1EC", resolveColorHex(dark.get("colorPrimaryVariant"), colors));
+        assertEquals("@color/oblivion_scrim_status", base.get("android:statusBarColor"));
+        assertEquals("false", base.get("android:windowLightStatusBar"));
+    }
+
+    @Test
+    public void referenceTokensArePresentAndExact() throws Exception {
+        Map<String, String> colors = loadColors();
+        assertEquals(REFERENCE_ACCENT, colors.get("oblivion_periwinkle"));
+        assertEquals(REFERENCE_ON_ACCENT, colors.get("oblivion_ink"));
+        assertEquals(REFERENCE_SELECTED, colors.get("oblivion_selected_surface"));
+        assertEquals(REFERENCE_TEXT_PRIMARY, colors.get("oblivion_moon"));
+        assertEquals(REFERENCE_TEXT_SECONDARY, colors.get("oblivion_moon_muted"));
+        assertEquals(REFERENCE_LABEL, colors.get("oblivion_moon_label"));
+        assertEquals(REFERENCE_BORDER, colors.get("oblivion_border_strong"));
+        assertEquals(REFERENCE_BADGE, colors.get("oblivion_badge_pink"));
+        assertEquals(REFERENCE_SCRIM_CARD, colors.get("oblivion_scrim_card"));
+        assertEquals(REFERENCE_SCRIM_STATUS, colors.get("oblivion_scrim_status"));
+        assertEquals(REFERENCE_VOID_BG, colors.get("oblivion_wallpaper_fallback"));
     }
 
     @Test
@@ -183,7 +231,9 @@ public class ThemePaletteTest {
             assertTrue("AppThemeDark missing " + attr, dark.containsKey(attr));
         }
 
-        // Theme switching must change background, surface, primary text, and accent colors.
+        // Theme switching must change surfaces, text and icon-tint tokens.
+        // (The periwinkle accent itself is shared: it is the reference brand
+        // color in both themes.)
         Map<String, String> colors = loadColors();
         assertFalse(resolveColorHex(light.get("colorPrimarySurface"), colors)
                 .equals(resolveColorHex(dark.get("colorPrimarySurface"), colors)));
@@ -191,8 +241,10 @@ public class ThemePaletteTest {
                 .equals(resolveColorHex(dark.get("colorSecondarySurface"), colors)));
         assertFalse(resolveColorHex(light.get("colorPrimaryText"), colors)
                 .equals(resolveColorHex(dark.get("colorPrimaryText"), colors)));
-        assertFalse(resolveColorHex(light.get("colorAccent"), colors)
-                .equals(resolveColorHex(dark.get("colorAccent"), colors)));
+        assertFalse(resolveColorHex(light.get("colorPrimaryVariant"), colors)
+                .equals(resolveColorHex(dark.get("colorPrimaryVariant"), colors)));
+        assertFalse(resolveColorHex(light.get("colorControlActivated"), colors)
+                .equals(resolveColorHex(dark.get("colorControlActivated"), colors)));
         assertEquals("@drawable/progress_bar_indeterminate_light", light.get("progressBarIndeterminateImage"));
         assertEquals("@drawable/progress_bar_indeterminate_dark", dark.get("progressBarIndeterminateImage"));
 
@@ -227,13 +279,23 @@ public class ThemePaletteTest {
             assertTrue(themeName + " muted on bg >= 4.5", contrastRatio(muted, bg) >= 4.5);
             assertTrue(themeName + " muted on surface >= 4.5", contrastRatio(muted, surface) >= 4.5);
             assertTrue(themeName + " muted on elevated >= 4.5", contrastRatio(muted, elevated) >= 4.5);
-            assertTrue(themeName + " accent on bg >= 4.5", contrastRatio(accent, bg) >= 4.5);
             assertTrue(themeName + " onAccent on accent >= 4.5", contrastRatio(onAccent, accent) >= 4.5);
             assertTrue(themeName + " onAccent on pressed accent >= 4.5", contrastRatio(onAccent, accentPressed) >= 4.5);
             assertTrue(themeName + " secondaryAccent on surface >= 4.5", contrastRatio(secondaryAccent, surface) >= 4.5);
             assertTrue(themeName + " success on surface >= 4.5", contrastRatio(success, surface) >= 4.5);
             assertTrue(themeName + " warning on surface >= 4.5", contrastRatio(warning, surface) >= 4.5);
             assertTrue(themeName + " error on surface >= 4.5", contrastRatio(error, surface) >= 4.5);
+
+            if ("dark".equals(themeName)) {
+                // The periwinkle accent is foreground-usable on the dark void.
+                assertTrue("dark accent on bg >= 4.5", contrastRatio(accent, bg) >= 4.5);
+            }
+            else {
+                // Light theme controls (checkbox/radio) use the deeper
+                // indigo so they clear the 3:1 UI-component threshold.
+                String control = resolveColorHex(t.get("colorControlActivated"), colors);
+                assertTrue("light controlActivated on bg >= 3", contrastRatio(control, bg) >= 3);
+            }
         }
     }
 
@@ -243,6 +305,15 @@ public class ThemePaletteTest {
         for (String legacyHex : LEGACY_OCEAN_HEXES) {
             assertFalse("Legacy ocean color still present in colors.xml: " + legacyHex,
                     colors.containsValue(legacyHex));
+        }
+    }
+
+    @Test
+    public void noRejectedEspressoCopperIvoryValuesRemain() throws Exception {
+        Map<String, String> colors = loadColors();
+        for (String rejectedHex : REJECTED_ESPRESSO_COPPER_IVORY_HEXES) {
+            assertFalse("Rejected Espresso/Copper/Ivory color still present in colors.xml: " + rejectedHex,
+                    colors.containsValue(rejectedHex));
         }
     }
 }

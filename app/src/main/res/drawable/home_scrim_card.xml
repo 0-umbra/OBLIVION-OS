@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating translucent card used over the home wallpaper
+     (intro header, empty state). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/oblivion_scrim_card" />
+    <corners android:radius="14dp" />
+</shape>

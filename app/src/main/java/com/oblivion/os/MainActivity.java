@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
@@ -49,6 +50,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private Callback<Uri> openFileCallback;
     private SharedPreferences preferences;
     private Fragment currentFragment;
+    private View wallpaperView;
+    private View toolbarView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +62,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         drawerLayout = findViewById(R.id.DrawerLayout);
         navigationView = findViewById(R.id.NavigationView);
         navigationView.setNavigationItemSelectedListener(this);
+        wallpaperView = findViewById(R.id.WallpaperView);
+        toolbarView = findViewById(R.id.Toolbar);
+        applyImmersiveMode();
 
         setSupportActionBar(findViewById(R.id.Toolbar));
         ActionBar actionBar = getSupportActionBar();
@@ -98,6 +104,43 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(LocaleHelper.setSystemLocale(newBase));
+    }
+
+    /**
+     * Sticky immersive full screen: system bars and the gesture indicator are
+     * hidden while the launcher is active and reappear only as transient
+     * overlays on swipe (standard Android behaviour, no unsafe workarounds).
+     * Reapplied on every window-focus regain so dialogs, popup menus, the
+     * navigation drawer or returning from XServer can never leave the bars
+     * permanently restored.
+     */
+    private void applyImmersiveMode() {
+        AppUtils.hideSystemUI(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus) applyImmersiveMode();
+    }
+
+    /**
+     * White chrome while the toolbar floats over the wallpaper (home);
+     * theme text colour everywhere else. The action-bar indicator PNGs are
+     * white, so they are tinted here to stay legible in the light theme.
+     */
+    private void applyToolbarChrome(boolean overWallpaper) {
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar == null) return;
+        int titleColor = overWallpaper
+            ? ContextCompat.getColor(this, R.color.oblivion_moon)
+            : AppUtils.getThemeColor(this, R.attr.colorPrimaryText);
+        actionBar.setTitleTextColor(titleColor);
+        android.graphics.drawable.Drawable indicator = actionBar.getHomeAsUpIndicator();
+        if (indicator != null) {
+            androidx.core.graphics.drawable.DrawableCompat.wrap(indicator.mutate())
+                .setTint(titleColor);
+        }
     }
 
     @Override
@@ -261,6 +304,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (actionBar != null) {
             actionBar.setHomeAsUpIndicator(fragment instanceof ContainerDetailFragment
                 ? R.drawable.icon_action_bar_back : R.drawable.icon_action_bar_menu);
+        }
+        boolean overWallpaper = fragment instanceof ContainersFragment;
+        if (wallpaperView != null) {
+            wallpaperView.setVisibility(overWallpaper ? View.VISIBLE : View.GONE);
+        }
+        applyToolbarChrome(overWallpaper);
+        // Fragments set their own action-bar indicator while their view is
+        // created (after this commit executes); re-apply the tint once that
+        // has happened so every screen keeps legible chrome.
+        if (toolbarView != null) {
+            final boolean chrome = overWallpaper;
+            toolbarView.post(() -> applyToolbarChrome(chrome));
         }
         drawerLayout.closeDrawer(GravityCompat.START);
         currentFragment = fragment;

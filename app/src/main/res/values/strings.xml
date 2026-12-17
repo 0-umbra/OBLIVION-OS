@@ -390,7 +390,7 @@
     <string name="empty_containers_description">Create your first container to prepare a private Windows workspace with graphics, audio, and controls configured your way.</string>
     <string name="container_ready">Ready</string>
     <string name="container_summary">%1$s · %2$s</string>
-    <string name="start_container">Start</string>
+    <string name="start_container">Launch</string>
     <string name="manage_container">Manage</string>
     <string name="new_container_welcome">Build your Windows space</string>
     <string name="new_container_description">Start with the essentials, then shape graphics, audio, Wine, drives, and performance in clearly separated sections.</string>

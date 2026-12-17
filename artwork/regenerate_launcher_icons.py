@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Regenerate legacy launcher PNGs from the copper-palette Horizon Crest.
+"""Regenerate legacy launcher PNGs from the reference-palette Horizon Crest.
 
 Renders the emblem geometry (mirroring artwork/oblivion_horizon_emblem.svg)
 with 4x supersampling and writes:
-  mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png        (square, ivory bg)
-  mipmap-*/ic_launcher_round.png                                 (circular, ivory bg)
+  mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png        (square, void bg)
+  mipmap-*/ic_launcher_round.png                                 (circular, void bg)
   mipmap-*/ic_launcher_foreground.png                            (transparent bg)
+
+Palette is the Zalith-reference extraction: periwinkle #BFC2FF on void
+#14121E with moon accents (no Espresso/Copper/Ivory).
 """
 import os
 from PIL import Image, ImageDraw
@@ -13,18 +16,18 @@ from PIL import Image, ImageDraw
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app/src/main/res")
 SS = 4  # supersample factor
 
-BG = (245, 239, 232, 255)          # #F5EFE8 ivory
-HEX_STROKE = (183, 125, 85, 255)   # #B77D55 copper
-SUN = (214, 169, 98, 255)          # #D6A962
-MOUNTAIN = (110, 85, 64, 255)      # #6E5540
-LEFT_FACE = (147, 94, 58, 255)     # #935E3A
-RIGHT_FACE = (183, 125, 85, 255)   # #B77D55
-SNOW = (240, 233, 223, 255)        # #F0E9DF
-HORIZON = (75, 64, 54, 255)        # #4B4036
-REFLECT = (183, 125, 85)           # #B77D55 @ .88
-REFLECT_HL = (201, 182, 155)       # #C9B69B @ .80
-REFLECT_RT = (110, 85, 64)         # #6E5540 @ .90
-RIPPLE = (201, 182, 155)           # #C9B69B @ .72
+BG = (20, 18, 30, 255)             # #14121E void
+HEX_STROKE = (191, 194, 255, 255)  # #BFC2FF periwinkle
+SUN = (228, 225, 236, 255)         # #E4E1EC moon
+MOUNTAIN = (199, 197, 208, 255)    # #C7C5D0 moon label
+LEFT_FACE = (90, 95, 203, 255)     # #5A5FCB indigo
+RIGHT_FACE = (191, 194, 255, 255)  # #BFC2FF periwinkle
+SNOW = (250, 250, 252, 255)        # #FAFAFC
+HORIZON = (23, 20, 31, 255)        # #17141F void surface
+REFLECT = (90, 95, 203)            # #5A5FCB @ .23
+REFLECT_HL = (199, 197, 208)       # #C7C5D0 @ .80
+REFLECT_RT = (191, 194, 255)       # #BFC2FF @ .90
+RIPPLE = (199, 197, 208)           # #C7C5D0 @ .50
 
 # Emblem bounding box in SVG units including stroke extents.
 BBOX = (126, 68, 898, 956)
@@ -89,7 +92,7 @@ def render_emblem(size):
         return layer
 
     img.alpha_composite(translucent(
-        [(238, 622), (380, 774), (477, 664), (598, 840), (786, 622)], REFLECT, 0.88))
+        [(238, 622), (380, 774), (477, 664), (598, 840), (786, 622)], REFLECT, 0.23))
     img.alpha_composite(translucent(
         [(380, 774), (477, 664), (528, 738), (477, 804)], REFLECT_HL, 0.80))
     img.alpha_composite(translucent(
@@ -100,7 +103,7 @@ def render_emblem(size):
     ld = ImageDraw.Draw(layer)
     draw_polyline(ld, [(268, 696), (756, 696)], m, f, 22, RIPPLE + (255,))
     draw_polyline(ld, [(356, 770), (668, 770)], m, f, 22, RIPPLE + (255,))
-    a = layer.getchannel("A").point(lambda v: int(v * 0.72))
+    a = layer.getchannel("A").point(lambda v: int(v * 0.50))
     layer.putalpha(a)
     img.alpha_composite(layer)
 
