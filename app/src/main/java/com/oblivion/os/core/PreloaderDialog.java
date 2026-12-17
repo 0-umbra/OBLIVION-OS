@@ -41,6 +41,8 @@ public class PreloaderDialog {
         ((TextView)dialog.findViewById(R.id.TextView)).setText(textResId);
         try {
             dialog.show();
+            // Separate window: keep the gesture indicator hidden.
+            AppUtils.hideSystemUI(dialog.getWindow());
         }
         catch (WindowManager.BadTokenException e) {
             // The activity window went away between the guard above and show().

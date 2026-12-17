@@ -1,64 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.drawerlayout.widget.DrawerLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Launcher chrome: full-bleed wallpaper, transparent top toolbar, and the
+     left icon rail (reference navigation pattern). The rail floats over the
+     wallpaper on the home screen and over the plain surface elsewhere. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/DrawerLayout"
-    android:fitsSystemWindows="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/colorPrimarySurface">
 
-    <FrameLayout
+    <!-- Full-bleed live wallpaper behind the whole launcher surface;
+         shown only while the Containers home is visible (managed by
+         MainActivity.showFragment). -->
+    <com.oblivion.os.widget.WallpaperView
+        android:id="@+id/WallpaperView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 
-        <!-- Full-bleed live wallpaper behind the whole launcher surface;
-             shown only while the Containers home is visible (managed by
-             MainActivity.showFragment). -->
-        <com.oblivion.os.widget.WallpaperView
-            android:id="@+id/WallpaperView"
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/Toolbar"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone" />
+            android:layout_height="@dimen/toolbar_height"
+            android:paddingRight="4dp"
+            android:background="@android:color/transparent"
+            app:title="@string/app_name" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
 
-            <androidx.appcompat.widget.Toolbar
-                android:id="@+id/Toolbar"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/toolbar_height"
-                android:paddingRight="4dp"
-                android:background="@android:color/transparent"
-                app:title="@string/app_name" />
+            <include layout="@layout/nav_rail" />
 
             <FrameLayout
                 android:id="@+id/FLFragmentContainer"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1" />
         </LinearLayout>
-    </FrameLayout>
-
-    <com.google.android.material.navigation.NavigationView
-        android:id="@+id/NavigationView"
-        android:layout_width="304dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start"
-        android:fitsSystemWindows="true"
-        android:paddingLeft="8dp"
-        android:paddingRight="8dp"
-        android:paddingBottom="12dp"
-        android:background="?attr/colorSecondarySurface"
-        app:headerLayout="@layout/main_menu_header"
-        app:itemBackground="@drawable/navigation_item_background"
-        app:itemHorizontalPadding="16dp"
-        app:itemIconPadding="18dp"
-        app:itemIconSize="24dp"
-        app:itemIconTint="?attr/colorPrimaryVariant"
-        app:itemTextAppearance="@style/NavigationItemText"
-        app:itemTextColor="?attr/colorPrimaryText"
-        app:menu="@menu/main_menu" />
-</androidx.drawerlayout.widget.DrawerLayout>
+    </LinearLayout>
+</FrameLayout>

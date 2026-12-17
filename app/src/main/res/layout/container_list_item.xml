@@ -1,51 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Reference-style container row: translucent surface over the wallpaper.
-     Line 1: icon, name, status pill. Line 2: OS/runtime summary with the
-     primary Launch action and the clean secondary overflow (management).
-     Two lines keep every field legible in the 1-column phone layout and in
-     the 2-column grid at 600dp+. -->
+<!-- Compact reference-style container row: icon, name, runtime summary,
+     ready pill, overflow menu. Tap selects (feeds the launch panel). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="5dp"
-    android:layout_marginBottom="5dp"
-    android:orientation="vertical"
-    android:minHeight="88dp"
-    android:paddingLeft="12dp"
-    android:paddingTop="10dp"
-    android:paddingRight="10dp"
-    android:paddingBottom="10dp"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:paddingLeft="10dp"
+    android:paddingTop="8dp"
+    android:paddingRight="6dp"
+    android:paddingBottom="8dp"
     android:background="@drawable/container_row_bg"
     android:clickable="true"
     android:focusable="true">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+    <FrameLayout
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/icon_badge">
+        <ImageView
+            android:id="@+id/ImageView"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/containers"
+            app:tint="?attr/colorPrimaryVariant" />
+    </FrameLayout>
 
-        <FrameLayout
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/icon_badge">
-            <ImageView
-                android:id="@+id/ImageView"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:contentDescription="@string/containers"
-                app:tint="?attr/colorPrimaryVariant" />
-        </FrameLayout>
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="8dp"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/TVTitle"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginLeft="12dp"
-            android:layout_marginRight="8dp"
             android:textSize="15sp"
             android:fontFamily="sans-serif-medium"
             android:textColor="?attr/colorPrimaryText"
@@ -53,56 +50,34 @@
             android:maxLines="1" />
 
         <TextView
-            android:id="@+id/TVState"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/status_badge"
-            android:text="@string/container_ready"
-            android:textSize="11sp"
-            android:fontFamily="sans-serif-medium"
-            android:textColor="?attr/colorSuccess" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="52dp"
-        android:layout_marginTop="6dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <TextView
             android:id="@+id/TVSubtitle"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginRight="8dp"
+            android:layout_marginTop="1dp"
             android:textSize="12sp"
             android:textColor="?attr/colorSecondaryText"
             android:ellipsize="end"
             android:maxLines="1" />
-
-        <Button
-            android:id="@+id/BTRun"
-            style="@style/ButtonPositive"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:minHeight="34dp"
-            android:minWidth="64dp"
-            android:paddingLeft="16dp"
-            android:paddingRight="16dp"
-            android:textSize="13sp"
-            android:text="@string/start_container" />
-
-        <ImageButton
-            android:id="@+id/BTMenu"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginLeft="2dp"
-            android:padding="5dp"
-            android:scaleType="fitCenter"
-            android:background="?selectableItemBackgroundBorderless"
-            android:src="@drawable/icon_more"
-            android:contentDescription="@string/manage_container" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/TVState"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/status_badge"
+        android:text="@string/container_ready"
+        android:textSize="11sp"
+        android:fontFamily="sans-serif-medium"
+        android:textColor="?attr/colorSuccess" />
+
+    <ImageButton
+        android:id="@+id/BTMenu"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginLeft="4dp"
+        android:padding="5dp"
+        android:scaleType="fitCenter"
+        android:background="?selectableItemBackgroundBorderless"
+        android:src="@drawable/icon_more"
+        android:contentDescription="@string/manage_container" />
 </LinearLayout>

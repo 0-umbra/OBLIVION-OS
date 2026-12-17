@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pointer arrow for the settings Mouse category (original vector). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.5,3.2L18.4,12.4L12.3,13.3L15.2,19.6L12.7,20.7L9.8,14.4L5.5,18.6Z" />
+</vector>

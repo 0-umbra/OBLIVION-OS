@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings group surface: subtle, borderless — replaces the old
+     oversized outlined panels. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="?attr/colorSecondarySurface" />
+    <corners android:radius="14dp" />
+</shape>

@@ -1,132 +1,168 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Reference-style launcher home over the live wallpaper: the container
+     list sits on the left as floating translucent rows; the selected
+     container gets a floating action card with the primary Launch pill on
+     the right (mirrors the reference home composition). Landscape-only. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
 
-    <!-- Floating intro strip: context + the clean secondary "create" action,
-         layered directly over the full-bleed wallpaper. -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="@dimen/screen_horizontal_padding"
-        android:layout_marginTop="4dp"
-        android:layout_marginRight="@dimen/screen_horizontal_padding"
-        android:layout_marginBottom="6dp"
-        android:paddingLeft="14dp"
-        android:paddingTop="11dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="11dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/home_scrim_card">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingRight="12dp">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/containers_intro_title"
-                android:textSize="16sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="?attr/colorPrimaryText" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/containers_intro_description"
-                android:textSize="12sp"
-                android:textColor="?attr/colorSecondaryText"
-                android:maxLines="2"
-                android:ellipsize="end" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/BTCreateContainer"
-            style="@style/ButtonPositive"
-            android:layout_width="wrap_content"
-            android:text="@string/create_container" />
-    </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/RecyclerView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="3"
+            android:layout_marginLeft="@dimen/screen_horizontal_padding"
+            android:layout_marginTop="2dp"
+            android:layout_marginRight="8dp"
+            android:layout_marginBottom="8dp"
             android:clipToPadding="false"
-            android:paddingLeft="@dimen/screen_horizontal_padding"
-            android:paddingTop="2dp"
-            android:paddingRight="@dimen/screen_horizontal_padding"
-            android:paddingBottom="16dp"
             android:scrollbars="vertical"
             app:layoutManager="LinearLayoutManager" />
 
-        <!-- Scroll wrapper so the empty card can never clip on short
-             landscape screens; fillViewport keeps it optically centered. -->
-        <ScrollView
-            android:id="@+id/EmptyState"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:id="@+id/SelectedPanel"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:fillViewport="true"
-            android:visibility="gone">
+            android:layout_weight="2"
+            android:orientation="vertical"
+            android:gravity="bottom"
+            android:paddingLeft="8dp"
+            android:paddingRight="@dimen/screen_horizontal_padding"
+            android:paddingBottom="12dp">
 
+            <!-- Selected container card: name, status, runtime summary. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:gravity="center"
-                android:paddingLeft="24dp"
-                android:paddingTop="24dp"
-                android:paddingRight="24dp"
-                android:paddingBottom="24dp">
+                android:padding="14dp"
+                android:background="@drawable/home_scrim_card">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:gravity="center"
-                    android:padding="22dp"
-                    android:background="@drawable/home_scrim_card">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                    <ImageView
-                        android:layout_width="84dp"
-                        android:layout_height="84dp"
-                        android:src="@drawable/ic_oblivion_emblem"
-                        android:contentDescription="@string/app_name" />
                     <TextView
+                        android:id="@+id/TVSelectedName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginRight="8dp"
+                        android:textSize="16sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="?attr/colorPrimaryText"
+                        android:singleLine="true"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:id="@+id/TVSelectedState"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="@string/empty_containers_title"
-                        android:textSize="20sp"
+                        android:background="@drawable/status_badge"
+                        android:text="@string/container_ready"
+                        android:textSize="11sp"
                         android:fontFamily="sans-serif-medium"
-                        android:textColor="?attr/colorPrimaryText" />
-                    <TextView
-                        android:id="@+id/TVEmptyText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center"
-                        android:textSize="13sp"
-                        android:text="@string/empty_containers_description"
-                        android:textColor="?attr/colorSecondaryText" />
-                    <Button
-                        android:id="@+id/BTEmptyCreate"
-                        style="@style/ButtonPositive"
-                        android:layout_width="match_parent"
-                        android:layout_marginTop="16dp"
-                        android:text="@string/create_container" />
+                        android:textColor="?attr/colorSuccess" />
+
+                    <ImageButton
+                        android:id="@+id/BTSelectedEdit"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginLeft="6dp"
+                        android:padding="6dp"
+                        android:scaleType="fitCenter"
+                        android:background="?selectableItemBackgroundBorderless"
+                        android:src="@drawable/icon_edit"
+                        app:tint="?attr/colorPrimaryText"
+                        android:contentDescription="@string/edit" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/TVSelectedInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:textSize="12sp"
+                    android:textColor="?attr/colorSecondaryText"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
             </LinearLayout>
-        </ScrollView>
-    </FrameLayout>
-</LinearLayout>
+
+            <!-- Primary launch action for the selected container. -->
+            <Button
+                android:id="@+id/BTSelectedLaunch"
+                style="@style/ButtonPositive"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/start_container" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Empty state overlays the split; scrollable so it never clips. -->
+    <ScrollView
+        android:id="@+id/EmptyState"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:paddingLeft="24dp"
+            android:paddingTop="24dp"
+            android:paddingRight="24dp"
+            android:paddingBottom="24dp">
+
+            <LinearLayout
+                android:layout_width="340dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="22dp"
+                android:background="@drawable/home_scrim_card">
+
+                <ImageView
+                    android:layout_width="84dp"
+                    android:layout_height="84dp"
+                    android:src="@drawable/ic_oblivion_emblem"
+                    android:contentDescription="@string/app_name" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/empty_containers_title"
+                    android:textSize="20sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/colorPrimaryText" />
+                <TextView
+                    android:id="@+id/TVEmptyText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:textSize="13sp"
+                    android:text="@string/empty_containers_description"
+                    android:textColor="?attr/colorSecondaryText" />
+                <Button
+                    android:id="@+id/BTEmptyCreate"
+                    style="@style/ButtonPositive"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/create_container" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

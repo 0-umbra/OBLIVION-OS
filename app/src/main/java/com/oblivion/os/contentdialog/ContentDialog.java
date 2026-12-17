@@ -64,6 +64,20 @@ public class ContentDialog extends Dialog {
         return appTheme == SettingsFragment.APP_THEME_DARK ? R.style.ContentDialogDark : R.style.ContentDialogLight;
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // Dialogs are separate windows: hide the bars here too so the gesture
+        // indicator never shows behind an open dialog.
+        AppUtils.hideSystemUI(getWindow());
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus) AppUtils.hideSystemUI(getWindow());
+    }
+
     public View getContentView() {
         return contentView;
     }

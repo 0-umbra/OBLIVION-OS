@@ -94,31 +94,60 @@ public abstract class AppUtils {
         else imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0);
     }
 
+    /** Sticky-immersive entry point for activities. */
     public static void hideSystemUI(final Activity activity) {
-        Window window = activity.getWindow();
+        if (activity != null) hideSystemUI(activity.getWindow());
+    }
+
+    /**
+     * Sticky-immersive for any window we own (activity, dialog, preloader):
+     * system bars and the gesture indicator hide and reappear only as
+     * transient overlays on swipe. Standard behaviour, no unsafe workarounds.
+     */
+    public static void hideSystemUI(final Window window) {
+        if (window == null) return;
         final View decorView = window.getDecorView();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false);
-            final WindowInsetsController insetsController = decorView.getWindowInsetsController();
-            if (insetsController != null) {
-                insetsController.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-                insetsController.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
+            applyImmersiveInsets(decorView);
         }
         else {
-            final int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-
-            decorView.setSystemUiVisibility(flags);
-            decorView.setOnSystemUiVisibilityChangeListener((visibility) -> {
-                if ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) decorView.setSystemUiVisibility(flags);
-            });
+            applyImmersiveFlags(decorView);
         }
+    }
+
+    /**
+     * Sticky-immersive for a view that lives in a window we cannot reach
+     * directly (PopupWindow content). Applies to the view's root window.
+     */
+    public static void hideSystemUI(final View view) {
+        if (view == null) return;
+        final View decorView = view.getRootView();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) applyImmersiveInsets(decorView);
+        else applyImmersiveFlags(decorView);
+    }
+
+    private static void applyImmersiveInsets(final View decorView) {
+        final WindowInsetsController insetsController = decorView.getWindowInsetsController();
+        if (insetsController != null) {
+            insetsController.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+            insetsController.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+    }
+
+    private static void applyImmersiveFlags(final View decorView) {
+        final int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+
+        decorView.setSystemUiVisibility(flags);
+        decorView.setOnSystemUiVisibilityChangeListener((visibility) -> {
+            if ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) decorView.setSystemUiVisibility(flags);
+        });
     }
 
     public static boolean isUiThread() {
@@ -206,6 +235,8 @@ public abstract class AppUtils {
 
         popupWindow.setFocusable(true);
         popupWindow.update();
+        // Keep the gesture indicator hidden while a popup is open.
+        hideSystemUI(contentView);
         return popupWindow;
     }
 
