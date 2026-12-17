@@ -22,6 +22,12 @@ done
 echo "boot_completed=$boot"
 adb shell pm wait-for-handler 2>/dev/null || true
 
+# Reference-sized viewport: 1600x720 at 320dpi -> 800x360dp so both rails
+# fit and screenshots line up with the 1600x720 reference captures.
+adb shell wm size 1600x720 >/dev/null
+adb shell wm density 320 >/dev/null
+sleep 2
+
 STEP="install"; echo "Installing $APK ($(du -h "$APK" | cut -f1))"
 echo "device storage: $(adb shell df /data | tail -1)"
 # Push + pm install: streamed adb install hides the real failure reason.
@@ -154,6 +160,38 @@ fi
 echo "app running with pid $pid"
 STEP="permissions"
 dismiss_permission_dialogs
+
+# First launch on a fresh device installs the system/rootfs files behind a
+# progress dialog; wait for it to finish before capturing anything.
+STEP="wait-system-install"
+install_done=0
+for i in $(seq 1 60); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+  if python3 - <<'PY'
+import sys
+try:
+    xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+except Exception:
+    sys.exit(1)
+if 'Installing System' in xml:
+    sys.exit(1)          # still installing
+sys.exit(0 if 'com.oblivion.os:id/BTEmptyCreate' in xml else 1)
+PY
+  then
+    install_done=1
+    break
+  fi
+  # The install dialog can swallow the permission prompt; keep granting.
+  dismiss_permission_dialogs
+  sleep 5
+done
+if [ "$install_done" != "1" ]; then
+  echo "::error::system install did not finish within 300s"
+  exit 1
+fi
+echo "system install complete"
+sleep 3
 
 STEP="shot_containers"; # 1. Containers home: nav rail + list + selected-state launch card.
 shot "01_containers_home.png"
