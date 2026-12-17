@@ -22,11 +22,14 @@ done
 echo "boot_completed=$boot"
 adb shell pm wait-for-handler 2>/dev/null || true
 
-STEP="install"; echo "Installing $APK"
+STEP="install"; echo "Installing $APK ($(du -h "$APK" | cut -f1))"
+echo "device storage: $(adb shell df /data | tail -1)"
+# Push + pm install: streamed adb install hides the real failure reason.
 install_ok=0
 install_out=""
 for i in 1 2 3; do
-  if install_out="$(adb install -r "$APK" 2>&1)"; then
+  adb push "$APK" /data/local/tmp/ui.apk >/dev/null 2>&1 || true
+  if install_out="$(adb shell pm install -r /data/local/tmp/ui.apk 2>&1)"; then
     install_ok=1
     echo "$install_out"
     break
@@ -34,11 +37,14 @@ for i in 1 2 3; do
   echo "install attempt $i failed: $install_out"
   sleep 5
 done
+adb shell rm -f /data/local/tmp/ui.apk >/dev/null 2>&1 || true
 if [ "$install_ok" != "1" ]; then
-  echo "::error::adb install failed after retries: ${install_out}"
+  echo "::error::pm install failed: ${install_out}"
   echo "::error::adb devices: $(adb devices | tr '\n' ' ')"
   exit 1
 fi
+STEP="verify-install"
+adb shell pm list packages | grep -q "package:$PKG" || { echo "::error::package $PKG not installed"; exit 1; }
 
 # Landscape explicitly (the activity also requests landscape itself).
 adb shell settings put system accelerometer_rotation 0
