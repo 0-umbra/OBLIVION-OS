@@ -62,16 +62,15 @@ public final class HomeWallpaperStore {
 
     /** Dim percentage clamped to [MIN_DIM, MAX_DIM], default DEFAULT_DIM. */
     public int getDim() {
-        int dim = backing.getInt(KEY_DIM, DEFAULT_DIM);
-        if (dim < MIN_DIM) return MIN_DIM;
-        if (dim > MAX_DIM) return MAX_DIM;
-        return dim;
+        return clampDim(backing.getInt(KEY_DIM, DEFAULT_DIM));
     }
 
     public void setDim(int dim) {
-        if (dim < MIN_DIM) dim = MIN_DIM;
-        if (dim > MAX_DIM) dim = MAX_DIM;
-        backing.putInt(KEY_DIM, dim);
+        backing.putInt(KEY_DIM, clampDim(dim));
+    }
+
+    public static int clampDim(int dim) {
+        return Math.max(MIN_DIM, Math.min(MAX_DIM, dim));
     }
 
     /** True when a custom wallpaper (image or video) is active. */
@@ -88,7 +87,7 @@ public final class HomeWallpaperStore {
     /** Validates a picked uri + mime type; returns TYPE_* or TYPE_DEFAULT. */
     public static int typeForMime(String mimeType) {
         if (mimeType == null) return TYPE_DEFAULT;
-        String mime = mimeType.toLowerCase();
+        String mime = mimeType.toLowerCase(java.util.Locale.ROOT);
         if (mime.startsWith("image/")) return TYPE_IMAGE;
         if (mime.startsWith("video/")) return TYPE_VIDEO;
         return TYPE_DEFAULT;

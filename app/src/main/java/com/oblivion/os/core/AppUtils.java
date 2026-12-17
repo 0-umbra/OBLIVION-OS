@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Rect;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Environment;
@@ -35,6 +36,9 @@ import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.drawable.DrawableCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.tabs.TabLayout;
@@ -107,6 +111,24 @@ public abstract class AppUtils {
     public static void hideSystemUI(final Window window) {
         if (window == null) return;
         final View decorView = window.getDecorView();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            if (params.layoutInDisplayCutoutMode != mode) {
+                params.layoutInDisplayCutoutMode = mode;
+                window.setAttributes(params);
+            }
+        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false);
@@ -115,6 +137,18 @@ public abstract class AppUtils {
         else {
             applyImmersiveFlags(decorView);
         }
+    }
+
+    /** Keep interactive chrome inside the cutout safe region without insetting its backdrop. */
+    public static void padForDisplayCutout(View controls) {
+        final int left = controls.getPaddingLeft(), top = controls.getPaddingTop();
+        final int right = controls.getPaddingRight(), bottom = controls.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(controls, (view, insets) -> {
+            Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(left + cutout.left, top + cutout.top, right + cutout.right, bottom + cutout.bottom);
+            return insets; // Transient bars are overlays; their toggles must not move the layout.
+        });
+        ViewCompat.requestApplyInsets(controls);
     }
 
     /**
@@ -165,7 +199,7 @@ public abstract class AppUtils {
     public static int getPreferredDialogWidth(Context context) {
         int orientation = context.getResources().getConfiguration().orientation;
         float scale = orientation == Configuration.ORIENTATION_PORTRAIT ? 0.8f : 0.5f;
-        return (int)UnitUtils.dpToPx(UnitUtils.pxToDp(AppUtils.getScreenWidth()) * scale);
+        return Math.round(context.getResources().getDisplayMetrics().widthPixels * scale);
     }
 
     public static Toast showToast(Context context, int textResId) {
@@ -205,7 +239,8 @@ public abstract class AppUtils {
     public static PopupWindow showPopupWindow(View anchor, View contentView, int width, int height) {
         Context context = anchor.getContext();
         PopupWindow popupWindow = new PopupWindow(context);
-        popupWindow.setElevation(5.0f);
+        popupWindow.setElevation(UnitUtils.dpToPx(8));
+        popupWindow.setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.popup_surface));
 
         if (width == 0 && height == 0) {
             int widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
@@ -230,7 +265,7 @@ public abstract class AppUtils {
         popupWindow.setFocusable(false);
         popupWindow.setOutsideTouchable(true);
 
-        popupWindow.update();
+        popupWindow.setClippingEnabled(true);
         popupWindow.showAsDropDown(anchor);
 
         popupWindow.setFocusable(true);

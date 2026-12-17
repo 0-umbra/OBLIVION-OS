@@ -9,6 +9,7 @@ import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.FileUtils;
 import com.oblivion.os.core.GeneralComponents;
 import com.oblivion.os.core.StringUtils;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
 import com.oblivion.os.xserver.XServer;
 
 import java.io.IOException;
@@ -16,78 +17,80 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.UnknownHostException;
+import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
-import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class WinHandler {
     private static final short SERVER_PORT = 7947;
     private static final short CLIENT_PORT = 7946;
-    private DatagramSocket socket;
+    private volatile DatagramSocket socket;
     protected final ByteBuffer sendData = ByteBuffer.allocate(256).order(ByteOrder.LITTLE_ENDIAN);
     protected final ByteBuffer receiveData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
     private final DatagramPacket sendPacket = new DatagramPacket(sendData.array(), sendData.capacity());
     private final DatagramPacket receivePacket = new DatagramPacket(receiveData.array(), receiveData.capacity());
     private final ArrayDeque<Runnable> actions = new ArrayDeque<>();
-    protected boolean initReceived = false;
-    private boolean running = false;
-    private OnGetProcessInfoListener onGetProcessInfoListener;
+    protected volatile boolean initReceived;
+    private volatile boolean running;
+    private boolean closed;
+    private Thread receiveThread;
+    private Thread sendThread;
+    private volatile OnGetProcessInfoListener onGetProcessInfoListener;
     private OnPreExecListener onPreExecListener;
     private InetAddress localhost;
     protected final XServerDisplayActivity activity;
-    private MIDIHandler midiHandler;
+    private volatile MIDIHandler midiHandler;
     public final GamepadHandler gamepadHandler = new GamepadHandler(this);
-    private Callback<String> requestCallback;
+    private volatile Callback<String> requestCallback;
+    private final Object requestLock = new Object();
+    private final Object sendLock = new Object();
+
+    public boolean isReady() { return running && initReceived; }
 
     public WinHandler(XServerDisplayActivity activity) {
         this.activity = activity;
     }
 
     protected boolean sendPacket(int port) {
-        try {
-            int size = sendData.position();
-            if (size == 0) return false;
-            sendPacket.setAddress(localhost);
-            sendPacket.setPort(port);
-            socket.send(sendPacket);
-            return true;
-        }
-        catch (IOException e) {
-            return false;
-        }
+        return sendData.position() > 0 && sendPacket(port, sendData.array());
     }
 
     protected boolean sendPacket(int port, byte[] data) {
-        try {
-            sendPacket.setData(data);
-            sendPacket.setAddress(localhost);
-            sendPacket.setPort(port);
-            socket.send(sendPacket);
-            sendPacket.setData(sendData.array());
-            return true;
-        }
-        catch (IOException e) {
-            return false;
+        DatagramSocket current = socket;
+        if (current == null || !running) return false;
+        synchronized (sendLock) {
+            try {
+                sendPacket.setData(data);
+                sendPacket.setAddress(localhost);
+                sendPacket.setPort(port);
+                current.send(sendPacket);
+                return true;
+            }
+            catch (IOException e) {
+                return false;
+            }
         }
     }
 
     public void exec(final String filename, final String parameters) {
+        byte[] filenameBytes = filename.getBytes(StandardCharsets.UTF_8);
+        byte[] args = parameters == null ? new byte[0] : parameters.getBytes(StandardCharsets.UTF_8);
+        if (filenameBytes.length + args.length > sendData.capacity() - 9) {
+            DiagnosticLog.event(activity, "SESSION", "File launch command exceeds Windows bridge limit");
+            return;
+        }
         addAction(() -> {
             sendData.rewind();
             sendData.put(RequestCodes.EXEC);
-            byte[] filenameBytes = filename.getBytes();
             sendData.putInt(filenameBytes.length);
             sendData.put(filenameBytes);
-            if (parameters != null) {
-                byte[] parametersBytes = parameters.getBytes();
-                sendData.putInt(parametersBytes.length);
-                sendData.put(parametersBytes);
-            }
-            else sendData.putInt(0);
+            sendData.putInt(args.length);
+            sendData.put(args);
             sendPacket(CLIENT_PORT);
         });
     }
@@ -127,8 +130,9 @@ public class WinHandler {
             sendData.put(RequestCodes.LIST_PROCESSES);
             sendData.putInt(0);
 
-            if (!sendPacket(CLIENT_PORT) && onGetProcessInfoListener != null) {
-                onGetProcessInfoListener.onGetProcessInfo(0, 0, null);
+            OnGetProcessInfoListener listener = onGetProcessInfoListener;
+            if (!sendPacket(CLIENT_PORT) && listener != null) {
+                listener.onGetProcessInfo(0, 0, null);
             }
         });
     }
@@ -136,6 +140,7 @@ public class WinHandler {
     public void setProcessAffinity(final String processName, final int affinityMask) {
         addAction(() -> {
             byte[] bytes = processName.getBytes();
+            if (bytes.length > sendData.capacity() - 10) return;
             sendData.rewind();
             sendData.put(RequestCodes.SET_PROCESS_AFFINITY);
             sendData.putInt(9 + bytes.length);
@@ -234,32 +239,38 @@ public class WinHandler {
     }
 
     public String getExecutablePath(final int processId) {
-        AtomicReference<String> pathRef = new AtomicReference<>("");
-        requestCallback = pathRef::set;
-        addAction(() -> {
-            sendData.rewind();
-            sendData.put(RequestCodes.GET_EXECUTABLE_PATH);
-            sendData.putInt(processId);
-            if (!sendPacket(CLIENT_PORT)) {
-                synchronized (requestCallback) {
-                    requestCallback.notify();
-                }
-            }
-        });
-        synchronized (requestCallback) {
+        if (!isReady()) return "";
+        synchronized (requestLock) {
+            AtomicReference<String> path = new AtomicReference<>("");
+            CountDownLatch response = new CountDownLatch(1);
+            requestCallback = value -> {
+                path.set(value);
+                response.countDown();
+            };
+            addAction(() -> {
+                sendData.rewind();
+                sendData.put(RequestCodes.GET_EXECUTABLE_PATH);
+                sendData.putInt(processId);
+                if (!sendPacket(CLIENT_PORT)) response.countDown();
+            });
             try {
-                requestCallback.wait(2000);
+                response.await(2, TimeUnit.SECONDS);
             }
-            catch (InterruptedException e) {}
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            finally {
+                requestCallback = null;
+            }
+            return path.get();
         }
-        requestCallback = null;
-        return pathRef.get();
     }
 
     protected void addAction(Runnable action) {
         synchronized (actions) {
+            if (!running || actions.size() >= 256) return;
             actions.add(action);
-            actions.notify();
+            actions.notifyAll();
         }
     }
 
@@ -277,37 +288,59 @@ public class WinHandler {
         this.onPreExecListener = onPreExecListener;
     }
 
-    private void startSendThread() {
-        Executors.newSingleThreadExecutor().execute(() -> {
+    private void sendLoop() {
+        try {
             while (running) {
+                final Runnable action;
                 synchronized (actions) {
-                    while (initReceived && !actions.isEmpty()) actions.poll().run();
-                    try {
-                        actions.wait();
-                    }
-                    catch (InterruptedException e) {}
+                    while (running && (!initReceived || actions.isEmpty())) actions.wait();
+                    if (!running) break;
+                    action = actions.removeFirst();
                 }
+                action.run();
             }
-        });
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public void stop() {
+        closed = true;
         running = false;
-
-        if (socket != null) {
-            socket.close();
-            socket = null;
-        }
-
+        initReceived = false;
+        if (socket != null) socket.close(); // Unblocks both receive and a pending payload.
         synchronized (actions) {
-            actions.notify();
+            actions.clear();
+            actions.notifyAll();
         }
-
+        Callback<String> pendingRequest = requestCallback;
+        if (pendingRequest != null) pendingRequest.call("");
+        join(receiveThread);
+        join(sendThread);
+        onGetProcessInfoListener = null;
+        onPreExecListener = null;
         if (midiHandler != null) {
             midiHandler.close();
             midiHandler.destroy();
-            midiHandler = null;
         }
+    }
+
+    private void join(Thread thread) {
+        if (thread == null) return;
+        try {
+            thread.join(2200);
+            if (thread.isAlive()) DiagnosticLog.event(activity, "SESSION", thread.getName() + " did not stop in time");
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private int readPayloadLength() {
+        int length = receiveData.getInt();
+        if (length < 0 || length > 65507) throw new IllegalArgumentException("Invalid payload length");
+        return length;
     }
 
     private void handleRequest(byte requestCode, final int port) throws IOException {
@@ -321,7 +354,8 @@ public class WinHandler {
                 break;
             }
             case RequestCodes.GET_PROCESS: {
-                if (onGetProcessInfoListener == null) return;
+                OnGetProcessInfoListener listener = onGetProcessInfoListener;
+                if (listener == null) return;
                 receiveData.position(receiveData.position() + 4);
                 int numProcesses = receiveData.getShort();
                 int index = receiveData.getShort();
@@ -334,7 +368,7 @@ public class WinHandler {
                 receiveData.get(bytes);
                 String name = StringUtils.fromANSIString(bytes);
 
-                onGetProcessInfoListener.onGetProcessInfo(index, numProcesses, new ProcessInfo(pid, name, memoryUsage, affinityMask, wow64Process));
+                listener.onGetProcessInfo(index, numProcesses, new ProcessInfo(pid, name, memoryUsage, affinityMask, wow64Process));
                 break;
             }
             case RequestCodes.GET_GAMEPAD: {
@@ -359,20 +393,22 @@ public class WinHandler {
                 break;
             }
             case RequestCodes.OPEN_URL: {
-                int requestLength = receiveData.getInt();
+                int requestLength = readPayloadLength();
                 byte[] data = new byte[requestLength];
                 socket.receive(new DatagramPacket(data, data.length));
-                FileUtils.openIntent(activity, new String(data));
+                activity.runOnUiThread(() -> {
+                    if (running && !activity.isFinishing() && !activity.isDestroyed()) FileUtils.openIntent(activity, new String(data));
+                });
                 break;
             }
             case RequestCodes.MIDI_OPEN: {
                 boolean isMidiOut = receiveData.get() == 1;
-                if (midiHandler == null) midiHandler = new MIDIHandler(this);
+                MIDIHandler midi = getMIDIhandler();
                 if (isMidiOut) {
-                    midiHandler.open(() -> {
-                        if (midiHandler.init()) {
+                    midi.open(() -> {
+                        if (running && midi.init()) {
                             String soundfont = activity.getPreferences().getString("soundfont", DefaultVersion.SOUNDFONT);
-                            midiHandler.loadSoundFont(GeneralComponents.getDefinitivePath(GeneralComponents.Type.SOUNDFONT, activity, soundfont));
+                            midi.loadSoundFont(GeneralComponents.getDefinitivePath(GeneralComponents.Type.SOUNDFONT, activity, soundfont));
                         }
                     });
                 }
@@ -390,23 +426,19 @@ public class WinHandler {
                 break;
             }
             case RequestCodes.GET_EXECUTABLE_PATH: {
-                int requestLength = receiveData.getInt();
+                int requestLength = readPayloadLength();
                 String path = "";
                 if (requestLength > 0) {
                     byte[] data = new byte[requestLength];
                     socket.receive(new DatagramPacket(data, data.length));
                     path = new String(data, StandardCharsets.UTF_16LE);
                 }
-                if (requestCallback != null) {
-                    synchronized (requestCallback) {
-                        requestCallback.call(path);
-                        requestCallback.notify();
-                    }
-                }
+                Callback<String> callback = requestCallback;
+                if (callback != null) callback.call(path);
                 break;
             }
             case RequestCodes.PRE_EXEC: {
-                int requestLength = receiveData.getInt();
+                int requestLength = readPayloadLength();
                 boolean shouldExit = false;
                 if (requestLength > 0) {
                     byte[] data = new byte[requestLength];
@@ -420,37 +452,50 @@ public class WinHandler {
         }
     }
 
-    public void start() {
+    /** Bind synchronously on the session worker before the guest sends INIT. */
+    public void start() throws IOException {
+        if (closed || running) return;
+        localhost = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+        DatagramSocket server = new DatagramSocket(null);
         try {
-            localhost = InetAddress.getLocalHost();
+            server.bind(new InetSocketAddress(localhost, SERVER_PORT));
+            server.setSoTimeout(1000);
         }
-        catch (UnknownHostException e) {
-            try {
-                localhost = InetAddress.getByName("127.0.0.1");
-            }
-            catch (UnknownHostException ex) {}
+        catch (IOException e) {
+            server.close();
+            throw e;
         }
-
+        socket = server;
         running = true;
-        startSendThread();
-        Executors.newSingleThreadExecutor().execute(() -> {
+        sendThread = new Thread(this::sendLoop, "windows-bridge-send");
+        receiveThread = new Thread(() -> {
             try {
-                socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.bind(new InetSocketAddress((InetAddress)null, SERVER_PORT));
-
                 while (running) {
-                    socket.receive(receivePacket);
-
-                    synchronized (actions) {
-                        receiveData.rewind();
-                        byte requestCode = receiveData.get();
-                        handleRequest(requestCode, receivePacket.getPort());
+                    try {
+                        receivePacket.setLength(receiveData.capacity());
+                        server.receive(receivePacket);
+                        if (!running) break;
+                        receiveData.clear();
+                        receiveData.limit(receivePacket.getLength());
+                        handleRequest(receiveData.get(), receivePacket.getPort());
+                    }
+                    catch (SocketTimeoutException ignored) { /* Idle, or a guest payload did not arrive. */ }
+                    catch (java.nio.BufferUnderflowException | IllegalArgumentException e) {
+                        DiagnosticLog.exception(activity, "SESSION", "Invalid Windows bridge message", e);
                     }
                 }
             }
-            catch (IOException e) {}
-        });
+            catch (IOException e) {
+                if (running) DiagnosticLog.exception(activity, "SESSION", "Windows bridge stopped receiving", e);
+            }
+            finally {
+                running = false;
+                server.close();
+                synchronized (actions) { actions.notifyAll(); }
+            }
+        }, "windows-bridge-receive");
+        sendThread.start();
+        receiveThread.start();
     }
 
     public boolean onGenericMotionEvent(MotionEvent event) {
@@ -461,7 +506,7 @@ public class WinHandler {
         return gamepadHandler.onKeyEvent(event);
     }
 
-    public MIDIHandler getMIDIhandler() {
+    public synchronized MIDIHandler getMIDIhandler() {
         if (midiHandler == null) midiHandler = new MIDIHandler(this);
         return midiHandler;
     }

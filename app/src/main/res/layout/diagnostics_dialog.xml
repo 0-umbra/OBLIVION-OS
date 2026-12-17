@@ -1,28 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="320dp"
-    android:layout_height="240dp"
-    android:orientation="vertical"
-    android:padding="8dp">
-
-    <ScrollView
-        android:id="@+id/DiagnosticLogScrollView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true">
-
-        <HorizontalScrollView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fillViewport="true">
-
-            <TextView
-                android:id="@+id/TVDiagnosticLog"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textIsSelectable="true"
-                android:textSize="11sp" />
-        </HorizontalScrollView>
+    android:layout_width="420dp" android:layout_height="194dp" android:orientation="vertical" android:paddingTop="4dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium" android:letterSpacing="0.14" android:textSize="10sp"
+        android:textColor="?attr/colorSecondaryText" android:text="@string/session_log_label" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="3dp" android:layout_marginBottom="8dp" android:textSize="12sp"
+        android:textColor="?attr/colorSecondaryText" android:text="@string/diagnostics_recent_note" />
+    <ScrollView android:id="@+id/DiagnosticLogScrollView" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:fillViewport="true" android:padding="9dp" android:background="@drawable/surface_card_compact">
+        <TextView android:id="@+id/TVDiagnosticLog" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:fontFamily="monospace" android:textColor="?attr/colorPrimaryText" android:textIsSelectable="true" android:textSize="11sp" />
     </ScrollView>
 </LinearLayout>

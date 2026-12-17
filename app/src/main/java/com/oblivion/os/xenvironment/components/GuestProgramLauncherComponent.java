@@ -2,7 +2,6 @@ package com.oblivion.os.xenvironment.components;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Process;
 import android.util.Log;
 
 import androidx.preference.PreferenceManager;
@@ -27,13 +26,32 @@ import com.oblivion.os.xenvironment.RootFSPathRelocator;
 import java.io.File;
 import java.io.IOException;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
-    private static int pid = -1;
+    private java.lang.Process process;
+    private java.lang.Process sessionWaiter;
+    private static GuestProgramLauncherComponent activeOwner;
+    private LaunchContext launchContext;
+
+    private static final class LaunchContext {
+        final String prefix;
+        final EnvVars environment;
+        final File root;
+
+        LaunchContext(String prefix, EnvVars environment, File root) {
+            this.prefix = prefix;
+            this.environment = environment;
+            this.root = root;
+        }
+
+        java.lang.Process exec(String command, Callback<String> output) throws IOException {
+            return ProcessHelper.startProcess(prefix + command, environment, root, output, "LD_LIBRARY_PATH");
+        }
+    }
     private EnvVars envVars;
     private String box64Preset = Box64Preset.CONSERVATIVE;
     private Callback<Integer> terminationCallback;
@@ -42,26 +60,100 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     @Override
     public void start() {
         synchronized (lock) {
-            stop();
+            if (activeOwner != null) throw new IllegalStateException("A Wine launch is already active");
             Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: extracting box64");
             DiagnosticLog.event(environment.getContext(), "PROCESS", "Preparing Box64 guest launcher");
             extractBox64File();
             relocateRootFSRuntimePaths();
             copyDefaultBox64RCFile();
-            Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: exec guest program");
-            pid = execGuestProgram();
-            Log.d("OBLIVION-Startup", "[startup] GuestProgramLauncher: guest started, pid=" + pid);
-            DiagnosticLog.event(environment.getContext(), "PROCESS", "Box64/Wine guest process started; pid=" + pid);
+            launchContext = prepareLaunch();
+            final java.lang.Process launched;
+            try {
+                launched = launchContext.exec(guestExecutable, limitedOutput());
+            }
+            catch (IOException e) {
+                launchContext = null;
+                throw new IllegalStateException("Could not start Box64/Wine", e);
+            }
+            process = launched;
+            activeOwner = this;
+            DiagnosticLog.event(environment.getContext(), "PROCESS", "Box64/Wine guest process started");
+            ProcessHelper.watchExit(launched, (status) -> {
+                final Callback<Integer> callback;
+                synchronized (lock) {
+                    if (process != launched) return; // A deliberate stop, not a runtime failure.
+                    process = null;
+                    callback = terminationCallback;
+                }
+                DiagnosticLog.event(environment.getContext(), "PROCESS", "Guest launcher exited; exitCode=" + status);
+                if (callback != null) callback.call(status);
+            });
+        }
+    }
+
+    /** A clean exit of the launcher alone does not prove the Wine prefix has stopped. */
+    public void waitForWineSession(Callback<Integer> onExit) throws IOException {
+        synchronized (lock) {
+            if (launchContext == null || sessionWaiter != null) return;
+            if (activeOwner != null && activeOwner != this) throw new IllegalStateException("Another guest owns the runtime");
+            java.lang.Process waiter = launchContext.exec("wineserver -w", limitedOutput());
+            sessionWaiter = waiter;
+            activeOwner = this;
+            ProcessHelper.watchExit(waiter, status -> {
+                synchronized (lock) {
+                    if (sessionWaiter != waiter) return;
+                    sessionWaiter = null;
+                    // Retain ownership until the Activity shuts the session down.
+                }
+                onExit.call(status);
+            });
+        }
+    }
+
+    /** End only this prefix before tearing down X/audio. Must run off the UI thread. */
+    public void shutdownWineSession(boolean graceful) {
+        LaunchContext launch;
+        synchronized (lock) {
+            if (activeOwner != null && activeOwner != this) return;
+            launch = launchContext;
+        }
+        if (launch == null) return;
+        if (graceful) runShutdownCommand(launch, "wine wineboot -s", 4);
+        runShutdownCommand(launch, "wineserver -k", 2);
+        runShutdownCommand(launch, "wineserver -w", 2);
+    }
+
+    private void runShutdownCommand(LaunchContext launch, String command, int seconds) {
+        try {
+            java.lang.Process shutdown = launch.exec(command, limitedOutput());
+            if (shutdown.waitFor(seconds, TimeUnit.SECONDS)) {
+                DiagnosticLog.event(environment.getContext(), "SESSION", command + "; exitCode=" + shutdown.exitValue());
+            }
+            else {
+                shutdown.destroyForcibly();
+                DiagnosticLog.event(environment.getContext(), "SESSION", command + " timed out");
+            }
+        }
+        catch (IOException e) {
+            DiagnosticLog.exception(environment.getContext(), "SESSION", "Could not run " + command, e);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
     @Override
     public void stop() {
         synchronized (lock) {
-            if (pid != -1) {
-                Process.killProcess(pid);
-                pid = -1;
-            }
+            if (activeOwner == this) activeOwner = null;
+            java.lang.Process launched = process;
+            java.lang.Process waiter = sessionWaiter;
+            process = null;
+            sessionWaiter = null;
+            launchContext = null;
+            terminationCallback = null;
+            if (waiter != null) waiter.destroyForcibly();
+            if (launched != null) launched.destroyForcibly();
         }
     }
 
@@ -97,7 +189,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         this.box64Preset = box64Preset;
     }
 
-    private int execGuestProgram() {
+    private LaunchContext prepareLaunch() {
         RootFS rootFS = environment.getRootFS();
         File rootDir = rootFS.getRootDir();
 
@@ -150,41 +242,27 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         logLaunchDiagnostics(context, rootFS, envVars, box64File, loaderFile,
                 arm64LibraryDirectory, reexecWrapper);
 
-        String command = Box64LaunchHelper.buildLaunchCommand(
-                loaderFile, arm64LibraryDirectory, box64File, reexecWrapper, guestExecutable);
+        String prefix = Box64LaunchHelper.buildLaunchCommand(
+                loaderFile, arm64LibraryDirectory, box64File, reexecWrapper, "");
         int environmentVariableCount = 0;
         for (String ignored : envVars) environmentVariableCount++;
-
         DiagnosticLog.event(context, "PROCESS",
-                "Launching Box64/Wine guest process; command=" + command
+                "Launching Box64/Wine guest process; command=" + prefix + guestExecutable
                         + "; workingDirectory=rootfs; environmentVariableCount=" + environmentVariableCount);
+        return new LaunchContext(prefix, envVars, rootDir);
+    }
 
+    private Callback<String> limitedOutput() {
         final int outputLimit = 200;
         AtomicInteger outputLineCount = new AtomicInteger();
-        int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
-            DiagnosticLog.event(context, "PROCESS", "Box64/Wine guest process exited; exitCode=" + status);
-            synchronized (lock) {
-                pid = -1;
-            }
-            if (terminationCallback != null) terminationCallback.call(status);
-        }, (line) -> {
+        Context context = environment.getContext().getApplicationContext();
+        return line -> {
             int lineNumber = outputLineCount.getAndIncrement();
-            if (lineNumber < outputLimit) {
-                DiagnosticLog.event(context, "PROCESS OUTPUT", line);
-            }
+            if (lineNumber < outputLimit) DiagnosticLog.event(context, "PROCESS OUTPUT", line);
             else if (lineNumber == outputLimit) {
                 DiagnosticLog.event(context, "PROCESS OUTPUT", "Output capture limit reached; further process output omitted");
             }
-        }, "LD_LIBRARY_PATH");
-
-        if (guestPid == -1) {
-            DiagnosticLog.event(context, "PROCESS",
-                    "Box64/Wine guest process failed to start; command=" + command
-                            + "; workingDirectory=rootfs; environmentVariableCount=" + environmentVariableCount);
-            throw new RuntimeException("Guest process failed to start: " + command);
-        }
-
-        return guestPid;
+        };
     }
 
     private File createBox64ReexecWrapper(File loaderFile, File arm64LibraryDirectory,
@@ -368,33 +446,4 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.put("BOX64_RCFILE", box64RCFile.getPath());
     }
 
-    @Override
-    public void onPause() {
-        synchronized (lock) {
-            if (pid != -1) {
-                List<ProcessHelper.PStat> processes = ProcessHelper.getChildProcesses();
-                for (int i = processes.size()-1; i >= 0; i--) {
-                    ProcessHelper.PStat process = processes.get(i);
-                    if (process.guestProcess && process.state != ProcessHelper.PState.STOPPED) {
-                        ProcessHelper.suspendProcess(process.pid);
-                    }
-                }
-            }
-        }
-    }
-
-    @Override
-    public void onResume() {
-        synchronized (lock) {
-            if (pid != -1) {
-                List<ProcessHelper.PStat> processes = ProcessHelper.getChildProcesses();
-                for (int i = 0; i < processes.size(); i++) {
-                    ProcessHelper.PStat process = processes.get(i);
-                    if (process.guestProcess && process.state == ProcessHelper.PState.STOPPED) {
-                        ProcessHelper.resumeProcess(process.pid);
-                    }
-                }
-            }
-        }
-    }
 }

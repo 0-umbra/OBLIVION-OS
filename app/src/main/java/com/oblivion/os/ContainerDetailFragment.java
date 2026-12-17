@@ -74,35 +74,50 @@ import java.util.List;
 
 public class ContainerDetailFragment extends Fragment {
     private ContainerManager manager;
-    private final int containerId;
+    private int containerId;
     private Container container;
     private PreloaderDialog preloaderDialog;
     private Callback<String> openDirectoryCallback;
+    private final androidx.activity.result.ActivityResultLauncher<String[]> guestWallpaperPicker = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(), uri -> {
+                View view = getView();
+                if (uri != null && view != null) ((ImagePickerView)view.findViewById(R.id.IPVDesktopBackgroundImage)).stage(uri);
+            });
 
     public ContainerDetailFragment() {
         this(0);
     }
 
     public ContainerDetailFragment(int containerId) {
-        this.containerId = containerId;
+        Bundle args = new Bundle();
+        args.putInt("container_id", containerId);
+        setArguments(args);
     }
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(false);
+        containerId = getArguments() == null ? 0 : getArguments().getInt("container_id");
         preloaderDialog = new PreloaderDialog(getActivity());
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         if (requestCode == MainActivity.OPEN_DIRECTORY_REQUEST_CODE && resultCode == Activity.RESULT_OK) {
-            if (data != null) {
+            if (data != null && data.getData() != null) {
                 String path = FileUtils.getFilePathFromUri(data.getData());
                 if (path != null && openDirectoryCallback != null) openDirectoryCallback.call(path);
             }
-            openDirectoryCallback = null;
         }
+        if (requestCode == MainActivity.OPEN_DIRECTORY_REQUEST_CODE) openDirectoryCallback = null;
+    }
+
+    @Override
+    public void onDestroyView() {
+        openDirectoryCallback = null;
+        if (preloaderDialog != null) preloaderDialog.close();
+        super.onDestroyView();
     }
 
     @Override
@@ -211,6 +226,15 @@ public class ContainerDetailFragment extends Fragment {
                 return;
             }
 
+            ImagePickerView imagePicker = view.findViewById(R.id.IPVDesktopBackgroundImage);
+            if (imagePicker.isLoading()) {
+                AppUtils.showToast(context, R.string.wallpaper_working);
+                return;
+            }
+            if (containerId > 0 && (container == null || !container.getRootDir().isDirectory())) {
+                AppUtils.showToast(context, R.string.container_not_found);
+                return;
+            }
             try {
                 String screenSize = getScreenSize(view);
                 String envVars = envVarsView.getEnvVars();
@@ -229,7 +253,13 @@ public class ContainerDetailFragment extends Fragment {
                 String box64Preset = Box64PresetManager.getSpinnerSelectedId(sBox64Preset);
                 String desktopTheme = getDesktopTheme(view);
 
+                File staged = imagePicker.getStagedFile();
+                boolean useStaged = staged != null && new WineThemeManager.ThemeInfo(desktopTheme).wallpaperId.equals("user-wallpaper");
                 if (isEditMode()) {
+                    if (useStaged && !WineThemeManager.installUserWallpaper(staged, container)) {
+                        AppUtils.showToast(context, R.string.guest_wallpaper_failed);
+                        return;
+                    }
                     container.setName(name);
                     container.setScreenSize(screenSize);
                     container.setEnvVars(envVars);
@@ -282,10 +312,14 @@ public class ContainerDetailFragment extends Fragment {
 
                     confirmButton.setEnabled(false);
                     preloaderDialog.show(R.string.creating_container);
-                    manager.createContainerAsync(data, (container) -> {
+                    manager.createContainerAsync(data, useStaged ? imagePicker.takeStagedFile() : null, (container) -> {
+                        if (getView() != view || !isAdded()) return;
                         if (container != null) {
                             this.container = container;
                             saveWineRegistryKeys(view);
+                            if (useStaged && !WineThemeManager.getUserWallpaperFile(container).isFile()) {
+                                AppUtils.showToast(context, R.string.guest_wallpaper_failed);
+                            }
                         }
                         preloaderDialog.close();
                         confirmButton.setEnabled(true);
@@ -318,12 +352,7 @@ public class ContainerDetailFragment extends Fragment {
     }
 
     private void closeEditor() {
-        if (getParentFragmentManager().getBackStackEntryCount() > 0) {
-            getParentFragmentManager().popBackStack();
-        }
-        else if (getActivity() instanceof MainActivity) {
-            ((MainActivity)getActivity()).showFragment(new ContainersFragment());
-        }
+        if (getActivity() instanceof MainActivity) ((MainActivity)getActivity()).onBackPressed();
     }
 
     private void saveWineRegistryKeys(View view) {
@@ -359,7 +388,11 @@ public class ContainerDetailFragment extends Fragment {
         RadioGroup rgDesktopTheme = view.findViewById(R.id.RGDesktopTheme);
         rgDesktopTheme.check(desktopTheme.theme == WineThemeManager.Theme.LIGHT ? R.id.RBLight : R.id.RBDark);
         final ImagePickerView ipvDesktopBackgroundImage = view.findViewById(R.id.IPVDesktopBackgroundImage);
-        ipvDesktopBackgroundImage.setSelectedSource(desktopTheme.wallpaperId);
+        ipvDesktopBackgroundImage.configure(desktopTheme.wallpaperId,
+                container == null ? null : WineThemeManager.getUserWallpaperFile(container), () -> {
+                    try { guestWallpaperPicker.launch(new String[]{"image/*"}); }
+                    catch (android.content.ActivityNotFoundException e) { AppUtils.showToast(context, R.string.open_android_file_explorer); }
+                });
         final ColorPickerView cpvDesktopBackgroundColor = view.findViewById(R.id.CPVDesktopBackgroundColor);
         cpvDesktopBackgroundColor.setColor(desktopTheme.backgroundColor);
 
@@ -430,8 +463,17 @@ public class ContainerDetailFragment extends Fragment {
         if (type == WineThemeManager.BackgroundType.IMAGE) {
             String selectedSource = ipvDesktopBackgroundImage.getSelectedSource();
             String wallpaperId = !selectedSource.equals(WineThemeManager.DEFAULT_WALLPAPER_ID) && selectedSource.startsWith("wallpaper-") ? selectedSource : "0";
-            File userWallpaperFile = WineThemeManager.getUserWallpaperFile(getContext());
-            desktopTheme += ","+(userWallpaperFile.isFile() && selectedSource.equals("user-wallpaper") ? userWallpaperFile.lastModified() : wallpaperId);
+            File image = ipvDesktopBackgroundImage.getStagedFile();
+            if (image == null && container != null) image = WineThemeManager.getUserWallpaperFile(container);
+            if (selectedSource.equals("user-wallpaper")) {
+                // Keep legacy custom tokens on unrelated edits, even if their file is currently missing.
+                if (image != null && image.isFile()) wallpaperId = Long.toString(image.lastModified());
+                else if (container != null && new WineThemeManager.ThemeInfo(container.getDesktopTheme()).wallpaperId.equals("user-wallpaper")) {
+                    String old = container.getDesktopTheme();
+                    wallpaperId = old.substring(old.lastIndexOf(',') + 1);
+                }
+            }
+            desktopTheme += "," + wallpaperId;
         }
         return desktopTheme;
     }

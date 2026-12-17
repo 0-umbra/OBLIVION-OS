@@ -92,7 +92,10 @@ public class WindowManager extends XResourceManager {
         window.sendEvent(Event.STRUCTURE_NOTIFY, new DestroyNotify(window, window));
         parent.sendEvent(Event.SUBSTRUCTURE_NOTIFY, new DestroyNotify(parent, window));
         windows.remove(window.id);
-        if (window.isInputOutput()) drawableManager.removeDrawable(window.getContent().id);
+        if (window.isInputOutput()) {
+            com.oblivion.os.xserver.extensions.XComposite.detachRedirect(window);
+            drawableManager.removeDrawable(window.getContent().id);
+        }
         triggerOnFreeResourceListener(window);
         if (window == focusedWindow) revertFocus();
         parent.removeChild(window);

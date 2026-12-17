@@ -47,7 +47,9 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
+        AppUtils.hideSystemUI(this);
         setContentView(R.layout.external_controller_bindings_activity);
+        AppUtils.padForDisplayCutout(findViewById(android.R.id.content));
 
         Intent intent = getIntent();
         int profileId = intent.getIntExtra("profile_id", 0);
@@ -77,6 +79,12 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
         recyclerView.addItemDecoration(itemDecoration);
         recyclerView.setAdapter(adapter = new ControllerBindingsAdapter());
         updateEmptyTextView();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) AppUtils.hideSystemUI(this);
     }
 
     @Override

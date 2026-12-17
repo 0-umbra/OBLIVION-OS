@@ -179,8 +179,7 @@ public abstract class WineUtils {
         }
     }
 
-    public static void updateWineprefix(Context context, final Callback<Integer> terminationCallback) {
-        RootFS rootFS = RootFS.find(context);
+    public static XEnvironment createWineprefixUpdate(Context context, RootFS rootFS, final Callback<Integer> terminationCallback) {
         final File rootDir = rootFS.getRootDir();
         File tmpDir = rootFS.getTmpDir();
         if (!tmpDir.isDirectory()) tmpDir.mkdir();
@@ -195,12 +194,13 @@ public abstract class WineUtils {
         GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setGuestExecutable("wine wineboot -u");
-        guestProgramLauncherComponent.setTerminationCallback((status) -> {
-            FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "disable\n");
-            if (terminationCallback != null) terminationCallback.call(status);
-        });
+        guestProgramLauncherComponent.setTerminationCallback(terminationCallback);
         environment.addComponent(guestProgramLauncherComponent);
-        environment.startEnvironmentComponents();
+        return environment;
+    }
+
+    public static void markWineprefixUpdated(RootFS rootFS) {
+        FileUtils.writeString(new File(rootFS.getRootDir(), RootFS.WINEPREFIX+"/.update-timestamp"), "disable\n");
     }
 
     public static boolean isWineprefixWasUpdated(Container container) {

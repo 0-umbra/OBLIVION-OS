@@ -26,12 +26,13 @@ public class DiagnosticsDialog extends ContentDialog {
 
     public DiagnosticsDialog(@NonNull Context context) {
         super(context, R.layout.diagnostics_dialog);
-        setIcon(R.drawable.icon_debug);
+        enableBackButton();
         setTitle(R.string.diagnostics);
 
         logTextView = findViewById(R.id.TVDiagnosticLog);
         scrollView = findViewById(R.id.DiagnosticLogScrollView);
         findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        findViewById(R.id.BTConfirm).setVisibility(View.GONE);
 
         LinearLayout bottomBarPanel = findViewById(R.id.LLBottomBarPanel);
         bottomBarPanel.setVisibility(View.VISIBLE);
@@ -40,6 +41,10 @@ public class DiagnosticsDialog extends ContentDialog {
         toolbar.findViewById(R.id.BTDiagnosticsExport).setOnClickListener((view) -> exportLog());
         bottomBarPanel.addView(toolbar);
 
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
         refresh();
     }
 

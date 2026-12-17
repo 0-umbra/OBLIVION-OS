@@ -1,7 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Active rail icon/label = moon white on the slate pill; idle = the
-     theme's primary text colour so it stays legible in both themes. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_selected="true" android:color="@color/oblivion_moon" />
-    <item android:color="?attr/colorPrimaryText" />
+    <item android:state_selected="true" android:color="@color/oblivion_ink" />
+    <item android:color="#E2E5FC" />
 </selector>

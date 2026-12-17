@@ -17,6 +17,8 @@ import com.oblivion.os.R;
 public class AboutDialog extends ContentDialog {
     public AboutDialog(Context context) {
         super(context, R.layout.about_dialog);
+        setTitle(R.string.about);
+        enableBackButton();
         findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
 
         try {

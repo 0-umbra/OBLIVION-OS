@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.TextView;
 
 import com.oblivion.os.R;
+import com.oblivion.os.core.FileUtils;
 
 /**
  * Open-source licenses / legal notices screen.
@@ -21,6 +22,8 @@ import com.oblivion.os.R;
 public class LegalNoticesDialog extends ContentDialog {
     public LegalNoticesDialog(Context context) {
         super(context, R.layout.legal_notices_dialog);
+        setTitle(R.string.legal_notices);
+        enableBackButton();
         findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
 
         // Upstream copyright + license, then OBLIVION OS's own obligation.
@@ -42,6 +45,7 @@ public class LegalNoticesDialog extends ContentDialog {
 
         String creditsAndThirdPartyAppsHTML = String.join("<br />",
             "GLIBC Patches by (<a href=\"https://github.com/termux-pacman/glibc-packages\">Termux Pacman</a>)",
+            "WFM (Winlator File Manager), <a href=\"https://github.com/brunodev85/wfm\">BrunoSX</a>, MIT License",
             "Wine (<a href=\"https://www.winehq.org\">winehq.org</a>)",
             "Box86/Box64 by <a href=\"https://github.com/ptitSeb\">ptitseb</a>",
             "Mesa (Turnip/Zink/VirGL) (<a href=\"https://www.mesa3d.org\">mesa3d.org</a>)",
@@ -55,5 +59,8 @@ public class LegalNoticesDialog extends ContentDialog {
         TextView tvCreditsAndThirdPartyApps = findViewById(R.id.TVCreditsAndThirdPartyApps);
         tvCreditsAndThirdPartyApps.setText(Html.fromHtml(creditsAndThirdPartyAppsHTML, Html.FROM_HTML_MODE_LEGACY));
         tvCreditsAndThirdPartyApps.setMovementMethod(LinkMovementMethod.getInstance());
+        String notice = FileUtils.readString(context, "file_explorer_notice.txt");
+        int license = notice.indexOf("MIT License");
+        if (license >= 0) ((TextView)findViewById(R.id.TVWfmLicense)).setText(notice.substring(license));
     }
 }

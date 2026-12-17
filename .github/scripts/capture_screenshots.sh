@@ -193,28 +193,63 @@ fi
 echo "system install complete"
 sleep 3
 
-STEP="shot_containers"; # 1. Containers home: nav rail + list + selected-state launch card.
-shot "01_containers_home.png"
+# Populate one real container configuration on the emulator, without starting Wine.
+# Waiting for the resulting Launch button also checks return navigation from the editor.
+STEP="create_container"; tap_id "BTEmptyCreate"
+tap_id "BTConfirm"
+for i in $(seq 1 24); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+  if grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml; then break; fi
+  sleep 2
+done
+grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml
+STEP="shot_containers"; shot "01_containers_home.png"
 
-# 2. Navigation transition to Shortcuts (rail active state changes).
+STEP="container_menu"; tap_id "BTMenu"
+adb shell input keyevent KEYCODE_BACK
 STEP="nav_shortcuts"; tap_id "RailShortcuts"
 shot "02_navigation_shortcuts.png"
-
-# 3. Settings with the category rail (Mouse section).
+STEP="nav_controls"; tap_id "RailInputControls"
 STEP="nav_settings"; tap_id "RailSettings"
 shot "03_settings_mouse.png"
-
-# 4. Wallpaper category: preview + choose/restore + dim.
 STEP="nav_wallpaper"; tap_id "RailWallpaper"
 shot "04_settings_wallpaper.png"
+STEP="wallpaper_preview"; tap_id "BTWallpaperPreview"
+tap_id "BTDialogBack"
 
-# 5. About dialog (product page + open-source licenses button).
+# About -> Legal -> Back -> About -> Back must leave the same Wallpaper panel.
 STEP="nav_about"; tap_id "RailAbout"
 shot "05_about.png"
-
-# 6. Legal notices: upstream attribution + credits preserved.
 STEP="open_legal"; tap_id "BTOpenLicenses"
 shot "06_legal_notices.png"
+tap_id "BTDialogBack"
+tap_id "BTDialogBack"
+STEP="back_to_wallpaper"; tap_id "BTWallpaperPreview"
+tap_id "BTDialogBack"
 
+STEP="nav_diagnostics"; tap_id "RailDiagnostics"
+shot "07_diagnostics.png"
+tap_id "BTDialogBack"
+STEP="back_again"; tap_id "BTWallpaperPreview"
+tap_id "BTDialogBack"
+
+# Exercise another landscape viewport and a system cutout overlay when present.
+STEP="narrow_landscape"; adb shell wm size 1280x640
+sleep 3
+cutout=com.android.internal.display.cutout.emulation.tall
+if adb shell cmd overlay list | grep -q "$cutout"; then
+  adb shell cmd overlay enable "$cutout"
+  sleep 3
+fi
+tap_id "RailContainers"
+shot "08_landscape_cutout.png"
+adb shell cmd overlay disable "$cutout" >/dev/null 2>&1 || true
+STEP="no_launcher_crash"
+adb shell pidof "$PKG"
+if adb logcat -b crash -d | grep -F "Process: $PKG,"; then
+  echo "::error::App crash captured by Android"
+  exit 1
+fi
 echo "Done:"
 ls -la "$OUT"

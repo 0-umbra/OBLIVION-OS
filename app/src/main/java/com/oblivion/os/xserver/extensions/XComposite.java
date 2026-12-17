@@ -85,13 +85,20 @@ public class XComposite extends Extension {
         Window window = xServer.windowManager.getWindow(windowId);
         if (window == null) throw new BadWindow(windowId);
 
-        Window oldParent = (Window)window.getTag("compositeRedirectParent");
-        if (oldParent == null) throw new BadValue(windowId);
-
-        window.removeTag("compositeRedirectParent");
+        if (!detachRedirect(window)) throw new BadValue(windowId);
         window.getContent().setOffscreenStorage(false);
-        oldParent.getContent().setChildDrawable(null);
         xServer.windowManager.triggerOnChangeWindowZOrder(window);
+    }
+
+    /** The window and drawable locks must be held, including on client disconnect. */
+    public static boolean detachRedirect(Window window) {
+        Window oldParent = (Window) window.getTag("compositeRedirectParent");
+        if (oldParent == null) return false;
+        window.removeTag("compositeRedirectParent");
+        Drawable content = oldParent.getContent();
+        ChildDrawable child = content.getChildDrawable();
+        if (child != null && child.drawable == window.getContent()) content.setChildDrawable(null);
+        return true;
     }
 
     @Override

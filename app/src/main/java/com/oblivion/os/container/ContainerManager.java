@@ -6,6 +6,7 @@ import android.os.Handler;
 import com.oblivion.os.R;
 import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.WineThemeManager;
 import com.oblivion.os.core.TarCompressorUtils;
 import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.xenvironment.RootFS;
@@ -71,12 +72,17 @@ public class ContainerManager {
         FileUtils.symlink(RootFS.USER+"-"+container.id, file.getPath());
     }
 
-    public void createContainerAsync(final JSONObject data, Callback<Container> callback) {
+    public void createContainerAsync(final JSONObject data, File guestWallpaper, Callback<Container> callback) {
         final Handler handler = new Handler();
-        Executors.newSingleThreadExecutor().execute(() -> {
-            final Container container = createContainer(data);
-            handler.post(() -> callback.call(container));
-        });
+        new Thread(() -> {
+            try {
+                final Container container = createContainer(data, guestWallpaper);
+                handler.post(() -> callback.call(container));
+            }
+            finally {
+                if (guestWallpaper != null) guestWallpaper.delete();
+            }
+        }, "container-create").start();
     }
 
     public void duplicateContainerAsync(Container container, Runnable callback) {
@@ -95,7 +101,7 @@ public class ContainerManager {
         });
     }
 
-    private Container createContainer(JSONObject data) {
+    private Container createContainer(JSONObject data, File guestWallpaper) {
         try {
             int id = maxContainerId + 1;
             data.put("id", id);
@@ -115,6 +121,10 @@ public class ContainerManager {
                 return null;
             }
 
+            if (guestWallpaper != null && !WineThemeManager.installUserWallpaper(guestWallpaper, container)) {
+                String theme = container.getDesktopTheme();
+                container.setDesktopTheme(theme.substring(0, theme.lastIndexOf(',') + 1) + "0");
+            }
             container.saveData();
             maxContainerId++;
             containers.add(container);

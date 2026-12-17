@@ -53,7 +53,7 @@ public final class DiagnosticLog {
 
     public static String read(Context context) {
         try {
-            String content = getStore(context).readAll();
+            String content = getStore(context).readRecent(16 * 1024);
             return content.isEmpty() ? "No diagnostic events have been recorded." : content;
         }
         catch (Throwable failure) {

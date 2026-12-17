@@ -1,11 +1,9 @@
 package com.oblivion.os.core;
 
-import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
 
 import com.oblivion.os.MainActivity;
-import com.oblivion.os.R;
 import com.oblivion.os.box64.Box64Preset;
 import com.oblivion.os.container.Container;
 import com.oblivion.os.xenvironment.RootFS;
@@ -21,7 +19,6 @@ import java.util.regex.Pattern;
 
 public abstract class WineInstaller {
     public static void generateWineprefix(WineInfo wineInfo, XEnvironment environment) {
-        Activity activity = (Activity)environment.getContext();
         RootFS rootFS = environment.getRootFS();
         final File rootDir = rootFS.getRootDir();
         final File installedWineDir = rootFS.getInstalledWineDir();
@@ -38,45 +35,34 @@ public abstract class WineInstaller {
         guestProgramLauncherComponent.setBox64Preset(Box64Preset.STABILITY);
         guestProgramLauncherComponent.setGuestExecutable("wine explorer /desktop=shell,"+ Container.DEFAULT_SCREEN_SIZE+" C:\\windows\\system32\\winecfg.exe");
 
-        final PreloaderDialog preloaderDialog = new PreloaderDialog(activity);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> Executors.newSingleThreadExecutor().execute(() -> {
-            if (status > 0) {
-                AppUtils.showToast(activity, R.string.unable_to_install_wine);
-                FileUtils.delete(new File(installedWineDir, "/preinstall"));
-                AppUtils.restartApplication(activity);
-                return;
-            }
+    }
 
-            preloaderDialog.showOnUiThread(R.string.finishing_installation);
-            FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "disable\n");
-
+    /** Called by the session worker after Wine and X have stopped. Only touches installer staging. */
+    public static boolean finishWineprefixInstall(WineInfo wineInfo, RootFS rootFS, boolean generated) {
+        File rootDir = rootFS.getRootDir();
+        File installedWineDir = rootFS.getInstalledWineDir();
+        try {
+            if (!generated) return false;
+            WineUtils.markWineprefixUpdated(rootFS);
             File userDir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/users/xuser");
             File[] userFiles = userDir.listFiles();
             if (userFiles != null) {
                 for (File userFile : userFiles) {
-                    if (FileUtils.isSymlink(userFile)) {
-                        String path = userFile.getPath();
-                        userFile.delete();
-                        (new File(path)).mkdirs();
-                    }
+                    if (FileUtils.isSymlink(userFile) && userFile.delete()) userFile.mkdirs();
                 }
             }
-
-            File containerPatternFile = new File(installedWineDir, "/preinstall/container-pattern-"+wineInfo.fullVersion()+".tzst");
-            TarCompressorUtils.compress(TarCompressorUtils.Type.ZSTD, new File(rootDir, RootFS.WINEPREFIX), containerPatternFile, MainActivity.CONTAINER_PATTERN_COMPRESSION_LEVEL);
-
-            if (!containerPatternFile.renameTo(new File(installedWineDir, containerPatternFile.getName())) ||
-                    !(new File(wineInfo.path)).renameTo(new File(installedWineDir, wineInfo.identifier()))) {
-                containerPatternFile.delete();
-            }
-
+            File pattern = new File(installedWineDir, "/preinstall/container-pattern-"+wineInfo.fullVersion()+".tzst");
+            TarCompressorUtils.compress(TarCompressorUtils.Type.ZSTD, new File(rootDir, RootFS.WINEPREFIX), pattern,
+                    MainActivity.CONTAINER_PATTERN_COMPRESSION_LEVEL);
+            File installedPattern = new File(installedWineDir, pattern.getName());
+            if (!pattern.isFile() || !pattern.renameTo(installedPattern)) return false;
+            if (new File(wineInfo.path).renameTo(new File(installedWineDir, wineInfo.identifier()))) return true;
+            installedPattern.delete();
+            return false;
+        }
+        finally {
             FileUtils.delete(new File(installedWineDir, "/preinstall"));
-
-            preloaderDialog.closeOnUiThread();
-            AppUtils.RestartApplicationOptions options = new AppUtils.RestartApplicationOptions();
-            options.selectedMenuItemId = R.id.menu_item_settings;
-            AppUtils.restartApplication(activity, options);
-        }));
+        }
     }
 
     public static void extractWineFileForInstallAsync(Context context, Uri uri, Callback<File> callback) {
@@ -167,11 +153,20 @@ public abstract class WineInstaller {
         GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
         guestProgramLauncherComponent.setGuestExecutable(wineBinPath+" --version");
         guestProgramLauncherComponent.setTerminationCallback((status) -> {
-            callback.call(wineInfoRef.get());
+            environment.stopEnvironmentComponents();
             ProcessHelper.removeDebugCallback(debugCallback);
+            callback.call(status == 0 ? wineInfoRef.get() : null);
         });
         environment.addComponent(guestProgramLauncherComponent);
-        environment.startEnvironmentComponents();
+        try {
+            environment.startEnvironmentComponents(() -> false);
+        }
+        catch (RuntimeException | LinkageError e) {
+            environment.stopEnvironmentComponents();
+            ProcessHelper.removeDebugCallback(debugCallback);
+            com.oblivion.os.core.diagnostics.DiagnosticLog.exception(context, "WINE CHECK", "Wine version probe failed", e);
+            callback.call(null);
+        }
     }
 
     public static ArrayList<WineInfo> getInstalledWineInfos(Context context) {

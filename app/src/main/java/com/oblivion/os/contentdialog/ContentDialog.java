@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.util.SparseBooleanArray;
 import android.view.LayoutInflater;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -55,7 +56,13 @@ public class ContentDialog extends Dialog {
             dismiss();
         });
 
-        setContentView(contentView);
+        FrameLayout safeRegion = new FrameLayout(context);
+        int gutter = (int)com.oblivion.os.core.UnitUtils.dpToPx(12);
+        safeRegion.setPadding(gutter, gutter, gutter, gutter);
+        safeRegion.addView(contentView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        AppUtils.padForDisplayCutout(safeRegion);
+        setContentView(safeRegion);
     }
 
     private static int getDialogTheme(Context context) {
@@ -76,6 +83,13 @@ public class ContentDialog extends Dialog {
     public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
         if (hasWindowFocus) AppUtils.hideSystemUI(getWindow());
+    }
+
+    public void enableBackButton() {
+        View back = findViewById(R.id.BTDialogBack);
+        back.setVisibility(View.VISIBLE);
+        back.setOnClickListener(v -> dismiss());
+        findViewById(R.id.LLTitleBar).setVisibility(View.VISIBLE);
     }
 
     public View getContentView() {

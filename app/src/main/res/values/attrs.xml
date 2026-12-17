@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <attr name="glassTop" format="color" />
+    <attr name="glassBottom" format="color" />
+    <attr name="glassEdge" format="color" />
+    <attr name="glassSelectedTop" format="color" />
     <attr name="value" format="float" />
     <attr name="minValue" format="integer|float" />
     <attr name="maxValue" format="integer|float" />
