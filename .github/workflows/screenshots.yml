@@ -3,8 +3,8 @@
 # Settings, Wallpaper section, About + Legal notices) for review against
 # the reference screenshots.
 #
-# Runs on an arm64 macOS runner because the APK ships arm64-v8a native
-# libraries only — an x86_64 emulator cannot install it.
+# Builds a UI-only APK (-PuiScreenshotsBuild: no native libraries) so it
+# installs on the x86_64 emulator; launcher screens never load native code.
 # Separate from the build workflow so APK CI stays independent.
 name: UI Screenshots
 on:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   screenshots:
-    runs-on: macos-14
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,14 +33,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+      # KVM is required for a hardware-accelerated emulator on the runner.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
-      - name: Run screenshots on Android 13 arm64 emulator
+      - name: Build UI-only debug APK (installable on x86_64)
+        run: ./gradlew :app:assembleDebug -PuiScreenshotsBuild
+
+      - name: Run screenshots on Android 13 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
-          arch: arm64-v8a
+          arch: x86_64
           target: google_apis
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
