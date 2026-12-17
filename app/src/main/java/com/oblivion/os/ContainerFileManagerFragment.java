@@ -194,11 +194,11 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
         ActionBar actionBar = activity.getSupportActionBar();
 
         if (!folderStack.isEmpty()) {
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
             actionBar.setTitle(getCurrentWorkingPath());
         }
         else {
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
+            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_menu);
             actionBar.setTitle(getHomeTitle());
         }
     }

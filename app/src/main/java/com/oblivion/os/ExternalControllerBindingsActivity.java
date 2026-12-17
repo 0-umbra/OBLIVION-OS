@@ -66,7 +66,7 @@ public class ExternalControllerBindingsActivity extends AppCompatActivity {
 
         ActionBar actionBar = getSupportActionBar();
         actionBar.setDisplayHomeAsUpEnabled(true);
-        actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+        AppUtils.setThemedHomeAsUpIndicator(this, actionBar, R.drawable.icon_action_bar_back);
 
         emptyTextView = findViewById(R.id.TVEmptyText);
         recyclerView = findViewById(R.id.RecyclerView);

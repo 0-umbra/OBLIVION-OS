@@ -112,7 +112,7 @@ public class ContainerDetailFragment extends Fragment {
         ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
         if (actionBar == null) return;
         actionBar.setTitle(isEditMode() ? R.string.edit_container : R.string.new_container);
-        actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+        AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
     }
 
     public boolean isEditMode() {

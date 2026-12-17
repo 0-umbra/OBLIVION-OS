@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Looper;
@@ -30,7 +31,10 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.tabs.TabLayout;
@@ -373,6 +377,20 @@ public abstract class AppUtils {
         TypedValue typedValue = new TypedValue();
         context.getTheme().resolveAttribute(attrId, typedValue, true);
         return typedValue.data;
+    }
+
+    /**
+     * Sets the action-bar home indicator from one of the white PNG assets,
+     * tinted to the theme's primary text colour so navigation chrome stays
+     * legible on both light and dark surfaces.
+     */
+    public static void setThemedHomeAsUpIndicator(Context context, ActionBar actionBar, int drawableRes) {
+        if (context == null || actionBar == null) return;
+        Drawable drawable = ContextCompat.getDrawable(context, drawableRes);
+        if (drawable == null) return;
+        Drawable wrapped = DrawableCompat.wrap(drawable.mutate());
+        DrawableCompat.setTint(wrapped, getThemeColor(context, R.attr.colorPrimaryText));
+        actionBar.setHomeAsUpIndicator(wrapped);
     }
 
     public static void setActivityTheme(Activity activity) {

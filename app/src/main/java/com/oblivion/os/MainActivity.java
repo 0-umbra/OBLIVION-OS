@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Menu;
@@ -22,6 +23,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceManager;
@@ -51,7 +53,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private SharedPreferences preferences;
     private Fragment currentFragment;
     private View wallpaperView;
-    private View toolbarView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,7 +64,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         navigationView = findViewById(R.id.NavigationView);
         navigationView.setNavigationItemSelectedListener(this);
         wallpaperView = findViewById(R.id.WallpaperView);
-        toolbarView = findViewById(R.id.Toolbar);
         applyImmersiveMode();
 
         setSupportActionBar(findViewById(R.id.Toolbar));
@@ -124,23 +124,32 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (hasWindowFocus) applyImmersiveMode();
     }
 
-    /**
-     * White chrome while the toolbar floats over the wallpaper (home);
-     * theme text colour everywhere else. The action-bar indicator PNGs are
-     * white, so they are tinted here to stay legible in the light theme.
-     */
+    /** Toolbar chrome colour: moon white over the wallpaper, theme text elsewhere. */
+    private int toolbarChromeColor(boolean overWallpaper) {
+        return overWallpaper
+            ? ContextCompat.getColor(this, R.color.oblivion_moon)
+            : AppUtils.getThemeColor(this, R.attr.colorPrimaryText);
+    }
+
+    /** White chrome while the toolbar floats over the wallpaper (home). */
     private void applyToolbarChrome(boolean overWallpaper) {
         ActionBar actionBar = getSupportActionBar();
         if (actionBar == null) return;
-        int titleColor = overWallpaper
-            ? ContextCompat.getColor(this, R.color.oblivion_moon)
-            : AppUtils.getThemeColor(this, R.attr.colorPrimaryText);
-        actionBar.setTitleTextColor(titleColor);
-        android.graphics.drawable.Drawable indicator = actionBar.getHomeAsUpIndicator();
-        if (indicator != null) {
-            androidx.core.graphics.drawable.DrawableCompat.wrap(indicator.mutate())
-                .setTint(titleColor);
-        }
+        actionBar.setTitleTextColor(toolbarChromeColor(overWallpaper));
+    }
+
+    /**
+     * The action-bar indicator PNGs are white; tint them with the chrome
+     * colour so navigation stays legible in the light theme too.
+     */
+    private void setHomeAsUpIndicatorTinted(int drawableRes, int color) {
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar == null) return;
+        Drawable drawable = ContextCompat.getDrawable(this, drawableRes);
+        if (drawable == null) return;
+        Drawable wrapped = DrawableCompat.wrap(drawable.mutate());
+        DrawableCompat.setTint(wrapped, color);
+        actionBar.setHomeAsUpIndicator(wrapped);
     }
 
     @Override
@@ -300,23 +309,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 .commitAllowingStateLoss();
         }
 
-        ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.setHomeAsUpIndicator(fragment instanceof ContainerDetailFragment
-                ? R.drawable.icon_action_bar_back : R.drawable.icon_action_bar_menu);
-        }
         boolean overWallpaper = fragment instanceof ContainersFragment;
         if (wallpaperView != null) {
             wallpaperView.setVisibility(overWallpaper ? View.VISIBLE : View.GONE);
         }
         applyToolbarChrome(overWallpaper);
-        // Fragments set their own action-bar indicator while their view is
-        // created (after this commit executes); re-apply the tint once that
-        // has happened so every screen keeps legible chrome.
-        if (toolbarView != null) {
-            final boolean chrome = overWallpaper;
-            toolbarView.post(() -> applyToolbarChrome(chrome));
-        }
+        setHomeAsUpIndicatorTinted(fragment instanceof ContainerDetailFragment
+            ? R.drawable.icon_action_bar_back : R.drawable.icon_action_bar_menu,
+            toolbarChromeColor(overWallpaper));
         drawerLayout.closeDrawer(GravityCompat.START);
         currentFragment = fragment;
     }
