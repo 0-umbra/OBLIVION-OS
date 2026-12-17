@@ -133,9 +133,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     /** White chrome while the toolbar floats over the wallpaper (home). */
     private void applyToolbarChrome(boolean overWallpaper) {
-        ActionBar actionBar = getSupportActionBar();
-        if (actionBar == null) return;
-        actionBar.setTitleTextColor(toolbarChromeColor(overWallpaper));
+        // androidx ActionBar exposes no setTitleTextColor(); colour the title
+        // on the Toolbar itself (setSupportActionBar() delegates to it).
+        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);
+        if (toolbar != null) toolbar.setTitleTextColor(toolbarChromeColor(overWallpaper));
     }
 
     /**
