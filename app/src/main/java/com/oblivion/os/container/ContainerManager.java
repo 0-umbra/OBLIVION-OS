@@ -65,23 +65,27 @@ public class ContainerManager {
         catch (JSONException e) {}
     }
 
-    public void activateContainer(Container container) {
+    public boolean activateContainer(Container container) {
         container.setRootDir(new File(homeDir, RootFS.USER+"-"+container.id));
         File file = new File(homeDir, RootFS.USER);
         file.delete();
         FileUtils.symlink(RootFS.USER+"-"+container.id, file.getPath());
+        try {
+            return java.nio.file.Files.isSameFile(file.toPath(), container.getRootDir().toPath());
+        }
+        catch (java.io.IOException e) { return false; }
     }
 
     public void createContainerAsync(final JSONObject data, File guestWallpaper, Callback<Container> callback) {
         final Handler handler = new Handler();
         new Thread(() -> {
-            try {
-                final Container container = createContainer(data, guestWallpaper);
-                handler.post(() -> callback.call(container));
+            Container created = null;
+            try { created = createContainer(data, guestWallpaper); }
+            catch (RuntimeException | LinkageError e) {
+                com.oblivion.os.core.diagnostics.DiagnosticLog.exception(context, "CONTAINER", "Container creation failed", e);
             }
-            finally {
-                if (guestWallpaper != null) guestWallpaper.delete();
-            }
+            final Container result = created;
+            handler.post(() -> callback.call(result));
         }, "container-create").start();
     }
 
@@ -122,8 +126,8 @@ public class ContainerManager {
             }
 
             if (guestWallpaper != null && !WineThemeManager.installUserWallpaper(guestWallpaper, container)) {
-                String theme = container.getDesktopTheme();
-                container.setDesktopTheme(theme.substring(0, theme.lastIndexOf(',') + 1) + "0");
+                FileUtils.delete(containerDir);
+                return null; // Keep the staged source for retry rather than silently saving the wrong wallpaper.
             }
             container.saveData();
             maxContainerId++;

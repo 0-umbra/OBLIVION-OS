@@ -22,6 +22,7 @@ public class SoundFontTestDialog extends ContentDialog {
         final MIDIHandler midiHandler = new MIDIHandler(null);
         midiHandler.init();
         midiHandler.loadSoundFont(soundfontPath);
+        setOnDismissListener(dialog -> midiHandler.destroy());
 
         int[] channel = {0};
         final Spinner sInstrument = findViewById(R.id.SInstrument);

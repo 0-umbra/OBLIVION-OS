@@ -5,10 +5,19 @@
 set -euo pipefail
 set -E
 STEP="init"
-trap 'echo "::error::capture_screenshots failed at step: ${STEP} (exit $?)"' ERR
+on_error() {
+  local code="$1"
+  trap - ERR
+  echo "::error::capture_screenshots failed at step: ${STEP} (exit ${code})"
+  adb logcat -b crash -d -t 35 2>/dev/null | while IFS= read -r line; do
+    echo "::error::logcat: ${line//%/%25}"
+  done || true
+  exit "$code"
+}
+trap 'on_error "$?"' ERR
 
 PKG="com.oblivion.os"
-OUT="screenshots"
+OUT="${RUNNER_TEMP:-/tmp}/oblivion-ui-captures"
 mkdir -p "$OUT"
 
 APK="$(ls app/build/outputs/apk/debug/*.apk)"
@@ -63,7 +72,7 @@ tap_id() {
   dump_out="$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 || true)"
   if ! adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1; then
     echo "::error::uiautomator pull failed for $id: ${dump_out//$'\n'/ | }"
-    exit 1
+    on_error 1
   fi
   local center
   local pyerr="/tmp/taperr-$id.txt"
@@ -87,7 +96,7 @@ PY
 )"; then
     echo "::error::tap_id $id failed: $(cat "$pyerr")"
     echo "::error::dump said: ${dump_out//$'\n'/ | }"
-    exit 1
+    on_error 1
   fi
   echo "tap $id -> $center"
   # shellcheck disable=SC2086
@@ -193,16 +202,22 @@ fi
 echo "system install complete"
 sleep 3
 
-# Populate one real container configuration on the emulator, without starting Wine.
-# Waiting for the resulting Launch button also checks return navigation from the editor.
-STEP="create_container"; tap_id "BTEmptyCreate"
-tap_id "BTConfirm"
-for i in $(seq 1 24); do
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
-  if grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml; then break; fi
-  sleep 2
-done
+STEP="shot_empty"; shot "00_empty_workspace.png"
+
+# Only the real launcher UI is exercised on x86_64. Creating/editing a prefix
+# through the container editor loads the ARM64 WineRegistryEditor and GPU JNI.
+# Seed app-private presentation data on this disposable emulator instead.
+STEP="seed_container_fixture"
+adb shell am force-stop "$PKG"
+adb shell run-as "$PKG" mkdir -p files/rootfs/home/xuser-1/.wine/drive_c/users/xuser/Desktop
+adb shell -T "run-as $PKG sh -c 'cat > files/rootfs/home/xuser-1/.container'" <<'JSON'
+{"id":1,"name":"Container-1","screenSize":"1280x720"}
+JSON
+adb shell am start -n "$PKG/.MainActivity"
+sleep 3
+pid="$(adb shell pidof "$PKG" | tr -d '\r')"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
 grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml
 STEP="shot_containers"; shot "01_containers_home.png"
 
@@ -246,7 +261,7 @@ tap_id "RailContainers"
 shot "08_landscape_cutout.png"
 adb shell cmd overlay disable "$cutout" >/dev/null 2>&1 || true
 STEP="no_launcher_crash"
-adb shell pidof "$PKG"
+[ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$pid" ]
 if adb logcat -b crash -d | grep -F "Process: $PKG,"; then
   echo "::error::App crash captured by Android"
   exit 1

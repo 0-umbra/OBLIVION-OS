@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
@@ -42,6 +43,8 @@ public class ImagePickerView extends View implements View.OnClickListener {
     private PopupWindow popup;
     private int generation;
     private boolean loading;
+    private boolean keepDraftOnDetach;
+    private Uri pendingUri;
 
     public ImagePickerView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
@@ -61,6 +64,40 @@ public class ImagePickerView extends View implements View.OnClickListener {
         if (file != null) stagedFile = null;
         return file;
     }
+
+    public void restoreStagedFile(File file) {
+        if (file != null && file.isFile()) {
+            stagedFile = file;
+            selectedSource = "user-wallpaper";
+        }
+    }
+
+    /** Preserve only a bounded app-cache PNG or the transient picker URI across recreation. */
+    public Bundle saveDraft() {
+        Bundle draft = new Bundle();
+        draft.putString("source", selectedSource);
+        if (stagedFile != null) draft.putString("file", stagedFile.getName());
+        if (pendingUri != null) draft.putParcelable("pending", pendingUri);
+        keepDraftOnDetach = stagedFile != null;
+        return draft;
+    }
+
+    public void restoreDraft(Bundle draft) {
+        if (draft == null) return;
+        String name = draft.getString("file", "");
+        if (name.matches("guest-wallpaper-[0-9]+\\.png")) {
+            File file = new File(getContext().getCacheDir(), name);
+            if (file.isFile() && !java.nio.file.Files.isSymbolicLink(file.toPath())) stagedFile = file;
+        }
+        String restored = draft.getString("source", selectedSource);
+        if (!"user-wallpaper".equals(restored) || stagedFile != null || (existingFile != null && existingFile.isFile())) {
+            selectedSource = restored;
+        }
+        Uri pending = draft.getParcelable("pending");
+        if (pending != null) post(() -> { if (isAttachedToWindow()) stage(pending); });
+    }
+
+    public void resumeDraft() { keepDraftOnDetach = false; }
 
     public void configure(String selectedSource, File existingFile, Runnable pickDocument) {
         this.selectedSource = selectedSource;
@@ -83,6 +120,7 @@ public class ImagePickerView extends View implements View.OnClickListener {
         final Context app = getContext().getApplicationContext();
         final int request = ++generation;
         loading = true;
+        pendingUri = uri;
         WallpaperMedia.IO.execute(() -> {
             File file = null;
             Bitmap bitmap = null;
@@ -92,6 +130,7 @@ public class ImagePickerView extends View implements View.OnClickListener {
                 file = File.createTempFile("guest-wallpaper-", ".png", app.getCacheDir());
                 try (FileOutputStream stream = new FileOutputStream(file)) {
                     success = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
+                    if (success) stream.getFD().sync();
                 }
             }
             catch (IOException | RuntimeException | OutOfMemoryError ignored) { success = false; }
@@ -104,6 +143,7 @@ public class ImagePickerView extends View implements View.OnClickListener {
                     return;
                 }
                 loading = false;
+                pendingUri = null;
                 if (!valid) {
                     if (result != null) result.delete();
                     AppUtils.showToast(getContext(), R.string.guest_wallpaper_failed);
@@ -157,7 +197,9 @@ public class ImagePickerView extends View implements View.OnClickListener {
         generation++;
         loading = false;
         if (popup != null) { popup.dismiss(); popup = null; }
-        if (stagedFile != null) { stagedFile.delete(); stagedFile = null; }
+        if (stagedFile != null && !keepDraftOnDetach) stagedFile.delete();
+        stagedFile = null;
+        pendingUri = null;
         super.onDetachedFromWindow();
     }
 }

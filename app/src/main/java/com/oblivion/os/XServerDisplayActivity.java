@@ -49,6 +49,7 @@ import com.oblivion.os.contentdialog.VirGLConfigDialog;
 import com.oblivion.os.contentdialog.WineD3DConfigDialog;
 import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.ContainerSessionState;
+import com.oblivion.os.core.GuestRuntimeLease;
 import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
@@ -159,14 +160,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (session.isStarting()) failStartup(getString(R.string.container_startup_timeout), null);
     };
     private PreloaderDialog preloaderDialog;
+    private GuestRuntimeLease runtimeLease;
     private boolean surfacePaused;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
-        if (sessionOwner != null || savedInstanceState != null) {
-            AppUtils.showToast(this, sessionOwner != null ? R.string.container_session_busy : R.string.container_session_not_restored);
+        if (savedInstanceState == null && sessionOwner == null) runtimeLease = GuestRuntimeLease.tryAcquire();
+        if (runtimeLease == null) {
+            AppUtils.showToast(this, savedInstanceState == null ? R.string.container_session_busy : R.string.container_session_not_restored);
             sessionWorker.shutdown();
             finish();
             return;
@@ -198,6 +201,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         navigationView.setNavigationItemSelectedListener(this);
 
         rootFS = RootFS.find(this);
+        if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");
 
         if (!isGenerateWineprefix()) {
             ContainerManager containerManager = new ContainerManager(this);
@@ -206,7 +210,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 failStartup(getString(R.string.container_not_found), null);
                 return;
             }
-            containerManager.activateContainer(container);
+            if (!containerManager.activateContainer(container)) {
+                failStartup("Could not select the container home", null);
+                return;
+            }
             String wineVersion = container.getWineVersion();
             wineInfo = WineInfo.fromIdentifier(this, wineVersion);
             if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
@@ -220,8 +227,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                         environment = WineUtils.createWineprefixUpdate(this, rootFS, status -> sessionUi.post(() -> {
                             if (session.isClosing()) return;
                             if (status == 0) {
-                                closeSession("prefix update complete", false, () -> {
-                                    WineUtils.markWineprefixUpdated(rootFS);
+                                closeSession("prefix update complete", true, () -> {
+                                    if (!WineUtils.markWineprefixUpdated(new File(container.getRootDir(), ".wine"))) {
+                                        throw new IllegalStateException("Could not save the Wine prefix update marker");
+                                    }
                                     container.putExtra("wineprefixNeedsUpdate", null);
                                     container.putExtra("wincomponents", null);
                                     container.saveData();
@@ -293,7 +302,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             @Override
             public void onMapWindow(Window window) {
                 if (session.isClosing()) return;
-                if (window.isRenderable() && !window.getClassName().isEmpty() && session.markWindowMapped()) {
+                if (!isGenerateWineprefix() && window.isRenderable() && !window.getClassName().isEmpty() && session.markWindowMapped()) {
                     sessionUi.post(() -> {
                         if (session.isClosing()) return;
                         updateCursorVisibility();
@@ -584,11 +593,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void onGuestLauncherExit(GuestProgramLauncherComponent launcher, int status) {
         if (session.isClosing()) return;
         if (isGenerateWineprefix()) {
-            closeSession("Wine prefix generation; exitCode=" + status, false, () -> {
-                boolean installed = WineInstaller.finishWineprefixInstall(wineInfo, rootFS, status == 0);
-                if (!installed) sessionUi.post(() -> {
-                    if (!isDestroyed()) AppUtils.showToast(this, R.string.unable_to_install_wine);
-                });
+            if (status != 0) failStartup("Wine prefix generation exit code " + status, null);
+            else closeSession("Wine prefix generation complete", true, () -> {
+                if (!WineInstaller.finishWineprefixInstall(wineInfo, rootFS)) {
+                    throw new IllegalStateException("Could not save the generated Wine prefix");
+                }
             }, Activity::finish);
             return;
         }
@@ -634,7 +643,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         sessionUi.removeCallbacks(startupWatchdog);
         editInputControlsCallback = null;
         releasePointer();
-        drawerLayout.closeDrawers();
+        if (drawerLayout != null) drawerLayout.closeDrawers();
         if (debugDialog != null) {
             ProcessHelper.removeDebugCallback(debugDialog);
             debugDialog.dismiss();
@@ -648,36 +657,53 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         DiagnosticLog.event(this, "SESSION", "Closing container: " + reason);
         // Never join X connector/native threads, wait for Wine or stop its servers on the UI thread.
         sessionWorker.execute(() -> {
+            boolean clean = true;
             try {
                 if (environment != null) {
                     GuestProgramLauncherComponent launcher = environment.getComponent(GuestProgramLauncherComponent.class);
-                    if (launcher != null) launcher.shutdownWineSession(graceful);
+                    if (launcher != null) clean = teardownPhase("Wine", () -> launcher.shutdownWineSession(graceful));
                 }
+                clean &= teardownStep("WinHandler", winHandler::stop);
+                if (win32AppWorkarounds != null) clean &= teardownStep("workarounds", win32AppWorkarounds::stop);
+                if (environment != null) clean &= teardownPhase("environment", environment::stopEnvironmentComponents);
+                if (clean && afterStop != null) clean = teardownStep("prefix finalization", afterStop);
             }
             finally {
-                try {
-                    winHandler.stop();
-                    if (win32AppWorkarounds != null) win32AppWorkarounds.stop();
+                environment = null;
+                if (isGenerateWineprefix() && rootFS != null) {
+                    clean &= teardownStep("installer cleanup", () -> WineInstaller.discardStaging(rootFS, wineInfo));
                 }
-                finally {
-                    if (environment != null) environment.stopEnvironmentComponents();
-                    environment = null;
-                    try {
-                        if (afterStop != null) afterStop.run();
-                    }
+                final boolean completedCleanly = clean;
+                sessionUi.post(() -> {
+                    try { ForegroundService.stopSession(this); }
                     finally {
-                        sessionUi.post(() -> {
-                            ForegroundService.stopSession(this);
-                            if (sessionOwner == this) sessionOwner = null;
-                            DiagnosticLog.event(this, "SESSION", "Container teardown complete");
-                            if (preloaderDialog != null) preloaderDialog.close();
-                            if (complete != null && !isDestroyed() && !isFinishing()) complete.accept(this);
-                        });
+                        if (sessionOwner == this) sessionOwner = null;
+                        runtimeLease.close();
                     }
-                }
+                    DiagnosticLog.event(this, "SESSION", completedCleanly ? "Container teardown complete" : "Container teardown completed with errors");
+                    if (preloaderDialog != null) preloaderDialog.close();
+                    if (complete == null || isDestroyed() || isFinishing()) return;
+                    if (completedCleanly) complete.accept(this);
+                    else {
+                        AppUtils.showToast(this, R.string.container_session_cleanup_failed);
+                        finish();
+                    }
+                });
             }
         });
         sessionWorker.shutdown();
+    }
+
+    private boolean teardownStep(String stage, Runnable step) {
+        return teardownPhase(stage, () -> { step.run(); return true; });
+    }
+
+    private boolean teardownPhase(String stage, java.util.function.BooleanSupplier phase) {
+        try { return phase.getAsBoolean(); }
+        catch (RuntimeException | LinkageError e) {
+            DiagnosticLog.exception(this, "SESSION", "Teardown failed: " + stage, e);
+            return false;
+        }
     }
 
     private void setupWineSystemFiles() {
@@ -807,9 +833,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         environment.addComponent(guestProgramLauncherComponent);
 
         if (isGenerateWineprefix()) {
-            wineInfo = getIntent().getParcelableExtra("wine_info");
             if (wineInfo == null) throw new IllegalArgumentException("Missing Wine installation information");
-            WineInstaller.generateWineprefix(wineInfo, environment);
+            WineInstaller.generateWineprefix(wineInfo, environment, envVars);
         }
         if (overrideEnvVars != null) {
             envVars.putAll(overrideEnvVars);

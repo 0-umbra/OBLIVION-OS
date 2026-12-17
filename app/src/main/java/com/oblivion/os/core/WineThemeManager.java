@@ -19,7 +19,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 
@@ -271,19 +270,13 @@ public abstract class WineThemeManager {
         File target = getUserWallpaperFile(container);
         File dir = target.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) return false;
-        android.util.AtomicFile file = new android.util.AtomicFile(target);
-        FileOutputStream output = null;
-        try (FileInputStream input = new FileInputStream(staged)) {
-            output = file.startWrite();
-            byte[] buffer = new byte[16384];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            file.finishWrite(output);
+        try {
+            // Both paths are app-private on the same volume. The picker already decoded and synced
+            // the PNG off the UI thread; Save needs only a rename, not another bitmap or disk copy.
+            java.nio.file.Files.move(staged.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return true;
         }
-        catch (IOException e) {
-            file.failWrite(output);
-            return false;
-        }
+        catch (IOException | SecurityException e) { return false; }
     }
 }

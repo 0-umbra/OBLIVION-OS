@@ -184,7 +184,9 @@ public abstract class WineUtils {
         File tmpDir = rootFS.getTmpDir();
         if (!tmpDir.isDirectory()) tmpDir.mkdir();
 
-        FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "0\n");
+        if (!FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "0\n")) {
+            throw new IllegalStateException("Could not prepare the Wine prefix update marker");
+        }
 
         EnvVars envVars = new EnvVars();
         envVars.put("WINEPREFIX", rootDir+RootFS.WINEPREFIX);
@@ -199,8 +201,8 @@ public abstract class WineUtils {
         return environment;
     }
 
-    public static void markWineprefixUpdated(RootFS rootFS) {
-        FileUtils.writeString(new File(rootFS.getRootDir(), RootFS.WINEPREFIX+"/.update-timestamp"), "disable\n");
+    public static boolean markWineprefixUpdated(File prefix) {
+        return FileUtils.writeString(new File(prefix, ".update-timestamp"), "disable\n");
     }
 
     public static boolean isWineprefixWasUpdated(Container container) {

@@ -486,24 +486,17 @@ public class SettingsFragment extends Fragment {
         final Context context = getContext();
         selectWineFileCallback = (uri) -> {
             preloaderDialog.show(R.string.preparing_installation);
-            WineInstaller.extractWineFileForInstallAsync(context, uri, (wineDir) -> {
-                if (wineDir != null) {
-                    WineInstaller.findWineVersionAsync(context, wineDir, (wineInfo) -> {
-                        preloaderDialog.closeOnUiThread();
-                        if (wineInfo == null) {
-                            AppUtils.showToast(context, R.string.unable_to_install_wine);
-                            return;
-                        }
-
-                        FragmentActivity hostActivity = getActivity();
-                        if (hostActivity != null) hostActivity.runOnUiThread(() -> showWineInstallDialog(wineInfo));
-                    });
+            View editor = getView();
+            Handler ui = new Handler(Looper.getMainLooper());
+            WineInstaller.prepareWineInstallAsync(context, uri, info -> ui.post(() -> {
+                preloaderDialog.close();
+                if (editor == null || getView() != editor || !isResumed()) {
+                    discardWineInstall(info, context);
+                    return;
                 }
-                else {
-                    AppUtils.showToast(context, R.string.unable_to_install_wine);
-                    preloaderDialog.closeOnUiThread();
-                }
-            });
+                if (info == null) AppUtils.showToast(context, R.string.unable_to_install_wine);
+                else showWineInstallDialog(info);
+            }));
         };
 
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -519,6 +512,7 @@ public class SettingsFragment extends Fragment {
 
         File wineDir = new File(installedWineDir, wineInfo.identifier());
         if (wineDir.isDirectory()) {
+            discardWineInstall(wineInfo, context);
             AppUtils.showToast(context, R.string.unable_to_install_wine);
             return;
         }
@@ -548,7 +542,25 @@ public class SettingsFragment extends Fragment {
         });
 
         dialog.setOnConfirmCallback(() -> installWine(wineInfo));
+        dialog.setOnCancelCallback(() -> discardWineInstall(wineInfo, context));
         dialog.show();
+    }
+
+    private static void discardWineInstall(WineInfo info, Context context) {
+        if (info == null) return;
+        Context app = context.getApplicationContext();
+        new Thread(() -> WineInstaller.discardStaging(RootFS.find(app), info), "wine-installer-cleanup").start();
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        View view = getView();
+        if (view != null) {
+            Spinner versions = view.findViewById(R.id.SWineVersion);
+            if (versions.getCount() != WineInstaller.getInstalledWineInfos(requireContext()).size()) {
+                loadWineVersionSpinner(view, versions);
+            }
+        }
     }
 
     private void loadWineDebugChannels(final View view, final ArrayList<String> debugChannels) {

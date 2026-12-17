@@ -97,14 +97,15 @@ static void MIDIHandler_pitchBend(MIDIHandler* midiHandler, int channel, int val
 
 static void MIDIHandler_loadSoundFont(MIDIHandler* midiHandler, const char* path) {
     if (!midiHandler) return;
-    midiHandler->soundfontId = -1;
     int id = fluid_synth_sfload(midiHandler->synth, path, 0);
     if (id != FLUID_FAILED) {
+        int oldId = midiHandler->soundfontId;
         midiHandler->soundfontId = id;
         for (int i = 0; i < 16; i++) {
             fluid_synth_sfont_select(midiHandler->synth, i, id);
             fluid_synth_program_change(midiHandler->synth, i, 0);
         }
+        if (oldId != -1) fluid_synth_sfunload(midiHandler->synth, oldId, 0);
     }
 }
 
@@ -136,7 +137,9 @@ JNIEXPORT void JNICALL
 Java_com_oblivion_os_winhandler_MIDIHandler_loadSoundFont(JNIEnv *env, jobject obj, jlong nativePtr,
                                                        jstring soundfontPath) {
     const char* path = (*env)->GetStringUTFChars(env, soundfontPath, NULL);
+    if (!path) return;
     MIDIHandler_loadSoundFont((MIDIHandler*)nativePtr, path);
+    (*env)->ReleaseStringUTFChars(env, soundfontPath, path);
 }
 
 JNIEXPORT void JNICALL

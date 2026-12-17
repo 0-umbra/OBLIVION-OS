@@ -110,35 +110,54 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
     }
 
-    /** End only this prefix before tearing down X/audio. Must run off the UI thread. */
-    public void shutdownWineSession(boolean graceful) {
-        LaunchContext launch;
+    /** End only the prefix captured at launch, before tearing down X/audio. */
+    public boolean shutdownWineSession(boolean graceful) {
+        final LaunchContext launch;
         synchronized (lock) {
-            if (activeOwner != null && activeOwner != this) return;
+            if (activeOwner != null && activeOwner != this) return false;
             launch = launchContext;
         }
-        if (launch == null) return;
-        if (graceful) runShutdownCommand(launch, "wine wineboot -s", 4);
+        if (launch == null) return true;
+        if (graceful) {
+            runShutdownCommand(launch, "wine wineboot -s", 4);
+            if (runShutdownCommand(launch, "wineserver -w", 3)) return true;
+        }
         runShutdownCommand(launch, "wineserver -k", 2);
-        runShutdownCommand(launch, "wineserver -w", 2);
+        return runShutdownCommand(launch, "wineserver -w", 2);
     }
 
-    private void runShutdownCommand(LaunchContext launch, String command, int seconds) {
+    private boolean runShutdownCommand(LaunchContext launch, String command, int seconds) {
+        java.lang.Process shutdown = null;
         try {
-            java.lang.Process shutdown = launch.exec(command, limitedOutput());
+            shutdown = launch.exec(command, limitedOutput());
             if (shutdown.waitFor(seconds, TimeUnit.SECONDS)) {
                 DiagnosticLog.event(environment.getContext(), "SESSION", command + "; exitCode=" + shutdown.exitValue());
+                return shutdown.exitValue() == 0;
             }
-            else {
-                shutdown.destroyForcibly();
-                DiagnosticLog.event(environment.getContext(), "SESSION", command + " timed out");
-            }
+            DiagnosticLog.event(environment.getContext(), "SESSION", command + " timed out");
         }
-        catch (IOException e) {
+        catch (IOException | RuntimeException | LinkageError e) {
             DiagnosticLog.exception(environment.getContext(), "SESSION", "Could not run " + command, e);
         }
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        finally {
+            if (shutdown != null && shutdown.isAlive()) shutdown.destroyForcibly();
+        }
+        return false;
+    }
+
+    /** Runs a bounded --version check under the caller's runtime lease, with no X or shared home. */
+    public boolean runVersionProbe(Callback<String> output) throws IOException, InterruptedException {
+        synchronized (lock) {
+            if (activeOwner != null) return false;
+            extractBox64File();
+            relocateRootFSRuntimePaths();
+            copyDefaultBox64RCFile();
+            java.lang.Process probe = prepareLaunch().exec(guestExecutable, output);
+            try { return probe.waitFor(15, TimeUnit.SECONDS) && probe.exitValue() == 0; }
+            finally { if (probe.isAlive()) probe.destroyForcibly(); }
         }
     }
 

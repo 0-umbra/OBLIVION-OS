@@ -81,18 +81,21 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
         }
     }
 
-    public void stopEnvironmentComponents() {
+    public boolean stopEnvironmentComponents() {
+        boolean clean = true;
         while (startedCount > 0) {
             EnvironmentComponent environmentComponent = components.get(--startedCount);
             try {
                 environmentComponent.stop();
             }
             catch (RuntimeException | LinkageError t) {
+                clean = false;
                 String name = environmentComponent.getClass().getSimpleName();
                 Log.e("OBLIVION-Startup", "[startup] component stop error: " + name, t);
                 DiagnosticLog.exception(context, "ENVIRONMENT", "Component failed to stop: " + name, t);
             }
         }
+        return clean;
     }
 
     public void onPause() {

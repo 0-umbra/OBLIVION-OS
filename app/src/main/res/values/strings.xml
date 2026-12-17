@@ -20,6 +20,7 @@
     <string name="container_session_busy">A container is already open or is still shutting down.</string>
     <string name="container_session_not_restored">The previous container session ended. Launch it again from Containers.</string>
     <string name="container_not_found">This container no longer exists.</string>
+    <string name="container_session_cleanup_failed">The session closed with errors. Check Diagnostics before retrying.</string>
     <string name="container_session_stopping">Closing container…</string>
     <string name="container_session_ended">The Windows session ended.</string>
     <string name="container_runtime_exit">The Windows runtime ended (exit code %1$d). See Diagnostics for details.</string>

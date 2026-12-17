@@ -320,10 +320,8 @@ public class WinHandler {
         join(sendThread);
         onGetProcessInfoListener = null;
         onPreExecListener = null;
-        if (midiHandler != null) {
-            midiHandler.close();
-            midiHandler.destroy();
-        }
+        MIDIHandler midi = midiHandler;
+        if (midi != null) midi.destroy();
     }
 
     private void join(Thread thread) {
@@ -404,6 +402,7 @@ public class WinHandler {
             case RequestCodes.MIDI_OPEN: {
                 boolean isMidiOut = receiveData.get() == 1;
                 MIDIHandler midi = getMIDIhandler();
+                if (midi == null) break;
                 if (isMidiOut) {
                     midi.open(() -> {
                         if (running && midi.init()) {
@@ -413,16 +412,13 @@ public class WinHandler {
                     });
                 }
                 else {
-                    midiHandler.outputPortConnect();
-                    midiHandler.addClient(port);
+                    midi.outputPortConnect();
+                    midi.addClient(port);
                 }
                 break;
             }
             case RequestCodes.MIDI_CLOSE: {
-                if (midiHandler != null) {
-                    midiHandler.outputPortDisconnect();
-                    midiHandler.close();
-                }
+                if (midiHandler != null) midiHandler.close();
                 break;
             }
             case RequestCodes.GET_EXECUTABLE_PATH: {
@@ -507,6 +503,7 @@ public class WinHandler {
     }
 
     public synchronized MIDIHandler getMIDIhandler() {
+        if (closed) return null;
         if (midiHandler == null) midiHandler = new MIDIHandler(this);
         return midiHandler;
     }

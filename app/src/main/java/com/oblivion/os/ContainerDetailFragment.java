@@ -130,6 +130,21 @@ public class ContainerDetailFragment extends Fragment {
         AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
     }
 
+    @Override public void onResume() {
+        super.onResume();
+        View view = getView();
+        if (view != null) ((ImagePickerView)view.findViewById(R.id.IPVDesktopBackgroundImage)).resumeDraft();
+    }
+
+    @Override public void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        View view = getView();
+        if (view != null) {
+            ImagePickerView picker = view.findViewById(R.id.IPVDesktopBackgroundImage);
+            state.putBundle("guest_wallpaper_draft", picker.saveDraft());
+        }
+    }
+
     public boolean isEditMode() {
         return container != null;
     }
@@ -201,6 +216,9 @@ public class ContainerDetailFragment extends Fragment {
         cpuListViewWoW64.setCheckedCPUList(isEditMode() ? container.getCPUListWoW64(true) : Container.getFallbackCPUList());
 
         createWineConfigurationTab(view);
+        if (savedInstanceState != null) {
+            ((ImagePickerView)view.findViewById(R.id.IPVDesktopBackgroundImage)).restoreDraft(savedInstanceState.getBundle("guest_wallpaper_draft"));
+        }
         final EnvVarsView envVarsView = createEnvVarsTab(view);
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         createDrivesTab(view);
@@ -312,14 +330,16 @@ public class ContainerDetailFragment extends Fragment {
 
                     confirmButton.setEnabled(false);
                     preloaderDialog.show(R.string.creating_container);
-                    manager.createContainerAsync(data, useStaged ? imagePicker.takeStagedFile() : null, (container) -> {
-                        if (getView() != view || !isAdded()) return;
+                    final File createWallpaper = useStaged ? imagePicker.takeStagedFile() : null;
+                    manager.createContainerAsync(data, createWallpaper, (container) -> {
+                        if (getView() != view || !isAdded()) {
+                            if (createWallpaper != null) createWallpaper.delete();
+                            return;
+                        }
+                        if (container == null) imagePicker.restoreStagedFile(createWallpaper);
                         if (container != null) {
                             this.container = container;
                             saveWineRegistryKeys(view);
-                            if (useStaged && !WineThemeManager.getUserWallpaperFile(container).isFile()) {
-                                AppUtils.showToast(context, R.string.guest_wallpaper_failed);
-                            }
                         }
                         preloaderDialog.close();
                         confirmButton.setEnabled(true);
