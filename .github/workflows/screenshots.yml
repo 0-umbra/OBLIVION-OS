@@ -1,8 +1,11 @@
-# Headless Android 13 emulator that boots the debug APK and captures the
-# redesigned launcher screens (Containers home, nav rail, Settings,
-# Wallpaper section, About + Legal notices) for review against the
-# reference screenshots. Separate from the build workflow so APK CI stays
-# independent.
+# Headless Android 13 (API 33) emulator that boots the debug APK and
+# captures the redesigned launcher screens (Containers home, nav rail,
+# Settings, Wallpaper section, About + Legal notices) for review against
+# the reference screenshots.
+#
+# Runs on an arm64 macOS runner because the APK ships arm64-v8a native
+# libraries only — an x86_64 emulator cannot install it.
+# Separate from the build workflow so APK CI stays independent.
 name: UI Screenshots
 on:
   push:
@@ -12,7 +15,7 @@ permissions:
   contents: read
 jobs:
   screenshots:
-    runs-on: ubuntu-latest
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,26 +36,20 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
 
-      # KVM is required for a hardware-accelerated emulator on the runner.
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run screenshots on Android 13 emulator
+      - name: Run screenshots on Android 13 arm64 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
-          arch: x86_64
+          arch: arm64-v8a
           target: google_apis
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: bash .github/scripts/capture_screenshots.sh
 
       - name: Upload screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: oblivion-os-screenshots
           path: screenshots/*.png
-          if-no-files-found: error
+          if-no-files-found: warn

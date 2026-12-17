@@ -3,13 +3,16 @@
 # Navigation taps resolve real view bounds via uiautomator (no hardcoded
 # coordinates), so the shots track layout changes.
 set -euo pipefail
+set -E
+STEP="init"
+trap 'echo "::error::capture_screenshots failed at step: ${STEP} (exit $?)"' ERR
 
 PKG="com.oblivion.os"
 OUT="screenshots"
 mkdir -p "$OUT"
 
 APK="$(ls app/build/outputs/apk/debug/*.apk)"
-echo "Installing $APK"
+STEP="install"; echo "Installing $APK"
 adb install -r "$APK"
 
 # Landscape explicitly (the activity also requests landscape itself).
@@ -50,31 +53,31 @@ shot() {
   echo "captured $1"
 }
 
-echo "Launching $PKG"
+STEP="launch"; echo "Launching $PKG"
 adb shell am start -n "$PKG/.MainActivity"
 sleep 8
 
-# 1. Containers home: nav rail + list + selected-state launch card.
+STEP="shot_containers"; # 1. Containers home: nav rail + list + selected-state launch card.
 shot "01_containers_home.png"
 
 # 2. Navigation transition to Shortcuts (rail active state changes).
-tap_id "RailShortcuts"
+STEP="nav_shortcuts"; tap_id "RailShortcuts"
 shot "02_navigation_shortcuts.png"
 
 # 3. Settings with the category rail (Mouse section).
-tap_id "RailSettings"
+STEP="nav_settings"; tap_id "RailSettings"
 shot "03_settings_mouse.png"
 
 # 4. Wallpaper category: preview + choose/restore + dim.
-tap_id "RailWallpaper"
+STEP="nav_wallpaper"; tap_id "RailWallpaper"
 shot "04_settings_wallpaper.png"
 
 # 5. About dialog (product page + open-source licenses button).
-tap_id "RailAbout"
+STEP="nav_about"; tap_id "RailAbout"
 shot "05_about.png"
 
 # 6. Legal notices: upstream attribution + credits preserved.
-tap_id "BTOpenLicenses"
+STEP="open_legal"; tap_id "BTOpenLicenses"
 shot "06_legal_notices.png"
 
 echo "Done:"
