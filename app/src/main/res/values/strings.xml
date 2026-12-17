@@ -100,7 +100,7 @@
     <string name="wallpaper_image_active">Custom image wallpaper</string>
     <string name="wallpaper_video_active">Custom video wallpaper</string>
     <string name="wallpaper_applied">Wallpaper applied</string>
-    <string name="wallpaper_unavailable">Couldn't read that file — keeping the current wallpaper</string>
+    <string name="wallpaper_unavailable">"Couldn't read that file — keeping the current wallpaper"</string>
     <string name="open_source_licenses">Open-source licenses</string>
     <string name="legal_notices">Legal notices and attributions</string>
     <string name="open_android_file_explorer">Unable to open the file explorer</string>
