@@ -696,6 +696,12 @@ public class SettingsFragment extends Fragment {
             root.findViewById(sectionIds[i]).setVisibility(i == index ? View.VISIBLE : View.GONE);
             root.findViewById(railIds[i]).setSelected(i == index);
         }
+        // Wallpaper preferences persist immediately; the Save pill would only
+        // float over the section's buttons, so it hides there.
+        View savePill = root.findViewById(R.id.BTConfirm);
+        if (savePill != null) {
+            savePill.setVisibility(sectionIds[index] == R.id.SectionWallpaper ? View.GONE : View.VISIBLE);
+        }
         if (scroll != null) scroll.post(() -> scroll.scrollTo(0, 0));
     }
 
