@@ -8,7 +8,7 @@
             android:layout_weight="6" android:orientation="vertical" android:clipToPadding="false">
             <TextView android:id="@+id/TVContainerListHeading" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:paddingStart="3dp" android:paddingBottom="8dp"
-                android:text="@string/workspace_label" android:letterSpacing="0.14" android:textSize="10sp"
+                android:text="@string/windows_workspace_label" android:letterSpacing="0.14" android:textSize="10sp"
                 android:fontFamily="sans-serif-medium" android:textColor="@color/oblivion_moon" />
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/RecyclerView"
                 android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
@@ -54,7 +54,7 @@
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:layout_marginStart="10dp" android:orientation="vertical">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:text="@string/workspace_label" android:textSize="10sp" android:letterSpacing="0.12"
+                            android:text="@string/windows_workspace_label" android:textSize="10sp" android:letterSpacing="0.12"
                             android:textColor="?attr/colorSecondaryText" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:text="@string/empty_containers_title" android:textSize="20sp"

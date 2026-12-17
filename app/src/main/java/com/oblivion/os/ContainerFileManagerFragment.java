@@ -194,16 +194,8 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
 
     private void updateActionBarTitle() {
         AppCompatActivity activity = (AppCompatActivity)getActivity();
-        ActionBar actionBar = activity.getSupportActionBar();
-
-        if (!folderStack.isEmpty()) {
-            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
-            actionBar.setTitle(getCurrentWorkingPath());
-        }
-        else {
-            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_menu);
-            actionBar.setTitle(getHomeTitle());
-        }
+        ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
+        if (actionBar != null) actionBar.setTitle(folderStack.isEmpty() ? getHomeTitle() : getCurrentWorkingPath());
     }
 
     @Override

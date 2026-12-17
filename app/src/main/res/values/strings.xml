@@ -28,7 +28,7 @@
     <string name="guest_wallpaper_choose">Choose Windows desktop image</string>
     <string name="guest_wallpaper_failed">Could not save the Windows desktop image.</string>
     <string name="guest_wallpaper_staged">Windows desktop image selected. Save the container to apply it.</string>
-    <string name="workspace_label">WINDOWS WORKSPACE</string>
+    <string name="windows_workspace_label">WINDOWS WORKSPACE</string>
     <string name="selected_container_label">SELECTED CONTAINER</string>
     <string name="session_log_label">SESSION JOURNAL</string>
     <string name="diagnostics_clear_action">Clear</string>
