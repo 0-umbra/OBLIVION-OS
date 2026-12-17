@@ -87,6 +87,16 @@ shot() {
 STEP="launch"; echo "Launching $PKG"
 adb shell am start -n "$PKG/.MainActivity"
 sleep 8
+STEP="verify-running"
+pid="$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)"
+if [ -z "$pid" ]; then
+  echo "::error::app process not running after launch (crashed on startup)"
+  adb logcat -d -t 200 2>/dev/null | grep -E "FATAL|AndroidRuntime|UnsatisfiedLink|oblivion" | tail -20 | while IFS= read -r line; do
+    echo "::error::logcat: ${line//%/%25}"
+  done
+  exit 1
+fi
+echo "app running with pid $pid"
 
 STEP="shot_containers"; # 1. Containers home: nav rail + list + selected-state launch card.
 shot "01_containers_home.png"
