@@ -6,17 +6,17 @@
         android:icon="@drawable/icon_action_bar_home"
         android:id="@+id/menu_item_home"
         android:title="@string/home"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="ifRoom"  android:iconTint="?attr/colorPrimaryText" />
 
     <item
         android:icon="@drawable/icon_action_bar_new_folder"
         android:id="@+id/menu_item_new_folder"
         android:title="@string/new_folder"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="ifRoom"  android:iconTint="?attr/colorPrimaryText" />
 
     <item
         android:icon="@drawable/icon_action_bar_list"
         android:id="@+id/menu_item_view_style"
         android:title="@string/view_style"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="ifRoom"  android:iconTint="?attr/colorPrimaryText" />
 </menu>

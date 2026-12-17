@@ -6,5 +6,5 @@
         android:icon="@drawable/icon_action_bar_add"
         android:id="@+id/menu_item_add"
         android:title="@string/add"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="ifRoom"  android:iconTint="?attr/colorPrimaryText" />
 </menu>

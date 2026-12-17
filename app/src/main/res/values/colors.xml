@@ -1,25 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- OBLIVION OS daylight palette -->
-    <color name="oblivion_warm_ivory">#F8FAFC</color>
-    <color name="oblivion_white">#FFFFFF</color>
-    <color name="oblivion_soft_sky">#DCEEFF</color>
-    <color name="oblivion_ocean">#3478B9</color>
-    <color name="oblivion_ocean_pressed">#285F94</color>
-    <color name="oblivion_teal">#39AFA0</color>
-    <color name="oblivion_green">#64A878</color>
-    <color name="oblivion_gold">#E9B967</color>
-    <color name="oblivion_slate">#263547</color>
-    <color name="oblivion_muted">#718096</color>
-    <color name="oblivion_outline">#D7E1EA</color>
-    <color name="oblivion_error">#C84C4C</color>
+    <!--
+        OBLIVION OS design palette.
 
-    <!-- Coherent low-glare night palette -->
-    <color name="oblivion_night">#0F1822</color>
-    <color name="oblivion_night_surface">#172432</color>
-    <color name="oblivion_night_elevated">#203142</color>
-    <color name="oblivion_night_outline">#34495B</color>
-    <color name="oblivion_night_text">#F1F6FA</color>
-    <color name="oblivion_night_muted">#9FB0BF</color>
-    <color name="oblivion_night_sky">#8CC5E8</color>
+        The dark tokens are extracted pixel-for-pixel from the Zalith Launcher 2
+        reference screenshots (Drive folder "Zalith launcher 2 references"):
+          accent / primary button      #BFC2FF  (Launch + Add Game Folder buttons)
+          on-accent button label       #272B60  (Launch label)
+          selected pill / chip surface #444559  (All(2), Release chip, Download pill)
+          primary text                 #E4E1EC  (row titles, icons)
+          secondary text               #B2B2C3  (row subtitles)
+          label / icon text            #C7C5D0  (app name, chip + rail labels)
+          strong border                #46464F  (chip outlines)
+          status badge                 #E8B9D5 fill on #47263C text (Release badge)
+        The references are dark-only; the light theme uses neutral cool greys
+        (never warm ivory) with the same periwinkle accent family.
+    -->
+
+    <!-- Reference periwinkle accent (shared by both themes) -->
+    <color name="oblivion_periwinkle">#BFC2FF</color>
+    <color name="oblivion_periwinkle_pressed">#A6AAF0</color>
+    <color name="oblivion_periwinkle_ripple">#33BFC2FF</color>
+    <color name="oblivion_ink">#272B60</color>
+
+    <!-- Reference selected-state surface (pills, chips, active rail) -->
+    <color name="oblivion_selected_surface">#444559</color>
+
+    <!-- Reference typography -->
+    <color name="oblivion_moon">#E4E1EC</color>
+    <color name="oblivion_moon_muted">#B2B2C3</color>
+    <color name="oblivion_moon_label">#C7C5D0</color>
+    <color name="oblivion_border_strong">#46464F</color>
+
+    <!-- Reference status badge -->
+    <color name="oblivion_badge_pink">#E8B9D5</color>
+    <color name="oblivion_badge_ink">#47263C</color>
+
+    <!-- Translucent home surfaces layered over the live wallpaper -->
+    <color name="oblivion_scrim_card">#B814121E</color>
+    <color name="oblivion_scrim_panel">#8C0E0D14</color>
+    <color name="oblivion_scrim_status">#590E0D14</color>
+    <color name="oblivion_wallpaper_fallback">#0E0D14</color>
+
+    <!-- Dark (primary) theme: cool near-black neutrals -->
+    <color name="oblivion_void_bg">#0E0D14</color>
+    <color name="oblivion_void_surface">#17141F</color>
+    <color name="oblivion_void_elevated">#1F1D2B</color>
+    <color name="oblivion_void_control">#252334</color>
+    <color name="oblivion_void_outline">#3A3848</color>
+    <color name="oblivion_void_text">#E4E1EC</color>
+    <color name="oblivion_void_muted">#B2B2C3</color>
+    <color name="oblivion_moon_control">#C7C5D0</color>
+
+    <!-- Light theme: neutral cool greys (no warm ivory) -->
+    <color name="oblivion_mist_bg">#F2F2F6</color>
+    <color name="oblivion_mist_surface">#FAFAFC</color>
+    <color name="oblivion_mist_elevated">#E9E9EF</color>
+    <color name="oblivion_mist_control">#E0E0E8</color>
+    <color name="oblivion_mist_outline">#C9C9D4</color>
+    <color name="oblivion_mist_text">#17171F</color>
+    <color name="oblivion_mist_muted">#5C5C6A</color>
+    <color name="oblivion_indigo">#3D4180</color>
+    <color name="oblivion_indigo_control">#5A5FCB</color>
+
+    <!-- Semantic status colors (functional, theme-independent) -->
+    <color name="oblivion_sage_light">#4B7A4D</color>
+    <color name="oblivion_brass_light">#8C5F1C</color>
+    <color name="oblivion_terracotta_light">#A64438</color>
+    <color name="oblivion_sage_light_tint">#1A4B7A4D</color>
+    <color name="oblivion_sage_dark">#8DB38B</color>
+    <color name="oblivion_brass_dark">#D6A962</color>
+    <color name="oblivion_terracotta_dark">#D98272</color>
+    <color name="oblivion_sage_dark_tint">#248DB38B</color>
 </resources>

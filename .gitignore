@@ -1,6 +1,7 @@
 *.iml
 .gradle
 local.properties
+/google_drive/
 /.idea/
 /.idea/caches
 /.idea/libraries

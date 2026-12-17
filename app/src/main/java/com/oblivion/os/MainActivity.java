@@ -7,10 +7,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
@@ -19,13 +21,11 @@ import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.view.GravityCompat;
-import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceManager;
 
-import com.google.android.material.navigation.NavigationView;
 import com.oblivion.os.contentdialog.AboutDialog;
 import com.oblivion.os.contentdialog.DiagnosticsDialog;
 import com.oblivion.os.core.AppUtils;
@@ -34,21 +34,20 @@ import com.oblivion.os.core.LocaleHelper;
 import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.xenvironment.RootFSInstaller;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity {
     public static final boolean DEBUG_MODE = false; // FIXME change to false
     public static final @IntRange(from = 1, to = 19) byte CONTAINER_PATTERN_COMPRESSION_LEVEL = 9;
     public static final byte PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE = 1;
     public static final byte OPEN_FILE_REQUEST_CODE = 2;
     public static final byte EDIT_INPUT_CONTROLS_REQUEST_CODE = 3;
     public static final byte OPEN_DIRECTORY_REQUEST_CODE = 4;
-    private DrawerLayout drawerLayout;
-    private NavigationView navigationView;
     public final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
     private boolean editInputControls = false;
     private int selectedProfileId;
     private Callback<Uri> openFileCallback;
     private SharedPreferences preferences;
     private Fragment currentFragment;
+    private View wallpaperView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,9 +55,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main_activity);
 
-        drawerLayout = findViewById(R.id.DrawerLayout);
-        navigationView = findViewById(R.id.NavigationView);
-        navigationView.setNavigationItemSelectedListener(this);
+        wallpaperView = findViewById(R.id.WallpaperView);
+        wireNavRail(findViewById(R.id.NavRail));
+        applyImmersiveMode();
 
         setSupportActionBar(findViewById(R.id.Toolbar));
         ActionBar actionBar = getSupportActionBar();
@@ -70,18 +69,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);
         if (editInputControls) {
             selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
-            onNavigationItemSelected(navigationView.getMenu().findItem(R.id.menu_item_input_controls));
-            navigationView.setCheckedItem(R.id.menu_item_input_controls);
+            selectDestination(R.id.menu_item_input_controls);
         }
         else {
             boolean showShortcutsFirst = preferences.getBoolean("show_shortcuts_first", false);
             int selectedMenuItemId = intent.getIntExtra("selected_menu_item_id", 0);
             int menuItemId = selectedMenuItemId > 0 ? selectedMenuItemId : (showShortcutsFirst ? R.id.menu_item_shortcuts : R.id.menu_item_containers);
 
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
-            onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
-            navigationView.setCheckedItem(menuItemId);
+            selectDestination(menuItemId);
             if (!requestAppPermissions()) RootFSInstaller.installIfNeeded(this);
 
             int containerId = intent.getIntExtra("container_id", 0);
@@ -95,6 +90,53 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(LocaleHelper.setSystemLocale(newBase));
+    }
+
+    /**
+     * Sticky immersive full screen: system bars and the gesture indicator are
+     * hidden while the launcher is active and reappear only as transient
+     * overlays on swipe (standard Android behaviour, no unsafe workarounds).
+     * Reapplied on every window-focus regain so dialogs, popup menus, the
+     * nav rail or returning from XServer can never leave the bars
+     * permanently restored.
+     */
+    private void applyImmersiveMode() {
+        AppUtils.hideSystemUI(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus) applyImmersiveMode();
+    }
+
+    /** Toolbar chrome colour: moon white over the wallpaper, theme text elsewhere. */
+    private int toolbarChromeColor(boolean overWallpaper) {
+        return overWallpaper
+            ? ContextCompat.getColor(this, R.color.oblivion_moon)
+            : AppUtils.getThemeColor(this, R.attr.colorPrimaryText);
+    }
+
+    /** White chrome while the toolbar floats over the wallpaper (home). */
+    private void applyToolbarChrome(boolean overWallpaper) {
+        // androidx ActionBar exposes no setTitleTextColor(); colour the title
+        // on the Toolbar itself (setSupportActionBar() delegates to it).
+        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);
+        if (toolbar != null) toolbar.setTitleTextColor(toolbarChromeColor(overWallpaper));
+    }
+
+    /**
+     * The action-bar indicator PNGs are white; tint them with the chrome
+     * colour so navigation stays legible in the light theme too.
+     */
+    private void setHomeAsUpIndicatorTinted(int drawableRes, int color) {
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar == null) return;
+        Drawable drawable = ContextCompat.getDrawable(this, drawableRes);
+        if (drawable == null) return;
+        Drawable wrapped = DrawableCompat.wrap(drawable.mutate());
+        DrawableCompat.setTint(wrapped, color);
+        actionBar.setHomeAsUpIndicator(wrapped);
     }
 
     @Override
@@ -136,7 +178,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 if (fileManagerFragment.onBackPressed()) return;
             }
             else if (currentFragment instanceof ContainersFragment) {
+                // Home screen: exit. Do not fall through to showFragment() —
+                // committing a transaction while finishing can throw
+                // IllegalStateException after onSaveInstanceState.
                 finish();
+                return;
             }
         }
 
@@ -179,25 +225,26 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     BaseFileManagerFragment fileManagerFragment = (BaseFileManagerFragment)currentFragment;
                     if (fileManagerFragment.onOptionsMenuClicked()) return true;
                 }
-                drawerLayout.openDrawer(GravityCompat.START);
+                // No drawer any more: the menu indicator on a root-level file
+                // manager acts as "go home" (the rail owns navigation).
+                selectDestination(R.id.menu_item_containers);
             }
             return true;
         }
     }
 
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+    /**
+     * Single navigation entry point, used by the rail and by programmatic
+     * navigation. Keeps the exact destination set of the old drawer
+     * (Containers, Shortcuts, Input Controls, Settings, Diagnostics, About).
+     */
+    public void selectDestination(int itemId) {
         FragmentManager fragmentManager = getSupportFragmentManager();
-        if (fragmentManager.getBackStackEntryCount() > 0) {
+        if (fragmentManager.getBackStackEntryCount() > 0 && !fragmentManager.isStateSaved()) {
             fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
 
-        int itemId = item.getItemId();
-        if (itemId == R.id.menu_item_shortcuts || itemId == R.id.menu_item_containers ||
-            itemId == R.id.menu_item_input_controls || itemId == R.id.menu_item_settings) {
-            clearCheckedItems(navigationView.getMenu());
-            item.setChecked(true);
-        }
+        updateRailSelection(itemId);
 
         switch (itemId) {
             case R.id.menu_item_shortcuts:
@@ -215,37 +262,80 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 showFragment(new SettingsFragment());
                 break;
             case R.id.menu_item_diagnostics:
+                // Dialog destination: the rail keeps showing the current screen.
                 (new DiagnosticsDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_about:
                 (new AboutDialog(this)).show();
                 break;
         }
-        return true;
     }
 
-    private void clearCheckedItems(Menu menu) {
-        for (int i = 0; i < menu.size(); i++) {
-            MenuItem menuItem = menu.getItem(i);
-            menuItem.setChecked(false);
-            if (menuItem.hasSubMenu()) clearCheckedItems(menuItem.getSubMenu());
+    /** Maps a destination id to its rail item (0 = dialog, no selection). */
+    private static int railIdFor(int itemId) {
+        if (itemId == R.id.menu_item_containers) return R.id.RailContainers;
+        if (itemId == R.id.menu_item_shortcuts) return R.id.RailShortcuts;
+        if (itemId == R.id.menu_item_input_controls) return R.id.RailInputControls;
+        if (itemId == R.id.menu_item_settings) return R.id.RailSettings;
+        return 0;
+    }
+
+    private void updateRailSelection(int itemId) {
+        View navRail = findViewById(R.id.NavRail);
+        if (navRail == null) return;
+        int railId = railIdFor(itemId);
+        for (int i = 0; i < ((ViewGroup)navRail).getChildCount(); i++) {
+            View child = ((ViewGroup)navRail).getChildAt(i);
+            child.setSelected(railId != 0 && child.getId() == railId);
         }
+    }
+
+    private void wireNavRail(View navRail) {
+        if (navRail == null) return;
+        wireRailItem(navRail, R.id.RailContainers, R.id.menu_item_containers);
+        wireRailItem(navRail, R.id.RailShortcuts, R.id.menu_item_shortcuts);
+        wireRailItem(navRail, R.id.RailInputControls, R.id.menu_item_input_controls);
+        wireRailItem(navRail, R.id.RailSettings, R.id.menu_item_settings);
+        wireRailItem(navRail, R.id.RailDiagnostics, R.id.menu_item_diagnostics);
+        wireRailItem(navRail, R.id.RailAbout, R.id.menu_item_about);
+    }
+
+    private void wireRailItem(View navRail, int viewId, int itemId) {
+        View item = navRail.findViewById(viewId);
+        if (item != null) item.setOnClickListener((v) -> selectDestination(itemId));
     }
 
     public void showFragment(Fragment fragment) {
         FragmentManager fragmentManager = getSupportFragmentManager();
-        fragmentManager.beginTransaction()
-            .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
-            .replace(R.id.FLFragmentContainer, fragment)
-            .commit();
+        if (!fragmentManager.isStateSaved()) {
+            fragmentManager.beginTransaction()
+                .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
+                .replace(R.id.FLFragmentContainer, fragment)
+                .commitAllowingStateLoss();
+        }
 
+        boolean overWallpaper = fragment instanceof ContainersFragment;
+        if (wallpaperView != null) {
+            wallpaperView.setVisibility(overWallpaper ? View.VISIBLE : View.GONE);
+        }
+        applyToolbarChrome(overWallpaper);
+
+        // Top-level screens navigate through the rail: no home indicator.
+        // Detail/file-manager screens keep a tinted back arrow; fragments
+        // refine the indicator themselves once their view is created.
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
-            actionBar.setHomeAsUpIndicator(fragment instanceof ContainerDetailFragment
-                ? R.drawable.icon_action_bar_back : R.drawable.icon_action_bar_menu);
+            boolean showBack = editInputControls
+                || fragment instanceof ContainerDetailFragment
+                || fragment instanceof BaseFileManagerFragment;
+            if (showBack) {
+                actionBar.setDisplayHomeAsUpEnabled(true);
+                setHomeAsUpIndicatorTinted(R.drawable.icon_action_bar_back, toolbarChromeColor(overWallpaper));
+            }
+            else {
+                actionBar.setDisplayHomeAsUpEnabled(false);
+            }
         }
-        drawerLayout.closeDrawer(GravityCompat.START);
         currentFragment = fragment;
     }
 }

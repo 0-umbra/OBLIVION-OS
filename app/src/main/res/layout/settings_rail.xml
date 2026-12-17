@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings category rail (reference pattern): icon + label, active
+     category on the slate pill. Transparent over the plain surface. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/SettingsRail"
+    android:layout_width="96dp"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="top|center_horizontal"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:id="@+id/RailMouse"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="3dp"
+        android:paddingBottom="2dp"
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/nav_rail_item_bg">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/icon_cursor"
+            app:tint="@color/nav_rail_tint"
+            android:contentDescription="@string/mouse" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/mouse"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:textColor="@color/nav_rail_tint" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/RailControllers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="3dp"
+        android:paddingBottom="2dp"
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/nav_rail_item_bg">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/icon_gamepad"
+            app:tint="@color/nav_rail_tint"
+            android:contentDescription="@string/settings_controllers" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/settings_controllers"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:textColor="@color/nav_rail_tint" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/RailSound"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="3dp"
+        android:paddingBottom="2dp"
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/nav_rail_item_bg">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/icon_audio_settings"
+            app:tint="@color/nav_rail_tint"
+            android:contentDescription="@string/sound" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/sound"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:textColor="@color/nav_rail_tint" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/RailSystem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="3dp"
+        android:paddingBottom="2dp"
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/nav_rail_item_bg">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/icon_settings"
+            app:tint="@color/nav_rail_tint"
+            android:contentDescription="@string/system" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/system"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:textColor="@color/nav_rail_tint" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/RailAdvanced"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="3dp"
+        android:paddingBottom="2dp"
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/nav_rail_item_bg">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/icon_debug"
+            app:tint="@color/nav_rail_tint"
+            android:contentDescription="@string/advanced" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/advanced"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:textColor="@color/nav_rail_tint" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/RailWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="3dp"
+        android:paddingBottom="2dp"
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/nav_rail_item_bg">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/icon_image_picker"
+            app:tint="@color/nav_rail_tint"
+            android:contentDescription="@string/wallpaper" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/wallpaper"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:textColor="@color/nav_rail_tint" />
+    </LinearLayout>
+</LinearLayout>

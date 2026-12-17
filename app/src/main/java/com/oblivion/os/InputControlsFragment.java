@@ -26,6 +26,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.widget.ImageViewCompat;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
 import androidx.preference.PreferenceManager;
 
 import com.oblivion.os.contentdialog.ContentDialog;
@@ -69,7 +70,8 @@ public class InputControlsFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(R.string.input_controls);
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.input_controls);
     }
 
     @Override
@@ -231,11 +233,13 @@ public class InputControlsFragment extends Fragment {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        getActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE);
+        FragmentActivity activity = getActivity();
+        if (activity != null) activity.startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE);
     }
 
     private void downloadSelectedProfiles(final Spinner sProfile, String[] items, final ArrayList<Integer> positions) {
         final MainActivity activity = (MainActivity)getActivity();
+        if (activity == null) return;
         activity.preloaderDialog.show(R.string.downloading_file);
         currentProfile = null;
         final AtomicInteger processedItemCount = new AtomicInteger();
@@ -259,6 +263,7 @@ public class InputControlsFragment extends Fragment {
 
     private void downloadProfileList(final Spinner sProfile) {
         final MainActivity activity = (MainActivity)getActivity();
+        if (activity == null) return;
         activity.preloaderDialog.show(R.string.loading);
         HttpUtils.download(String.format(INPUT_CONTROLS_URL, "index.txt"), (content) -> activity.runOnUiThread(() -> {
             activity.preloaderDialog.close();

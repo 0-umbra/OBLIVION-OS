@@ -337,7 +337,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         super.onWindowFocusChanged(hasFocus);
 
         if (hasFocus) {
-            if (capturePointerOnExternalMouse) {
+            // Keep the session in sticky immersive mode: returning from
+            // dialogs, menus or another app must never leave the bars up.
+            AppUtils.hideSystemUI(this);
+
+            if (capturePointerOnExternalMouse && inputControlsView != null && touchpadView != null) {
                 // Captured events are delivered to the focused view.
                 View captureView = inputControlsView.getVisibility() == View.VISIBLE ? inputControlsView : touchpadView;
                 if (captureView.requestFocus()) captureView.requestPointerCapture();
@@ -398,10 +402,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
             else drawerLayout.closeDrawers();
         }
+        else {
+            // Startup failed (or is in the early update path without a dialog):
+            // the back button must still leave this screen instead of dead-ending.
+            super.onBackPressed();
+        }
     }
 
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+        // The drawer can only be reached once setupUI() ran, but guard anyway:
+        // a drawer selection with a null view must not crash.
+        if (xServerView == null) return false;
         final GLRenderer renderer = xServerView.getRenderer();
         switch (item.getItemId()) {
             case R.id.menu_item_keyboard:
@@ -943,11 +955,17 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        // winHandler/touchpadView are null when setupUI() was skipped
+        // (wineprefix update path) — don't NPE on stray motion events.
+        if (winHandler == null || touchpadView == null) return super.dispatchGenericMotionEvent(event);
         return !winHandler.onGenericMotionEvent(event) && !touchpadView.onExternalMouseEvent(event) && super.dispatchGenericMotionEvent(event);
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // Same as above: before setupUI() these fields are null and a key press
+        // (e.g. holding MENU or BACK) would otherwise crash with an NPE.
+        if (inputControlsView == null || winHandler == null || xServer == null) return super.dispatchKeyEvent(event);
         return (!inputControlsView.onKeyEvent(event) && !winHandler.onKeyEvent(event) && xServer.keyboard.onKeyEvent(event)) ||
                (!ExternalController.isGameController(event.getDevice()) && super.dispatchKeyEvent(event));
     }

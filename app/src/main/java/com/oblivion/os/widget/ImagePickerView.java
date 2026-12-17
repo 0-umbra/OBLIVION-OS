@@ -130,6 +130,10 @@ public class ImagePickerView extends View implements View.OnClickListener {
                 if (bitmap == null) return;
 
                 ImageUtils.save(bitmap, userWallpaperFile, Bitmap.CompressFormat.PNG, 100);
+                // Browsing sets the guest desktop wallpaper: select the freshly
+                // saved file so "Apply" actually uses it (was left on the old
+                // source, so the pick silently did nothing).
+                selectedSource = "user-wallpaper";
                 popupWindow[0].dismiss();
             });
             activity.startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE);

@@ -3,19 +3,19 @@
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
             <solid android:color="?attr/colorControlNormal" />
-            <corners android:radius="12dp" />
+            <corners android:radius="28dp" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/oblivion_ocean_pressed" />
-            <corners android:radius="12dp" />
+            <solid android:color="?attr/colorAccentPressed" />
+            <corners android:radius="28dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="?attr/colorAccent" />
-            <corners android:radius="12dp" />
+            <corners android:radius="28dp" />
         </shape>
     </item>
 </selector>

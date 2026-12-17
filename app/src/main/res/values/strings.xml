@@ -90,6 +90,21 @@
     <string name="touchpad_help_main_menu_title">Main Menu</string>
     <string name="touchpad_help_main_menu_description">Four fingers tap</string>
     <string name="duplicate">Duplicate</string>
+    <string name="settings_controllers">Controllers</string>
+    <string name="wallpaper">Wallpaper</string>
+    <string name="choose_image">Choose image</string>
+    <string name="choose_video">Choose video</string>
+    <string name="restore_default">Restore default</string>
+    <string name="wallpaper_dim">Dimming</string>
+    <string name="wallpaper_default_active">Default OBLIVION artwork</string>
+    <string name="wallpaper_image_active">Custom image wallpaper</string>
+    <string name="wallpaper_video_active">Custom video wallpaper</string>
+    <string name="wallpaper_applied">Wallpaper applied</string>
+    <string name="wallpaper_unavailable">Could not read that file - keeping the current wallpaper</string>
+    <string name="open_source_licenses">Open-source licenses</string>
+    <string name="legal_notices">Legal notices and attributions</string>
+    <string name="open_android_file_explorer">Unable to open the file explorer</string>
+    <string name="wallpaper_section_note">Background behind the Containers home. Independent from guest desktop wallpapers.</string>
     <string name="about">About</string>
     <string name="credits_and_third_party_apps">Credits and Third-party apps</string>
     <string name="external_controllers">External Controllers</string>
@@ -390,7 +405,7 @@
     <string name="empty_containers_description">Create your first container to prepare a private Windows workspace with graphics, audio, and controls configured your way.</string>
     <string name="container_ready">Ready</string>
     <string name="container_summary">%1$s · %2$s</string>
-    <string name="start_container">Start</string>
+    <string name="start_container">Launch</string>
     <string name="manage_container">Manage</string>
     <string name="new_container_welcome">Build your Windows space</string>
     <string name="new_container_description">Start with the essentials, then shape graphics, audio, Wine, drives, and performance in clearly separated sections.</string>
@@ -412,4 +427,5 @@
     <string name="files_empty_description">There is nothing in this location yet.</string>
     <string name="legal_and_attribution">Legal &amp; attribution</string>
     <string name="about_product_description">A focused Android workspace for running compatible Windows software.</string>
+    <string name="container_platform_version">Container platform %1$s</string>
 </resources>

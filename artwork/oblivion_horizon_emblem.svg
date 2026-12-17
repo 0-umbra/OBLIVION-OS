@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <title>OBLIVION OS Horizon Crest</title>
-  <desc>Original open hexagonal mountain and lake emblem in the OBLIVION OS palette.</desc>
+  <desc>Original open hexagonal mountain, sun and lake emblem in the Espresso/Copper/Ivory palette.</desc>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M512 92 850 288v166M850 570v166L512 932 174 736V570M174 454V288L512 92" stroke="#263547" stroke-width="48"/>
+    <path d="M512 92 850 288v166M850 570v166L512 932 174 736V570M174 454V288L512 92" stroke="#BFC2FF" stroke-width="48"/>
   </g>
-  <circle cx="584" cy="351" r="80" fill="#E9B967"/>
-  <path d="M206 574 380 366l97 112 121-174 220 270Z" fill="#3478B9"/>
-  <path d="m380 366 97 112-65 96H206Z" fill="#39AFA0"/>
-  <path d="m598 304 220 270H506Z" fill="#64A878"/>
-  <path d="m598 304 58 145-58-42-44 70-56 80-21-79Z" fill="#DCEEFF"/>
-  <path d="M174 574h676" stroke="#263547" stroke-width="40" stroke-linecap="round"/>
-  <path d="m238 622 142 152 97-110 121 176 188-218H238Z" fill="#39AFA0" opacity=".88"/>
-  <path d="m380 774 97-110 51 74-51 66Z" fill="#DCEEFF" opacity=".8"/>
-  <path d="m598 840 188-218H506Z" fill="#64A878" opacity=".9"/>
-  <path d="M268 696h488M356 770h312" stroke="#263547" stroke-width="22" stroke-linecap="round" opacity=".72"/>
+  <circle cx="584" cy="351" r="80" fill="#E4E1EC"/>
+  <path d="M206 574 380 366l97 112 121-174 220 270Z" fill="#C7C5D0"/>
+  <path d="m380 366 97 112-65 96H206Z" fill="#5A5FCB"/>
+  <path d="m598 304 220 270H506Z" fill="#BFC2FF"/>
+  <path d="m598 304 58 145-58-42-44 70-56 80-21-79Z" fill="#FAFAFC"/>
+  <path d="M174 574h676" stroke="#17141F" stroke-width="40" stroke-linecap="round"/>
+  <path d="m238 622 142 152 97-110 121 176 188-218H238Z" fill="#BFC2FF" opacity=".88"/>
+  <path d="m380 774 97-110 51 74-51 66Z" fill="#C7C5D0" opacity=".8"/>
+  <path d="m598 840 188-218H506Z" fill="#C7C5D0" opacity=".9"/>
+  <path d="M268 696h488M356 770h312" stroke="#C7C5D0" stroke-width="22" stroke-linecap="round" opacity=".72"/>
 </svg>

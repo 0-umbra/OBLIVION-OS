@@ -194,11 +194,11 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
         ActionBar actionBar = activity.getSupportActionBar();
 
         if (!folderStack.isEmpty()) {
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
             actionBar.setTitle(getCurrentWorkingPath());
         }
         else {
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
+            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_menu);
             actionBar.setTitle(getHomeTitle());
         }
     }
@@ -323,6 +323,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
 
         private void showListItemMenu(View anchorView, final FileInfo file) {
             final Context context = getContext();
+            if (context == null) return;
             PopupMenu listItemMenu = new PopupMenu(context, anchorView);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listItemMenu.setForceShowIcon(true);
 

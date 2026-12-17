@@ -27,7 +27,7 @@
         <activity android:name="com.oblivion.os.MainActivity"
             android:theme="@style/AppThemeLight"
             android:exported="true"
-            android:screenOrientation="sensor"
+            android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -51,7 +51,7 @@
         <activity android:name="com.oblivion.os.ExternalControllerBindingsActivity"
             android:theme="@style/AppThemeLight"
             android:exported="false"
-            android:screenOrientation="sensor" />
+            android:screenOrientation="landscape" />
 
         <!-- Needed for keep the container alive when in background or the device is locked. -->
         <service

@@ -19,7 +19,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.oblivion.os.container.Container;
@@ -35,6 +35,10 @@ import java.util.List;
 public class ContainersFragment extends Fragment {
     private RecyclerView recyclerView;
     private View emptyState;
+    private View selectedPanel;
+    private TextView selectedName;
+    private TextView selectedInfo;
+    private TextView selectedState;
     private ContainerManager manager;
     private PreloaderDialog preloaderDialog;
 
@@ -50,7 +54,8 @@ public class ContainersFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         manager = new ContainerManager(getContext());
         loadContainersList();
-        ((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(R.string.containers);
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.containers);
     }
 
     @Nullable
@@ -59,25 +64,77 @@ public class ContainersFragment extends Fragment {
         View view = inflater.inflate(R.layout.containers_fragment, container, false);
         recyclerView = view.findViewById(R.id.RecyclerView);
         emptyState = view.findViewById(R.id.EmptyState);
+        selectedPanel = view.findViewById(R.id.SelectedPanel);
+        selectedName = view.findViewById(R.id.TVSelectedName);
+        selectedInfo = view.findViewById(R.id.TVSelectedInfo);
+        selectedState = view.findViewById(R.id.TVSelectedState);
 
-        int spanCount = getResources().getConfiguration().screenWidthDp >= 600 ? 2 : 1;
-        recyclerView.setLayoutManager(new GridLayoutManager(recyclerView.getContext(), spanCount));
-        view.findViewById(R.id.BTCreateContainer).setOnClickListener((v) -> openContainerCreator());
+        // Reference home: one floating list column on the left.
+        recyclerView.setLayoutManager(new LinearLayoutManager(recyclerView.getContext()));
         view.findViewById(R.id.BTEmptyCreate).setOnClickListener((v) -> openContainerCreator());
+
+        view.findViewById(R.id.BTSelectedLaunch).setOnClickListener((v) -> {
+            Container selected = getSelectedContainer();
+            if (selected != null) runContainer(selected);
+        });
+        view.findViewById(R.id.BTSelectedEdit).setOnClickListener((v) -> {
+            Container selected = getSelectedContainer();
+            MainActivity activity = (MainActivity)getActivity();
+            if (selected != null && activity != null) {
+                activity.showFragment(new ContainerDetailFragment(selected.id));
+            }
+        });
         return view;
     }
 
     private void loadContainersList() {
         ArrayList<Container> containers = manager.getContainers();
-        recyclerView.setAdapter(new ContainersAdapter(containers));
+        ContainersAdapter adapter = new ContainersAdapter(containers);
+        recyclerView.setAdapter(adapter);
         boolean isEmpty = containers.isEmpty();
         emptyState.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
         recyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        if (selectedPanel != null) selectedPanel.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        updateSelectedPanel(adapter);
+    }
+
+    private Container getSelectedContainer() {
+        RecyclerView.Adapter<?> adapter = recyclerView.getAdapter();
+        if (!(adapter instanceof ContainersAdapter)) return null;
+        ContainersAdapter containersAdapter = (ContainersAdapter)adapter;
+        int position = containersAdapter.selectedPosition;
+        if (position < 0 || position >= containersAdapter.getItemCount()) return null;
+        return containersAdapter.data.get(position);
+    }
+
+    /** Keeps the floating launch card in sync with the selected row. */
+    private void updateSelectedPanel(ContainersAdapter adapter) {
+        if (selectedPanel == null) return;
+        Container selected = getSelectedContainer();
+        if (selected == null) {
+            selectedPanel.setVisibility(View.GONE);
+            return;
+        }
+        selectedPanel.setVisibility(View.VISIBLE);
+        selectedName.setText(selected.getName());
+        selectedInfo.setText(getString(R.string.container_summary,
+            selected.getScreenSize(), selected.getWineVersion()));
+        selectedState.setText(R.string.container_ready);
+    }
+
+    private void runContainer(Container container) {
+        Activity activity = getActivity();
+        if (activity == null) return;
+        Intent intent = new Intent(activity, XServerDisplayActivity.class);
+        intent.putExtra("container_id", container.id);
+        activity.startActivity(intent);
     }
 
     private void openContainerCreator() {
-        if (!RootFS.find(getContext()).isValid()) return;
-        ((MainActivity)getActivity()).showFragment(new ContainerDetailFragment());
+        Context context = getContext();
+        MainActivity activity = (MainActivity)getActivity();
+        if (context == null || activity == null || !RootFS.find(context).isValid()) return;
+        activity.showFragment(new ContainerDetailFragment());
     }
 
     @Override
@@ -96,20 +153,22 @@ public class ContainersFragment extends Fragment {
 
     private class ContainersAdapter extends RecyclerView.Adapter<ContainersAdapter.ViewHolder> {
         private final List<Container> data;
+        // Reference-style selected state: one row is always visibly selected.
+        private int selectedPosition = 0;
 
         private class ViewHolder extends RecyclerView.ViewHolder {
-            private final View runButton;
             private final View menuButton;
             private final ImageView imageView;
             private final TextView title;
             private final TextView subtitle;
+            private final TextView state;
 
             private ViewHolder(View view) {
                 super(view);
                 this.imageView = view.findViewById(R.id.ImageView);
                 this.title = view.findViewById(R.id.TVTitle);
                 this.subtitle = view.findViewById(R.id.TVSubtitle);
-                this.runButton = view.findViewById(R.id.BTRun);
+                this.state = view.findViewById(R.id.TVState);
                 this.menuButton = view.findViewById(R.id.BTMenu);
             }
         }
@@ -130,7 +189,19 @@ public class ContainersFragment extends Fragment {
             holder.title.setText(item.getName());
             holder.subtitle.setText(getString(R.string.container_summary,
                 item.getScreenSize(), item.getWineVersion()));
-            holder.runButton.setOnClickListener((view) -> runContainer(item));
+            holder.state.setText(R.string.container_ready);
+            holder.itemView.setSelected(position == selectedPosition);
+            final int rowPosition = position;
+            holder.itemView.setOnClickListener((view) -> {
+                if (rowPosition == selectedPosition) return;
+                int previous = selectedPosition;
+                selectedPosition = rowPosition;
+                notifyItemChanged(previous);
+                notifyItemChanged(selectedPosition);
+                updateSelectedPanel(this);
+            });
+            // Launch lives on the floating card for the selected container;
+            // every row keeps its management overflow.
             holder.menuButton.setOnClickListener((view) -> showListItemMenu(view, item));
         }
 
@@ -140,7 +211,9 @@ public class ContainersFragment extends Fragment {
         }
 
         private void showListItemMenu(View anchorView, Container container) {
-            MainActivity activity = (MainActivity)getActivity();
+            final MainActivity activity = (MainActivity)getActivity();
+            final Context context = getContext();
+            if (activity == null || context == null) return;
             PopupMenu listItemMenu = new PopupMenu(activity, anchorView);
             listItemMenu.inflate(R.menu.container_popup_menu);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listItemMenu.setForceShowIcon(true);
@@ -154,7 +227,7 @@ public class ContainersFragment extends Fragment {
                         activity.showFragment(new ContainerDetailFragment(container.id));
                         break;
                     case R.id.menu_item_duplicate:
-                        ContentDialog.confirm(getContext(), R.string.do_you_want_to_duplicate_this_container, () -> {
+                        ContentDialog.confirm(context, R.string.do_you_want_to_duplicate_this_container, () -> {
                             preloaderDialog.show(R.string.duplicating_container);
                             manager.duplicateContainerAsync(container, () -> {
                                 preloaderDialog.close();
@@ -163,7 +236,7 @@ public class ContainersFragment extends Fragment {
                         });
                         break;
                     case R.id.menu_item_remove:
-                        ContentDialog.confirm(getContext(), R.string.do_you_want_to_remove_this_container, () -> {
+                        ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_container, () -> {
                             preloaderDialog.show(R.string.removing_container);
                             manager.removeContainerAsync(container, () -> {
                                 preloaderDialog.close();
@@ -178,13 +251,6 @@ public class ContainersFragment extends Fragment {
                 return true;
             });
             listItemMenu.show();
-        }
-
-        private void runContainer(Container container) {
-            Activity activity = getActivity();
-            Intent intent = new Intent(activity, XServerDisplayActivity.class);
-            intent.putExtra("container_id", container.id);
-            activity.startActivity(intent);
         }
     }
 }

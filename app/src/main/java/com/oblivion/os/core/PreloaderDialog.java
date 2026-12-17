@@ -32,14 +32,26 @@ public class PreloaderDialog {
     }
 
     public synchronized void show(int textResId) {
+        // Guard against async callbacks that arrive after the host activity was
+        // finished or destroyed (BadTokenException) and against a missing host.
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (isShowing()) return;
         close();
         if (dialog == null) create();
         ((TextView)dialog.findViewById(R.id.TextView)).setText(textResId);
-        dialog.show();
+        try {
+            dialog.show();
+            // Separate window: keep the gesture indicator hidden.
+            AppUtils.hideSystemUI(dialog.getWindow());
+        }
+        catch (WindowManager.BadTokenException e) {
+            // The activity window went away between the guard above and show().
+            dialog = null;
+        }
     }
 
     public void showOnUiThread(final int textResId) {
+        if (activity == null) return;
         activity.runOnUiThread(() -> show(textResId));
     }
 
@@ -53,6 +65,7 @@ public class PreloaderDialog {
     }
 
     public void closeOnUiThread() {
+        if (activity == null) return;
         activity.runOnUiThread(this::close);
     }
 

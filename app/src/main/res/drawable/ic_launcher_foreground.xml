@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon foreground: the Horizon Crest scaled to 68% so the whole
+     emblem stays inside the 66 dp adaptive-icon safe zone (no clipped
+     hexagon vertices under circular masks). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.68"
+        android:scaleY="0.68">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#BFC2FF"
+            android:strokeWidth="48"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M512,92 L850,288 L850,454 M850,570 L850,736 L512,932 L174,736 L174,570 M174,454 L174,288 L512,92" />
+        <path
+            android:fillColor="#E4E1EC"
+            android:pathData="M584,271 A80,80 0,1 1,584,431 A80,80 0,1 1,584,271" />
+        <path
+            android:fillColor="#C7C5D0"
+            android:pathData="M206,574 L380,366 L477,478 L598,304 L818,574 Z" />
+        <path
+            android:fillColor="#5A5FCB"
+            android:pathData="M380,366 L477,478 L412,574 L206,574 Z" />
+        <path
+            android:fillColor="#BFC2FF"
+            android:pathData="M598,304 L818,574 L506,574 Z" />
+        <path
+            android:fillColor="#FAFAFC"
+            android:pathData="M598,304 L656,449 L598,407 L554,477 L498,557 L477,478 Z" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#17141F"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:pathData="M174,574 L850,574" />
+        <path
+            android:fillColor="#E05A5FCB"
+            android:pathData="M238,622 L380,774 L477,664 L598,840 L786,622 Z" />
+        <path
+            android:fillColor="#CCC7C5D0"
+            android:pathData="M380,774 L477,664 L528,738 L477,804 Z" />
+        <path
+            android:fillColor="#E6BFC2FF"
+            android:pathData="M598,840 L786,622 L506,622 Z" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#80C7C5D0"
+            android:strokeWidth="22"
+            android:strokeLineCap="round"
+            android:pathData="M268,696 L756,696 M356,770 L668,770" />
+    </group>
+</vector>
