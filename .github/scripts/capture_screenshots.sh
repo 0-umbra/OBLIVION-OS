@@ -89,6 +89,50 @@ PY
   sleep 2
 }
 
+# Grants whatever runtime permission the launcher requests on startup so the
+# real UI is visible (the permissioncontroller dialog covers everything).
+dismiss_permission_dialogs() {
+  local round center msg
+  for round in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+    if ! center="$(python3 - <<'PY'
+import re, sys
+try:
+    xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+except Exception:
+    sys.exit(1)
+for node in re.findall(r'<node[^>]*>', xml):
+    if 'permission_allow_button' in node:
+        m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        if m:
+            print('%d %d' % ((int(m.group(1)) + int(m.group(3))) // 2,
+                             (int(m.group(2)) + int(m.group(4))) // 2))
+            sys.exit(0)
+sys.exit(1)
+PY
+)"; then
+      break
+    fi
+    msg="$(python3 - <<'PY'
+import re, sys
+try:
+    xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+except Exception:
+    sys.exit(0)
+m = re.search(r'resource-id="[^"]*permission_message[^"]*"[^>]*text="([^"]*)"', xml)
+if not m:
+    m = re.search(r'text="([^"]*)"[^>]*resource-id="[^"]*permission_message', xml)
+print(m.group(1) if m else 'unknown permission')
+PY
+)"
+    echo "::notice::permission dialog round $round: $msg -> tapping allow at $center"
+    # shellcheck disable=SC2086
+    adb shell input tap $center
+    sleep 2
+  done
+}
+
 shot() {
   sleep 2
   adb exec-out screencap -p > "$OUT/$1"
@@ -108,6 +152,8 @@ if [ -z "$pid" ]; then
   exit 1
 fi
 echo "app running with pid $pid"
+STEP="permissions"
+dismiss_permission_dialogs
 
 STEP="shot_containers"; # 1. Containers home: nav rail + list + selected-state launch card.
 shot "01_containers_home.png"
