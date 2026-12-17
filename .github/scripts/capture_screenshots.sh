@@ -53,10 +53,15 @@ adb shell settings put system user_rotation 1
 # Resolve the center of a view by resource-id and tap it.
 tap_id() {
   local id="$1"
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
+  local dump_out
+  dump_out="$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 || true)"
+  if ! adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1; then
+    echo "::error::uiautomator pull failed for $id: ${dump_out//$'\n'/ | }"
+    exit 1
+  fi
   local center
-  center="$(python3 - "$id" <<'PY'
+  local pyerr="/tmp/taperr-$id.txt"
+  if ! center="$(python3 - "$id" 2>"$pyerr" <<'PY'
 import re, sys
 xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
 rid = 'com.oblivion.os:id/' + sys.argv[1]
@@ -69,9 +74,15 @@ for node in re.findall(r'<node[^>]*>', xml):
             print('%d %d' % (x, y))
             break
 else:
-    sys.exit('node not found: ' + rid)
+    ids = sorted(set(re.findall(r'resource-id="([^"]+)"', xml)))
+    sys.stderr.write('node not found: ' + rid + ' | present: ' + ', '.join(ids) + '\n')
+    sys.exit(1)
 PY
-)"
+)"; then
+    echo "::error::tap_id $id failed: $(cat "$pyerr")"
+    echo "::error::dump said: ${dump_out//$'\n'/ | }"
+    exit 1
+  fi
   echo "tap $id -> $center"
   # shellcheck disable=SC2086
   adb shell input tap $center
