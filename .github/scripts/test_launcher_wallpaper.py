@@ -61,9 +61,17 @@ def bounds(n):
     return tuple(map(int, re.findall(r"\d+", n.get("bounds"))))
 
 
+def center(rect):
+    x1, y1, x2, y2 = rect
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def tap_point(point):
+    adb("shell", "input", "tap", str(point[0]), str(point[1]))
+
+
 def tap(n):
-    x1, y1, x2, y2 = bounds(n)
-    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    tap_point(center(bounds(n)))
 
 
 def tap_id(id):
@@ -77,37 +85,68 @@ def text_is(id, text, timeout=28):
     return wait_for(lambda tree: node(tree, id, text=text), text, timeout)
 
 
+def document_point(tree, name):
+    enabled = [n for n in tree.iter("node") if n.get("enabled") == "true"]
+    title = next((n for n in enabled if n.get("text") in (name, Path(name).stem)), None)
+    if title is not None:
+        return center(bounds(title))
+    # API 33 can expose a grid card's name on the card, solely on its preview
+    # button, or both. The preview button opens a different action from picking.
+    row = next((n for n in enabled if n.get("content-desc", "").startswith(name + ",")), None)
+    preview = next((n for n in enabled if n.get("content-desc") == f"Preview the file {name}"), None)
+    if preview is None:
+        return center(bounds(row)) if row is not None else None
+    if row is None:
+        parents = {child: parent for parent in tree.iter() for child in parent}
+        # Photo cards can lack item_root; the dir_list's direct child still
+        # identifies the single card containing the named preview button.
+        child = preview
+        while (parent := parents.get(child)) is not None:
+            if parent.get("resource-id", "").endswith(":id/dir_list"):
+                if child is not preview and child.get("enabled") == "true":
+                    row = child
+                break
+            if parent.get("resource-id", "").endswith(":id/item_root") and parent.get("enabled") == "true":
+                row = parent
+                break
+            child = parent
+    if row is None:
+        return None
+    x1, y1, x2, y2 = bounds(row)
+    px1, py1, px2, py2 = bounds(preview)
+    if not (px1 < x2 and px2 > x1 and py1 < y2 and py2 > y1):
+        return center((x1, y1, x2, y2))
+    regions = [(x1, y1, x2, py1), (x1, py2, x2, y2), (x1, y1, px1, y2), (px2, y1, x2, y2)]
+    safe = [r for r in regions if r[2] - r[0] > 1 and r[3] - r[1] > 1]
+    return center(max(safe, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))) if safe else None
+
+
 def choose(id, name):
     print(f"::notice::Wallpaper test: choosing {name} through DocumentsUI", flush=True)
     tap_id(id)
-    def is_document(n):
-        # API 33 DocumentsUI grid rows put the filename, size and date in one description.
-        return n.get("text") in (name, Path(name).stem) or n.get("content-desc", "").startswith(name + ",")
 
-    def document(tree):
-        return next((n for n in tree.iter("node") if is_document(n)), None)
+    def picker_action(tree, actions):
+        point = document_point(tree, name)
+        if point is not None:
+            return "document", point
+        for action in actions:
+            control = node(tree, desc=action)
+            if control is not None and control.get("enabled") == "true":
+                return action, center(bounds(control))
+        return None
 
-    entry = wait_for(lambda tree: next((n for n in (document(tree), node(tree, desc="Show roots"),
-                                                   node(tree, desc="Hide roots"), node(tree, text="Downloads"))
-                                       if n is not None), None), "document picker")
-    if not is_document(entry):
-        if entry.get("content-desc") == "Show roots":
-            tap(entry)
+    action, point = wait_for(lambda tree: picker_action(tree, ("Show roots", "Hide roots")), "document picker")
+    if action != "document":
+        if action == "Show roots":
+            tap_point(point)
         # Tap the text in the drawer, not the Downloads label in the toolbar.
         tap(wait_for(lambda tree: next((n for n in tree.iter("node") if n.get("text") == "Downloads" and
                                        n.get("resource-id", "").endswith(":id/title")), None), "Downloads root"))
-
-        def document_or_list_toggle(tree):
-            return next((n for n in (document(tree), node(tree, desc="List view"), node(tree, text="List view"))
-                         if n is not None), None)
-
-        entry = wait_for(document_or_list_toggle, f"{name} or List view in Downloads")
-        if not is_document(entry):
-            # Some video grids expose the separate preview button but no filename on the card.
-            # List view exposes a filename title that opens the document itself.
-            tap(entry)
-            entry = wait_for(document, name)
-    tap(entry)
+        action, point = wait_for(lambda tree: picker_action(tree, ("List view",)), f"{name} or List view in Downloads")
+        if action == "List view":
+            tap_point(point)
+            point = wait_for(lambda tree: document_point(tree, name), name)
+    tap_point(point)
 
 
 def preferences():
@@ -211,12 +250,17 @@ def open_wallpaper():
     tap_id("RailWallpaper")
 
 
+def publish_fixture(local, name):
+    remote = f"/sdcard/Download/{name}"
+    adb("push", str(local), remote)
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{remote}")
+
+
 def test(files):
     adb("shell", "wm", "size", "1600x720")
     adb("shell", "mkdir", "-p", "/sdcard/Download")
-    for local, name in zip(files, NAMES):
-        adb("push", str(local), f"/sdcard/Download/{name}")
-        adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file:///sdcard/Download/{name}")
+    for local, name in zip(files[:3], NAMES[:3]):
+        publish_fixture(local, name)
 
     open_wallpaper()
     choose("BTWallpaperImage", NAMES[0])
@@ -245,11 +289,15 @@ def test(files):
     tap_id("BTDialogBack")
     stored = apply(1)
     assert image_size(adb("exec-out", "run-as", PKG, "cat", stored)) == (1440, 810)
+    adb("shell", "rm", *(f"/sdcard/Download/{name}" for name in NAMES[1:3]))
     restart_at_home()
     open_wallpaper()
     text_is("TVWallpaperState", "Custom image wallpaper")
     print("::notice::Corrupt image rejected; 1080p image preview, Apply and restart passed", flush=True)
 
+    # Publish the one video after the image scenario. Other fixture rows should
+    # not push the video out of the short landscape Downloads viewport.
+    publish_fixture(files[3], NAMES[3])
     choose("BTWallpaperVideo", NAMES[3])
     text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
     tap_id("BTWallpaperPreview")
