@@ -18,7 +18,7 @@ public class GrabManager implements WindowManager.OnWindowModificationListener {
 
     @Override
     public void onUnmapWindow(Window window) {
-        if (window != null && window.getMapState() != Window.MapState.VIEWABLE) {
+        if (this.window != null && this.window.getMapState() != Window.MapState.VIEWABLE) {
             deactivatePointerGrab();
         }
     }
@@ -45,9 +45,12 @@ public class GrabManager implements WindowManager.OnWindowModificationListener {
 
     public void deactivatePointerGrab() {
         if (window != null) {
-            xServer.inputDeviceManager.sendEnterLeaveNotify(window, xServer.inputDeviceManager.getPointWindow(), PointerWindowEvent.Mode.UNGRAB);
+            Window old = window;
             window = null;
             eventListener = null;
+            releaseWithButtons = false;
+            ownerEvents = false;
+            xServer.inputDeviceManager.sendEnterLeaveNotify(old, xServer.inputDeviceManager.getPointWindow(), PointerWindowEvent.Mode.UNGRAB);
         }
     }
 

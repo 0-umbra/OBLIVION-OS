@@ -220,6 +220,21 @@ public abstract class WineUtils {
         return false;
     }
 
+    /** Enable the real Explorer taskbar for OBLIVION's named desktop only. */
+    public static void enableDesktopShell(Container container) {
+        File userReg = new File(container.getRootDir(), ".wine/user.reg");
+        if (!userReg.isFile()) return;
+        final String desktop = "Software\\Wine\\Explorer\\Desktops\\shell";
+        try (WineRegistryEditor editor = new WineRegistryEditor(userReg)) {
+            // A missing value already defaults to enabled for the special name 'shell'.
+            // Do not touch guest wallpaper, other desktop names or tray preferences.
+            int enabled;
+            try { enabled = editor.getDwordValue(desktop, "EnableShell", 1); }
+            catch (IllegalArgumentException | IndexOutOfBoundsException e) { enabled = 1; }
+            if (enabled == 0) editor.setDwordValue(desktop, "EnableShell", 1);
+        }
+    }
+
     public static void changeServicesStatus(Container container, byte startupSelection) {
         final byte SERVICE_DISABLED = 4;
         final String[] services = {"BITS:3", "Eventlog:2", "HTTP:3", "LanmanServer:3", "NDIS:2", "PlugPlay:2", "RpcSs:3", "scardsvr:3", "Schedule:3", "Spooler:3", "StiSvc:3", "TermService:3", "Winmgmt:3", "wuauserv:3", "winebth:3"};

@@ -13,7 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Stack;
 
-public class Window extends XResource {
+public class Window extends XResource implements PointerRouting.Target<Window, XClient> {
     public static final int FLAG_X = 1<<0;
     public static final int FLAG_Y = 1<<1;
     public static final int FLAG_WIDTH = 1<<2;
@@ -304,6 +304,21 @@ public class Window extends XResource {
 
     public void removeEventListener(EventListener eventListener) {
         eventListeners.remove(eventListener);
+    }
+
+    @Override public boolean acceptsPointerEvents() {
+        return attributes.isEnabled() && getMapState() == MapState.VIEWABLE;
+    }
+
+    @Override public boolean selectsPointerEvents(int mask, XClient client) {
+        for (EventListener listener : eventListeners) {
+            if ((client == null || listener.client == client) && listener.isInterestedIn(mask)) return true;
+        }
+        return false;
+    }
+
+    @Override public boolean blocksPointerEvents(int mask) {
+        return attributes.getDoNotPropagateMask().isSet(mask);
     }
 
     public boolean hasEventListenerFor(int eventId) {

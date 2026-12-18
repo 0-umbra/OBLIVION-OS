@@ -14,7 +14,7 @@ public abstract class DesktopHelper {
         xServer.pointer.addOnPointerMotionListener(new Pointer.OnPointerMotionListener() {
             @Override
             public void onPointerButtonPress(Pointer.Button button) {
-                updateFocusedWindow(xServer);
+                if (button == Pointer.Button.BUTTON_LEFT && xServer.grabManager.getWindow() == null) updateFocusedWindow(xServer);
             }
         });
 
@@ -29,8 +29,11 @@ public abstract class DesktopHelper {
     private static void updateFocusedWindow(XServer xServer) {
         try (XLock lock = xServer.lock(XServer.Lockable.WINDOW_MANAGER, XServer.Lockable.INPUT_DEVICE)) {
             Window focusedWindow = xServer.windowManager.getFocusedWindow();
-            Window child = xServer.windowManager.findPointWindow(xServer.pointer.getClampedX(), xServer.pointer.getClampedY());
-            if (child == null && focusedWindow != xServer.windowManager.rootWindow) {
+            Window child = xServer.windowManager.findPointWindow(xServer.pointer.getClampedX(), xServer.pointer.getClampedY(), true);
+            // The hit may be a client/control/decoration child, not the app's focus window.
+            while (child != null && child != xServer.windowManager.rootWindow &&
+                    (!child.attributes.isEnabled() || (!child.isApplicationWindow() && !child.isDialogBox()))) child = child.getParent();
+            if ((child == null || child == xServer.windowManager.rootWindow) && focusedWindow != xServer.windowManager.rootWindow) {
                 xServer.windowManager.setFocus(xServer.windowManager.rootWindow, WindowManager.FocusRevertTo.NONE);
             }
             else if (child != null && child != focusedWindow) {
@@ -41,9 +44,11 @@ public abstract class DesktopHelper {
 
     private static void setFocusedWindow(XServer xServer, Window window) {
         WinHandler winHandler = xServer.getWinHandler();
+        if (!window.attributes.isEnabled() || window.isDesktopWindow()) return;
         if (window.isApplicationWindow()) {
             boolean parentIsRoot = window.getParent() == xServer.windowManager.rootWindow;
             xServer.windowManager.setFocus(window, parentIsRoot ? WindowManager.FocusRevertTo.POINTER_ROOT : WindowManager.FocusRevertTo.PARENT);
+            if (winHandler == null || window.getHandle() == 0) return;
 
             if (window.isSurface()) {
                 ArrayList<Window> dialogWindows = xServer.windowManager.findDialogWindows(window.id);
@@ -57,7 +62,7 @@ public abstract class DesktopHelper {
                 if (child != null && child.isSurface()) winHandler.bringToFront(window.getClassName(), window.getHandle());
             }
         }
-        else if (window.isDialogBox()) {
+        else if (window.isDialogBox() && winHandler != null && window.getHandle() != 0) {
             winHandler.bringToFront(window.getClassName(), window.getHandle());
         }
     }

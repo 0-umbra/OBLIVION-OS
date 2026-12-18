@@ -34,7 +34,7 @@ public class DrawableManager extends XResourceManager implements XResourceManage
         Drawable drawable = drawables.get(id);
         if (drawable == null) return;
         // A queued scene refresh may still hold the old drawable for one frame.
-        drawable.setOffscreenStorage(true);
+        drawable.retire();
         final Texture texture = drawable.getTexture();
         if (texture != null && texture.getOwner() == drawable) {
             texture.setOwner(null);

@@ -90,6 +90,17 @@ public class XComposite extends Extension {
         xServer.windowManager.triggerOnChangeWindowZOrder(window);
     }
 
+    /** Retarget automatic compositing when ConfigureWindow replaces the child surface. */
+    public static void replaceRedirectedDrawable(Window window, Drawable oldDrawable) {
+        Window parent = (Window) window.getTag("compositeRedirectParent");
+        if (parent == null || parent.getContent() == null) return;
+        Drawable parentContent = parent.getContent();
+        ChildDrawable child = parentContent.getChildDrawable();
+        if (child != null && child.drawable == oldDrawable) {
+            parentContent.setChildDrawable(new ChildDrawable(window.getContent(), child.x, child.y));
+        }
+    }
+
     /** The window and drawable locks must be held, including on client disconnect. */
     public static boolean detachRedirect(Window window) {
         Window oldParent = (Window) window.getTag("compositeRedirectParent");

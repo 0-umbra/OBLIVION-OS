@@ -17,6 +17,7 @@ import com.oblivion.os.xserver.events.MapNotify;
 import com.oblivion.os.xserver.events.MapRequest;
 import com.oblivion.os.xserver.events.ResizeRequest;
 import com.oblivion.os.xserver.events.UnmapNotify;
+import com.oblivion.os.xserver.extensions.XComposite;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,7 +94,7 @@ public class WindowManager extends XResourceManager {
         parent.sendEvent(Event.SUBSTRUCTURE_NOTIFY, new DestroyNotify(parent, window));
         windows.remove(window.id);
         if (window.isInputOutput()) {
-            com.oblivion.os.xserver.extensions.XComposite.detachRedirect(window);
+            XComposite.detachRedirect(window);
             drawableManager.removeDrawable(window.getContent().id);
         }
         triggerOnFreeResourceListener(window);
@@ -211,9 +212,10 @@ public class WindowManager extends XResourceManager {
             Drawable oldContent = window.getContent();
             drawableManager.removeDrawable(oldContent.id);
             Drawable newContent = drawableManager.createDrawable(oldContent.id, width, height, oldContent.visual);
-            newContent.setOffscreenStorage(oldContent.isOffscreenStorage());
+            newContent.replacePresentationOf(oldContent);
             newContent.setOnDrawListener(() -> triggerOnUpdateWindowContent(window));
             window.setContent(newContent);
+            XComposite.replaceRedirectedDrawable(window, oldContent);
         }
 
         if (resized || window.getX() != x || window.getY() != y) {
@@ -311,8 +313,14 @@ public class WindowManager extends XResourceManager {
 
     private Window findPointWindow(Window window, short rootX, short rootY, boolean useFullscreenTransformation) {
         if (!(window.attributes.isMapped() && window.containsPoint(rootX, rootY, useFullscreenTransformation))) return null;
-        Window child = window.getChildByCoords(rootX, rootY, useFullscreenTransformation);
-        return child != null ? findPointWindow(child, rootX, rootY, useFullscreenTransformation) : window;
+        // Walk in the same stacking order as the renderer. A suppressed desktop
+        // backdrop must not swallow hits, but its mapped child apps still can.
+        List<Window> children = window.getChildren();
+        for (int i = children.size() - 1; i >= 0; i--) {
+            Window target = findPointWindow(children.get(i), rootX, rootY, useFullscreenTransformation);
+            if (target != null) return target;
+        }
+        return window.attributes.isEnabled() ? window : null;
     }
 
     public void addOnWindowModificationListener(OnWindowModificationListener onWindowModificationListener) {

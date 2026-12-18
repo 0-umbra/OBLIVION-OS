@@ -140,7 +140,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private SharedPreferences preferences;
     private final WinHandler winHandler = new WinHandler(this);
     private float globalCursorSpeed = 1.0f;
-    private boolean capturePointerOnExternalMouse = true;
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
     public volatile int frameRatingWindowId = -1;
@@ -162,6 +161,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private PreloaderDialog preloaderDialog;
     private GuestRuntimeLease runtimeLease;
     private boolean surfacePaused;
+    private boolean drawerTakingInput;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -190,6 +190,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         drawerLayout = findViewById(R.id.DrawerLayout);
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override public void onDrawerSlide(@NonNull View drawer, float offset) {
+                if (offset > 0 && !drawerTakingInput) releasePointer();
+                drawerTakingInput = offset > 0;
+            }
+        });
 
         NavigationView navigationView = findViewById(R.id.NavigationView);
         AppUtils.padForDisplayCutout(navigationView);
@@ -292,7 +298,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         inputControlsManager = new InputControlsManager(this);
         xServer = new XServer(this, screenInfo);
         xServer.setWinHandler(winHandler);
-        final boolean hideDesktop = shortcut != null || getIntent().hasExtra("exec_path");
+        final boolean hideDesktop = !launchWithDesktop();
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
@@ -314,7 +320,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
                 if (hideDesktop && window.attributes.isViewable() && window.isDesktopWindow()) {
                     window.attributes.setViewable(false);
-                    if (window.attributes.isEnabled()) window.disableAllDescendants();
+                    window.attributes.setEnabled(false); // Only the shell backdrop, not guest app children.
                 }
 
                 if (win32AppWorkarounds != null) win32AppWorkarounds.applyWindowWorkarounds(window);
@@ -395,17 +401,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) releasePointer();
 
         if (hasFocus && sessionOwner == this && !session.isClosing()) {
             // Keep the session in sticky immersive mode: returning from
             // dialogs, menus or another app must never leave the bars up.
             AppUtils.hideSystemUI(this);
-
-            if (capturePointerOnExternalMouse && inputControlsView != null && touchpadView != null) {
-                // Captured events are delivered to the focused view.
-                View captureView = inputControlsView.getVisibility() == View.VISIBLE ? inputControlsView : touchpadView;
-                if (captureView.requestFocus()) captureView.requestPointerCapture();
-            }
 
             if (winHandler != null && clipboardManager != null && clipboardManager.hasPrimaryClip()) {
                 ClipData primaryClip = clipboardManager.getPrimaryClip();
@@ -451,8 +452,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void releasePointer() {
-        if (inputControlsView != null && inputControlsView.hasPointerCapture()) inputControlsView.releasePointerCapture();
-        if (touchpadView != null && touchpadView.hasPointerCapture()) touchpadView.releasePointerCapture();
+        if (touchpadView == null) return;
+        touchpadView.cancelPointerGestures();
+        if (touchpadView.hasPointerCapture()) touchpadView.releasePointerCapture();
     }
 
     @Override
@@ -742,6 +744,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
         }
 
+        if (launchWithDesktop()) WineUtils.enableDesktopShell(container);
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container, true);
 
@@ -782,7 +785,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (container != null) {
             if (container.getHUDMode() == FrameRating.Mode.FULL.ordinal()) envVars.put("X11_WND_GPU_INFO", "1");
 
-            String desktopName = shortcut != null || getIntent().hasExtra("exec_path") ? "nogui" : "shell";
+            // Wine Explorer owns Shell_TrayWnd, its Start button and the work area.
+            // The special nogui mode is only for launching an individual program.
+            String desktopName = launchWithDesktop() ? "shell" : "nogui";
+            DiagnosticLog.event(this, "DESKTOP", "Wine desktop mode=" + desktopName + "; size=" + xServer.screenInfo);
             String guestExecutable = "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+getWineStartCommand();
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
 
@@ -853,6 +859,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         wincomponents = null;
     }
 
+    private boolean launchWithDesktop() {
+        return shortcut == null && !getIntent().hasExtra("exec_path");
+    }
+
     private void setupUI() {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
         xServerView = new XServerView(this, xServer);
@@ -866,10 +876,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         rootView.addView(xServerView);
 
         globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
-        capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
+        boolean capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
         touchpadView = new TouchpadView(this, xServer, capturePointerOnExternalMouse);
         touchpadView.setSensitivity(globalCursorSpeed);
-        touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", false));
+        touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", launchWithDesktop()));
+        touchpadView.setLongPressDragEnabled(launchWithDesktop());
         touchpadView.setFourFingersTapCallback(() -> {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
         });
@@ -878,10 +889,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         inputControlsView = new InputControlsView(this);
         inputControlsView.setOverlayOpacity(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY));
         inputControlsView.setTouchpadView(touchpadView);
-        if (capturePointerOnExternalMouse) {
-            inputControlsView.setOnCapturedPointerListener((view, event) ->
-                touchpadView.isEnabled() && touchpadView.onCapturedPointer(view, event));
-        }
         inputControlsView.setXServer(xServer);
         inputControlsView.setVisibility(View.GONE);
         rootView.addView(inputControlsView);
@@ -947,6 +954,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         dialog.setOnConfirmCallback(() -> {
+            releasePointer();
             xServer.setRelativeMouseMovement(cbRelativeMouseMovement.isChecked());
             inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());
             int position = sProfile.getSelectedItemPosition();
@@ -960,6 +968,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void showInputControls(ControlsProfile profile) {
+        releasePointer();
         inputControlsView.setVisibility(View.VISIBLE);
         inputControlsView.requestFocus();
         inputControlsView.setProfile(profile);
@@ -974,6 +983,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void hideInputControls() {
+        releasePointer();
         inputControlsView.setShowTouchscreenControls(true);
         inputControlsView.setVisibility(View.GONE);
         inputControlsView.setProfile(null);
@@ -1070,8 +1080,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         // winHandler/touchpadView are null when setupUI() was skipped
         // (wineprefix update path) — don't NPE on stray motion events.
-        if (session.isClosing() || touchpadView == null) return super.dispatchGenericMotionEvent(event);
-        return !winHandler.onGenericMotionEvent(event) && !touchpadView.onExternalMouseEvent(event) && super.dispatchGenericMotionEvent(event);
+        if (!session.isClosing() && touchpadView != null && hasWindowFocus() && !drawerTakingInput &&
+                (winHandler.onGenericMotionEvent(event) || touchpadView.onExternalMouseEvent(event))) return true;
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override

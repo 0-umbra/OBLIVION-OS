@@ -60,6 +60,6 @@ public abstract class GrabRequests {
 
     public static void ungrabPointer(XClient client, XInputStream inputStream, XOutputStream outputStream) {
         inputStream.skip(4);
-        client.xServer.grabManager.deactivatePointerGrab();
+        if (client.xServer.grabManager.getClient() == client) client.xServer.grabManager.deactivatePointerGrab();
     }
 }
