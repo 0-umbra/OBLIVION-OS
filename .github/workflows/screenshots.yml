@@ -41,7 +41,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Build UI-only debug APK (installable on x86_64)
-        run: ./gradlew :app:assembleDebug -PuiScreenshotsBuild
+        run: |
+          ./gradlew :app:assembleDebug -PuiScreenshotsBuild > "$RUNNER_TEMP/ui-build.log" 2>&1 || {
+            tail -100 "$RUNNER_TEMP/ui-build.log"
+            tail -100 "$RUNNER_TEMP/ui-build.log" | grep -Ei 'error:|Could not|failed' | tail -12 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+          }
 
       - name: Install compositor image test dependency
         run: python3 -m pip install --user Pillow

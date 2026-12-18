@@ -19,7 +19,7 @@ jobs:
       - name: Install desktop Wine test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine64 xvfb xauth gcc-mingw-w64-x86-64
+          sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
           python3 -m pip install --user pefile zstandard
       - name: Verify packaging and open the actual Windows About dialog
         env:
@@ -29,7 +29,24 @@ jobs:
           LC_ALL: 'C.UTF-8'
         run: |
           guest="$RUNNER_TEMP/wfm"
-          python3 tools/brand_file_explorer.py --check --runtime-dir "$guest"
-          x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe"
-          cd "$guest"
-          timeout 90s xvfb-run -a /usr/lib/wine/wine64 check-about.exe
+          log="$RUNNER_TEMP/wfm-about.log"
+          verify() (
+            set -e
+            python3 tools/brand_file_explorer.py --check --runtime-dir "$guest"
+            x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe"
+            cd "$guest"
+            timeout 90s xvfb-run -a -e /dev/stderr wine ./check-about.exe
+          )
+          # Expose both success and failure evidence in the job summary.
+          export -f verify
+          export guest
+          status=0
+          bash -e -c verify > "$log" 2>&1 || status=$?
+          cat "$log"
+          { echo '### Windows File Manager About (desktop Wine)'; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            tail -15 "$log" | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+          fi
+          exit "$status"
