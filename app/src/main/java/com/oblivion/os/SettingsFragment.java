@@ -833,8 +833,7 @@ public class SettingsFragment extends Fragment {
         WallpaperView preview = dialog.findViewById(R.id.DialogWallpaperPreview);
         TextView hint = dialog.findViewById(R.id.TVWallpaperPreviewHint);
         if (wallpaperType != HomeWallpaperStore.TYPE_VIDEO) hint.setVisibility(View.GONE);
-        else if (wallpaperBlur > 0) hint.setText(R.string.wallpaper_video_blurred);
-        else if (WallpaperMedia.isLowRam(requireContext())) hint.setText(R.string.wallpaper_video_low_memory);
+        else if (wallpaperBlur > 0 && !WallpaperView.supportsLiveBlur(requireContext())) hint.setText(R.string.wallpaper_video_blurred);
         else {
             hint.setText(R.string.wallpaper_video_loading);
             preview.setVideoPreviewResult(playing -> hint.setText(playing ? R.string.wallpaper_video_hint : R.string.wallpaper_video_fallback));

@@ -84,8 +84,14 @@ public final class HomeWallpaperStore {
 
     public static int clampBlur(int blur) { return Math.max(0, Math.min(MAX_BLUR, blur)); }
 
-    public static boolean usesVideoPoster(boolean lowMemory, int blur) {
-        return lowMemory || clampBlur(blur) != DEFAULT_BLUR;
+    public static boolean usesVideoPoster(boolean canBlurLive, int blur) {
+        return !canBlurLive && clampBlur(blur) != DEFAULT_BLUR;
+    }
+
+    /** Low-RAM devices may play ordinary clips; bound the source buffers, not the imported file. */
+    public static boolean fitsLowRamVideoBudget(int width, int height, float fps) {
+        return width > 0 && height > 0 && Math.max(width, height) <= 1920
+                && (long) width * height <= 1920L * 1080 && fps <= 32f;
     }
 
     /** True when a custom wallpaper (image or video) is active. */

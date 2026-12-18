@@ -10,6 +10,7 @@ from statistics import median
 from PIL import Image
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 import re
 import struct
 import subprocess
@@ -311,6 +312,35 @@ def verify_android_about():
     print("::notice::Android About product identity and separate upstream notices passed", flush=True)
 
 
+def ensure_landscape(label):
+    data, frame = capture()
+    (OUT / "orientation").mkdir(exist_ok=True)
+    (OUT / "orientation" / f"{label}.png").write_bytes(data)
+    assert frame.width > frame.height, (label, frame.size)
+    return frame
+
+
+def launch_and_sample(label):
+    directory = OUT / "startup"
+    directory.mkdir(exist_ok=True)
+    for mode in ("cold", "warm"):
+        if mode == "cold":
+            adb("shell", "am", "force-stop", PKG)
+        else:
+            adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        def launch():
+            return adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            start = executor.submit(launch)
+            for index in range(10):
+                if index >= 4 and start.done():
+                    break
+                (directory / f"{label}-{mode}-{index}.png").write_bytes(capture()[0])
+            (directory / f"{label}-{mode}-am.txt").write_bytes(start.result())
+        wait_for(lambda t: node(t, "RailContainers"), "ready launcher after " + mode + " start")
+        ensure_landscape(f"startup-{label}-{mode}")
+
+
 def verify_editor():
     # wm user-rotation writes WindowManager's display policy directly. Writing
     # Settings.System.USER_ROTATION can leave the emulator's existing lock in effect.
@@ -318,30 +348,21 @@ def verify_editor():
     adb("shell", "wm", "fixed-to-user-rotation", "disabled")
     adb("shell", "wm", "size", "720x1600")
     try:
-        for orientation, rotation in (("landscape", "1"), ("portrait", "0")):
+        for orientation, rotation in (("landscape-device", "1"), ("portrait-device", "0")):
             adb("shell", "wm", "user-rotation", "lock", rotation)
             time.sleep(1)
+            launch_and_sample(orientation)
+            ensure_landscape(f"launcher-{orientation}")
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 tap_id(entry)
-                # Let the production editor enter its own rotation policy first.
                 text_is("TVFormTitle", title)
-                adb("shell", "wm", "user-rotation", "lock", rotation)
-                for _ in range(16):
-                    _, screen = capture()
-                    if (screen.width > screen.height) == (orientation == "landscape"):
-                        break
-                    time.sleep(.25)
-                else:
-                    window_state = adb("shell", "dumpsys", "window", "displays").decode(errors="replace")
-                    (OUT / f"editor_{operation}_{orientation}_window.txt").write_text(window_state)
-                    rotation_state = adb("shell", "wm", "user-rotation").decode().strip()
-                    raise AssertionError(f"Editor did not rotate to {orientation}: {screen.size}; WindowManager: {rotation_state}")
+                screen = ensure_landscape(f"editor-{operation}-{orientation}")
                 tree = wait_for(lambda t: t if node(t, "ETName") is not None and node(t, "BTConfirm") is not None else None,
                                 "Essentials name field and action dock")
                 name_field = node(tree, "ETName")
                 x1, y1, x2, y2 = bounds(node(tree, "ContainerEditor"))
-                assert x2 - x1 >= screen.width * (.9 if orientation == "portrait" else .75), (screen.size, (x1,y1,x2,y2))
+                assert x2 - x1 >= screen.width * .75, (screen.size, (x1,y1,x2,y2))
                 assert y2 - y1 >= screen.height * .75, (screen.size, (x1,y1,x2,y2))
                 (OUT / f"editor_{operation}_{orientation}.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
                 if operation == "create":
@@ -358,6 +379,14 @@ def verify_editor():
                     if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
                         adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 screenshot(f"editor_{operation}_{orientation}.png")
+                for action in ("BTCancel", "BTConfirm"):
+                    ax1, ay1, ax2, ay2 = bounds(node(tree, action))
+                    assert 0 < ax1 < ax2 < screen.width and 0 < ay1 < ay2 < screen.height, (action, screen.size, tree)
+                adb("shell", "input", "swipe", str(screen.width // 2), str(screen.height - 1),
+                    str(screen.width // 2), str(screen.height - 85), "280")
+                (OUT / f"editor_{operation}_{orientation}_navigation.png").write_bytes(capture()[0])
+                adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+
                 wine = wait_for(lambda tree: next((n for n in tree.iter("node") if
                               n.get("content-desc") == "Wine Configuration" or n.get("text") == "WINE CONFIGURATION"), None), "pinned Wine tab")
                 tap(wine)
@@ -371,7 +400,15 @@ def verify_editor():
                 if operation == "create":
                     tap(row)
                     text_is("TVSelectedName", created)
-            print(f"::notice::Create and Edit persisted from the pinned action dock in {orientation}", flush=True)
+            tap_id("RailSettings")
+            ensure_landscape(f"settings-{orientation}")
+            tap_id("RailAbout")
+            wait_for(lambda t: node(t, "BTDialogBack"), "About dialog")
+            ensure_landscape(f"dialog-{orientation}")
+            tap_id("BTDialogBack")
+            tap_id("RailContainers")
+            ensure_landscape(f"return-to-launcher-{orientation}")
+            print(f"::notice::Create, Edit, Settings, About and launcher stayed landscape with {orientation} rotation", flush=True)
     finally:
         adb("shell", "wm", "user-rotation", "lock", "1")
         adb("shell", "wm", "size", "1600x720")
@@ -446,6 +483,18 @@ def test(files):
     restart_at_home()
     video_changes("home-after-process-restart")
     open_wallpaper()
+    set_blur(25)
+    tap_id("BTWallpaperPreview")
+    text_is("TVWallpaperPreviewHint", "Muted looping video")
+    video_changes("preview-blurred")
+    tap_id("BTDialogBack")
+    apply(2, blur=25)
+    tap_id("RailContainers")
+    video_changes("home-blurred")
+    open_wallpaper()
+    set_blur(0)
+    apply(2)
+
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")
     adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL")

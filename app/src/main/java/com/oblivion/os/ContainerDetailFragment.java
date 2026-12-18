@@ -28,6 +28,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.preference.PreferenceManager;
@@ -159,6 +162,20 @@ public class ContainerDetailFragment extends Fragment {
         final Context context = getContext();
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         final View view = inflater.inflate(R.layout.container_detail_fragment, root, false);
+        View actions = view.findViewById(R.id.ContainerEditorActions);
+        int leftPad = actions.getPaddingLeft(), rightPad = actions.getPaddingRight();
+        int topPad = actions.getPaddingTop(), bottomPad = actions.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(actions, (v, insets) -> {
+            // Keep buttons outside navigation/gesture edges even when bars are transient.
+            // LauncherChrome already applies display-cutout padding to the whole editor.
+            Insets nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars());
+            Insets gesture = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
+            Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(leftPad + Math.max(0, Math.max(nav.left, gesture.left) - cutout.left), topPad,
+                    rightPad + Math.max(0, Math.max(nav.right, gesture.right) - cutout.right),
+                    bottomPad + Math.max(0, Math.max(nav.bottom, gesture.bottom) - cutout.bottom));
+            return insets;
+        });
         View header = view.findViewById(R.id.ContainerEditorHeader);
         view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             // Compact split-screen windows still need room for the form and action dock.

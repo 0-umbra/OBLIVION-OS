@@ -615,6 +615,7 @@
     </ScrollView>
 
     <LinearLayout
+        android:id="@+id/ContainerEditorActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="56dp"
@@ -622,7 +623,8 @@
         android:gravity="center_vertical|end"
         android:paddingLeft="@dimen/screen_horizontal_padding"
         android:paddingRight="@dimen/screen_horizontal_padding"
-        android:background="@drawable/action_dock">
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
 
         <Button
             android:id="@+id/BTCancel"

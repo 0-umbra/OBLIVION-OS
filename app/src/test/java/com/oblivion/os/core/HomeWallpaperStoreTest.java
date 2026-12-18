@@ -89,10 +89,15 @@ public class HomeWallpaperStoreTest {
     }
 
     @Test
-    public void blurredAndLowMemoryVideoUsePoster() {
+    public void lowRamAllowsBoundedVideoAndBlurDegradesOnlyWhenNeeded() {
         assertFalse(HomeWallpaperStore.usesVideoPoster(false, 0));
-        assertTrue(HomeWallpaperStore.usesVideoPoster(true, 0));
         assertTrue(HomeWallpaperStore.usesVideoPoster(false, 25));
+        assertFalse(HomeWallpaperStore.usesVideoPoster(true, 25));
+        assertTrue(HomeWallpaperStore.fitsLowRamVideoBudget(1920, 1080, 30));
+        assertTrue(HomeWallpaperStore.fitsLowRamVideoBudget(720, 1280, 0));
+        assertFalse(HomeWallpaperStore.fitsLowRamVideoBudget(3840, 2160, 24));
+        assertFalse(HomeWallpaperStore.fitsLowRamVideoBudget(1280, 720, 60));
+        assertFalse(HomeWallpaperStore.fitsLowRamVideoBudget(0, 720, 30));
     }
 
     @Test

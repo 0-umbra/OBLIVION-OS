@@ -26,12 +26,15 @@
         <item name="android:toolbarStyle">@style/Toolbar</item>
         <item name="toolbarStyle">@style/Toolbar</item>
         <item name="android:spinnerDropDownItemStyle">@style/SpinnerDropDownItem</item>
-        <item name="android:windowSplashScreenBackground">@color/oblivion_void_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
-        <item name="android:windowSplashScreenAnimationDuration">350</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/logo_banner_splash</item>
         <item name="tabSelectedTextColor">?attr/colorAccent</item>
         <item name="tabTextColor">?attr/colorSecondaryText</item>
+    </style>
+
+    <style name="LauncherStartTheme" parent="AppThemeLight">
+        <item name="android:windowBackground">@drawable/launcher_start_background</item>
+        <item name="android:statusBarColor">@color/oblivion_void_bg</item>
+        <item name="android:navigationBarColor">@color/oblivion_void_bg</item>
+        <item name="android:windowFullscreen">true</item>
     </style>
 
     <style name="AppThemeLight" parent="@style/AppThemeBase">

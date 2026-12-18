@@ -157,6 +157,7 @@ public final class WallpaperMedia {
             if (local.length() == 0) throw new MediaFailure(R.string.wallpaper_read_error);
             return decodeSampledImage(() -> new FileInputStream(posterFile(local)), maxEdge, 0, 0);
         }
+        if (isLowRam(context) && !videoFitsLowRam(context, uri)) return decodeImage(context, null, maxEdge);
         return extractVideoPoster(context, uri, null, maxEdge); // Existing persisted SAF selections.
     }
 
@@ -209,6 +210,32 @@ public final class WallpaperMedia {
         finally { extractor.release(); }
     }
 
+    public static boolean videoFitsLowRam(Context context, Uri uri) throws IOException {
+        return videoFitsLowRam(context, uri, localFile(context, uri));
+    }
+
+    private static boolean videoFitsLowRam(Context context, Uri uri, File file) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            if (file != null) extractor.setDataSource(file.getPath());
+            else extractor.setDataSource(context, uri, null);
+            for (int index = 0; index < extractor.getTrackCount(); index++) {
+                MediaFormat format = extractor.getTrackFormat(index);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("video/")) continue;
+                float fps = 0;
+                if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                    try { fps = format.getFloat(MediaFormat.KEY_FRAME_RATE); }
+                    catch (ClassCastException e) { fps = format.getInteger(MediaFormat.KEY_FRAME_RATE); }
+                }
+                return HomeWallpaperStore.fitsLowRamVideoBudget(format.getInteger(MediaFormat.KEY_WIDTH),
+                        format.getInteger(MediaFormat.KEY_HEIGHT), fps);
+            }
+            throw new MediaFailure(R.string.wallpaper_video_decode_error);
+        }
+        finally { extractor.release(); }
+    }
+
     public static void openVideo(Context context, MediaPlayer player, Uri uri) throws IOException {
         File local = localFile(context, uri);
         if (local != null) {
@@ -240,14 +267,21 @@ public final class WallpaperMedia {
                 if (copyDocument(context, picked, asset, MAX_VIDEO_BYTES, R.string.wallpaper_size_error) == 0) {
                     throw new MediaFailure(R.string.wallpaper_video_decode_error);
                 }
-                boolean advertised = advertisesVideoDecoder(asset);
-                WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(asset);
-                if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
-                if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
-                if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertised
-                        ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
-                int posterLimit = isLowRam(context) ? 480 : MAX_VIDEO_POSTER_EDGE;
-                Bitmap poster = extractVideoPoster(context, null, asset, posterLimit);
+                boolean lowRam = isLowRam(context);
+                Bitmap poster;
+                if (lowRam && !videoFitsLowRam(context, null, asset)) {
+                    // Keep the original import, but do not allocate source-sized decoder
+                    // buffers merely to extract a still on a constrained device.
+                    poster = decodeImage(context, null, 480);
+                } else {
+                    boolean advertised = advertisesVideoDecoder(asset);
+                    WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(asset);
+                    if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
+                    if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
+                    if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertised
+                            ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
+                    poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE);
+                }
                 writeBitmap(poster, posterFile(asset));
             }
             else {

@@ -6,9 +6,12 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -60,7 +63,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private boolean playbackAllowed;
     private boolean staticFallback;
     private boolean posterLoaded;
-    private boolean posterMatchesSource;
+    private boolean hostActive = true;
+    private int stallRetries;
     private boolean videoFailed;
     private boolean videoShown;
     private boolean videoStarted;
@@ -104,6 +108,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         source = next;
         this.type = normalized;
         videoFailed = false;
+        stallRetries = 0;
         stopVideo();
         clearPoster();
         updateVisibility();
@@ -118,6 +123,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (blur == next) return;
         blur = next;
         updateVisibility();
+        applyLiveBlur();
         showPosterForBlur();
     }
 
@@ -134,11 +140,29 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         updateVisibility();
     }
 
-    private boolean visible() { return registered && getWindowVisibility() == VISIBLE && isShown(); }
+    public void setHostActive(boolean active) {
+        if (hostActive == active) return;
+        hostActive = active;
+        if (active) retryPlayback();
+        updateVisibility();
+    }
+
+    public static boolean supportsLiveBlur(Context context) {
+        return Build.VERSION.SDK_INT >= 31 && !WallpaperMedia.isLowRam(context);
+    }
+
+    private void applyLiveBlur() {
+        if (Build.VERSION.SDK_INT >= 31 && video != null && !lowRam) {
+            float radius = 1f + blur * .28f;
+            video.setRenderEffect(blur == 0 ? null : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
+        }
+    }
+
+    private boolean visible() { return hostActive && registered && getWindowVisibility() == VISIBLE && isShown(); }
 
     private boolean canPlay() {
-        return type == HomeWallpaperStore.TYPE_VIDEO && source != null && playbackAllowed && visible() && hasWindowFocus()
-                && !staticFallback && !HomeWallpaperStore.usesVideoPoster(lowRam, blur) && posterMatchesSource && !videoFailed;
+        return type == HomeWallpaperStore.TYPE_VIDEO && source != null && playbackAllowed && visible()
+                && !staticFallback && !HomeWallpaperStore.usesVideoPoster(Build.VERSION.SDK_INT >= 31 && !lowRam, blur) && !videoFailed;
     }
 
     private void updateVisibility() {
@@ -147,7 +171,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             if (registered) clearPoster();
             return;
         }
-        if (!posterLoaded && posterLoad == null && getWidth() > 0 && getHeight() > 0) requestPoster();
+        if (!videoShown && !posterLoaded && posterLoad == null && getWidth() > 0 && getHeight() > 0) requestPoster();
         if (!canPlay()) stopVideo();
         else if (video == null) {
             video = new TextureView(getContext());
@@ -155,6 +179,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             // A transparent TextureView can composite its first buffer above the poster,
             // even on renderers that skip updating fully occluded layers.
             video.setOpaque(false);
+            applyLiveBlur();
             addView(video, 1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
     }
@@ -167,12 +192,10 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         final int maxEdge = lowRam || staticFallback ? Math.min(imageLimit, 640) : imageLimit;
         posterLoad = WallpaperMedia.IO.submit(() -> {
             Bitmap image = null;
-            boolean matched = false;
             int failureMessage = 0;
             try {
                 image = sourceType == HomeWallpaperStore.TYPE_VIDEO ? WallpaperMedia.decodeVideoPoster(app, uri, Math.min(maxEdge, 720))
                         : WallpaperMedia.decodeImage(app, uri, maxEdge, width, height);
-                matched = true;
             }
             catch (IOException | RuntimeException | OutOfMemoryError failure) {
                 failureMessage = WallpaperMedia.reportFailure(app, "Reading wallpaper; using default artwork", failure);
@@ -182,7 +205,6 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                 }
             }
             final Bitmap bitmap = image;
-            final boolean sourceReady = matched;
             final int reason = failureMessage;
             main.post(() -> {
                 if (request != loadGeneration || !visible()) {
@@ -191,7 +213,6 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                 }
                 posterLoad = null;
                 posterLoaded = true;
-                posterMatchesSource = sourceReady;
                 sharp = bitmap;
                 poster.setImageBitmap(sharp);
                 showPosterForBlur();
@@ -260,7 +281,6 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         poster.setImageDrawable(null);
         sharp = null;
         posterLoaded = false;
-        posterMatchesSource = false;
     }
 
     private void prepareVideo(SurfaceTexture texture) {
@@ -273,6 +293,14 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         videoLoad = WallpaperMedia.PLAYBACK_IO.submit(() -> {
             MediaPlayer incoming = null;
             try {
+                if (lowRam && !WallpaperMedia.videoFitsLowRam(app, uri)) {
+                    main.post(() -> {
+                        if (request != videoGeneration) return;
+                        onVideoError("Video dimensions or frame rate exceed the low-RAM budget");
+                        if (posterFallbackListener != null) posterFallbackListener.call(R.string.wallpaper_video_low_memory);
+                    });
+                    return;
+                }
                 incoming = new MediaPlayer();
                 WallpaperMedia.openVideo(app, incoming, uri);
             }
@@ -328,7 +356,11 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private void checkFrameDeadline() {
         if (decoderTexture == null || !canPlay()) return;
         long remaining = FRAME_TIMEOUT_MS - (SystemClock.uptimeMillis() - lastFrameAt);
-        if (remaining <= 0) onVideoError("Timed out waiting for advancing video frames");
+        if (remaining <= 0 && stallRetries++ == 0) {
+            DiagnosticLog.event(app, "WALLPAPER", "Stalled video surface; retrying once");
+            stopVideo();
+            updateVisibility();
+        } else if (remaining <= 0) onVideoError("Timed out waiting for advancing video frames");
         else main.postDelayed(frameWatchdog, remaining);
     }
 
@@ -414,12 +446,12 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     @Override public void onVisibilityAggregated(boolean visible) { super.onVisibilityAggregated(visible); updateVisibility(); }
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && playbackAllowed) retryPlayback();
-        updateVisibility();
+        if (hasFocus && playbackAllowed) updateVisibility();
     }
 
     private void retryPlayback() {
         videoFailed = false;
+        stallRetries = 0;
         if (staticFallback) {
             // Memory fallback applies to the previous playback interval, not the saved source.
             staticFallback = false;
