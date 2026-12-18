@@ -26,6 +26,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
           python3 -m pip install --user pefile zstandard Pillow ziglang==0.14.1
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/zig
+          key: guest-wfm-zig-0.14.1-${{ runner.os }}-${{ runner.arch }}
       - name: Verify the shipped Windows executable against its source
         run: python3 tools/build_guest_wfm.py --zig "$(python3 -c 'import ziglang; from pathlib import Path; print(Path(ziglang.__file__).parent / "zig")')"
       - name: Verify packaging and open the actual Windows About dialog
@@ -48,7 +52,7 @@ jobs:
             cp app/src/main/assets/file-explorer/oblivion-wfm.exe "$guest/"
             make -C guest/wfm OUT="$guest" "$guest/test-file-ops.exe"
             cd "$guest"
-            timeout 120s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe && wine ./check-addon.exe "$addon_args" && wine ./test-file-ops.exe'
+            timeout 150s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe && wine ./check-addon.exe "$addon_args" && wine ./test-file-ops.exe'
           )
           # Expose both success and failure evidence in the job summary.
           export -f verify

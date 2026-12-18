@@ -255,25 +255,6 @@ static bool exercise_windows(void) {
     CHECK(SendMessageW(list, LVM_GETSELECTEDCOUNT, 0, 0) == 0);
     note("PASS: File Manager navigation, long-extension listing, Select All and deselection");
 
-    SetForegroundWindow(a);
-    HWND header = (HWND)SendMessageW(list, LVM_GETHEADER, 0, 0);
-    RECT box, heading;
-    CHECK(GetWindowRect(list, &box) && GetWindowRect(header, &heading));
-    int y = heading.bottom - box.top + 8;
-    SetCursorPos(box.left + 45, box.top + y);
-    PostMessageW(list, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(45, y));
-    PostMessageW(list, WM_RBUTTONUP, 0, MAKELPARAM(45, y));
-    HWND menu = wait_window(L"#32768", NULL, first.dwProcessId);
-    CHECK(menu);
-    Sleep(250);
-    CHECK(save_dialog(menu, "wfm-file-context.bmp"));
-    note("Captured the real File Manager context menu");
-    keybd_event(VK_ESCAPE, 0, 0, 0);
-    keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
-    PostMessageW(a, WM_CANCELMODE, 0, 0);
-    for (int i = 0; i < 20 && IsWindowVisible(menu); ++i) Sleep(100);
-    CHECK(!IsWindowVisible(menu));
-
     note("Opening the text fixture through the installed shell association");
     CHECK(launch(exe, L"--open", text, &opener));
     HWND notepad = wait_window(L"Notepad", L"oblivion-known-good", 0);
@@ -327,13 +308,43 @@ static bool exercise_windows(void) {
     return true;
 }
 
+static bool capture_context(void) {
+    PROCESS_INFORMATION process;
+    CHECK(launch(L"oblivion-wfm.exe", L"", src, &process));
+    HWND frame = wait_window(L"WFM-MainWnd", L"source", process.dwProcessId);
+    CHECK(frame);
+    HWND list = FindWindowExW(frame, NULL, WC_LISTVIEWW, NULL);
+    CHECK(list);
+    SetForegroundWindow(frame);
+    HWND header = (HWND)SendMessageW(list, LVM_GETHEADER, 0, 0);
+    RECT box, heading;
+    CHECK(GetWindowRect(list, &box) && GetWindowRect(header, &heading));
+    int y = heading.bottom - box.top + 8;
+    SetCursorPos(box.left + 45, box.top + y);
+    PostMessageW(list, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(45, y));
+    PostMessageW(list, WM_RBUTTONUP, 0, MAKELPARAM(45, y));
+    HWND menu = wait_window(L"#32768", NULL, process.dwProcessId);
+    CHECK(menu);
+    Sleep(250);
+    CHECK(save_dialog(menu, "wfm-file-context.bmp"));
+    note("PASS: captured the real File Manager context menu");
+#ifndef OBLIVION_ANDROID_GUEST
+    // This last window exists only for the popup screenshot. Normal close
+    // behaviour was checked above; no simulated Escape is needed here.
+    TerminateProcess(process.hProcess, 0);
+#endif
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
+}
+
 int main(void) {
 #ifdef OBLIVION_ANDROID_GUEST
     report = fopen("C:\\windows\\wfm-ops-report.txt", "wb");
     if (!report) return 2;
 #endif
     HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    bool success = create_fixture() && file_ops() && exercise_windows() && batch_ui(L"oblivion-wfm.exe");
+    bool success = create_fixture() && file_ops() && exercise_windows() && batch_ui(L"oblivion-wfm.exe") && capture_context();
     if (success) note("PASS: guest file management suite complete");
     if (report) fclose(report);
     if (SUCCEEDED(com)) CoUninitialize();

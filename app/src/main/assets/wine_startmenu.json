@@ -50,6 +50,10 @@
                 "path" : "C:/windows/oblivion-wfm.exe"
             },
             {
+                "name" : "Legacy File Manager (compatibility)",
+                "path" : "C:/windows/wfm.exe"
+            },
+            {
                 "name" : "OBLIVION OS File Manager - About and Legal",
                 "path" : "C:/windows/notepad.exe",
                 "cmdArgs" : "\"C:\\ProgramData\\OBLIVION OS\\File Explorer.txt\""
