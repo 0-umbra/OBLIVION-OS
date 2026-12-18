@@ -343,7 +343,8 @@ def verify_editor():
                     if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
                         adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 screenshot(f"editor_{operation}_{orientation}.png")
-                wine = wait_for(lambda tree: node(tree, text="Wine Configuration"), "pinned Wine tab")
+                wine = wait_for(lambda tree: next((n for n in tree.iter("node") if
+                              n.get("content-desc") == "Wine Configuration" or n.get("text") == "WINE CONFIGURATION"), None), "pinned Wine tab")
                 tap(wine)
                 tree = wait_for(lambda t: t if node(t, "ETName") is None and node(t, "BTConfirm") is not None else None,
                                 "Wine tab with persistent action dock")
@@ -403,7 +404,7 @@ def test(files):
     time.sleep(1)
     compare_sharp_image(files[1])
     tap_id("BTDialogBack")
-    print("::notice::Corrupt image rejected; 1080p image preview, Apply and restart passed", flush=True)
+    print("Corrupt image rejected; 1080p image preview, Apply and restart passed", flush=True)
 
     # Publish the one video after the image scenario. Other fixture rows should
     # not push the video out of the short landscape Downloads viewport.
@@ -436,7 +437,7 @@ def test(files):
     adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL")
     text_is("TVWallpaperPreviewHint", "Showing a still frame to save memory.")
     tap_id("BTDialogBack")
-    print("::notice::1080p video Apply, restart, and trim-memory poster passed", flush=True)
+    print("1080p video Apply, restart, and trim-memory poster passed", flush=True)
 
     adb("shell", "run-as", PKG, "rm", stored)
     restart_at_home()
@@ -449,7 +450,7 @@ def test(files):
     text_is("TVWallpaperState", "Default OBLIVION artwork")
     text_is("TVWallpaperBlurValue", "0%")
     assert b"Process: " + PKG.encode() + b"," not in adb("logcat", "-b", "crash", "-d")
-    print("::notice::Missing private video and default reset passed", flush=True)
+    print("Missing private video and default reset passed", flush=True)
     verify_android_about()
     tap_id("RailContainers")
     verify_editor()
