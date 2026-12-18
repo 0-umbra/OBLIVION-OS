@@ -65,11 +65,17 @@ final class WallpaperVideoProbe {
                     p.setVolume(0f, 0f);
                     p.start();
                 }
-                catch (RuntimeException e) { finish(Result.DECODER_FAILURE); }
+                catch (RuntimeException e) {
+                    Log.w("OBLIVION-Wallpaper", "Import first-frame playback could not start", e);
+                    finish(Result.DECODER_FAILURE);
+                }
             });
             player.prepareAsync();
         }
-        catch (IOException | RuntimeException e) { finish(Result.DECODER_FAILURE); }
+        catch (IOException | RuntimeException e) {
+            Log.w("OBLIVION-Wallpaper", "Import first-frame probe could not prepare the video", e);
+            finish(Result.DECODER_FAILURE);
+        }
         catch (OutOfMemoryError e) { finish(Result.MEMORY_LIMIT); }
     }
 

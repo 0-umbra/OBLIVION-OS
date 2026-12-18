@@ -165,8 +165,9 @@ public final class WallpaperMedia {
         if (Build.VERSION.SDK_INT < 27) throw new MediaFailure(R.string.wallpaper_video_android_version);
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
-            if (file != null) retriever.setDataSource(file.getPath());
-            else retriever.setDataSource(context, uri);
+            if (file != null) {
+                try (FileInputStream input = new FileInputStream(file)) { retriever.setDataSource(input.getFD()); }
+            } else retriever.setDataSource(context, uri);
             int w = metadataInt(retriever, MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
             int h = metadataInt(retriever, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
             int rotation = metadataInt(retriever, MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
@@ -188,10 +189,16 @@ public final class WallpaperMedia {
         return value != null ? Integer.parseInt(value) : 0;
     }
 
+    private static void openLocalVideo(MediaExtractor extractor, File file) throws IOException {
+        // Let the media service read a descriptor opened by this app. It may
+        // not have permission to traverse the app-private import directory.
+        try (FileInputStream input = new FileInputStream(file)) { extractor.setDataSource(input.getFD()); }
+    }
+
     private static boolean advertisesVideoDecoder(File file) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         try {
-            extractor.setDataSource(file.getPath());
+            openLocalVideo(extractor, file);
             MediaCodecList decoders = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
             for (int index = 0; index < extractor.getTrackCount(); index++) {
                 MediaFormat format = extractor.getTrackFormat(index);
@@ -217,7 +224,7 @@ public final class WallpaperMedia {
     private static boolean videoFitsLowRam(Context context, Uri uri, File file) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         try {
-            if (file != null) extractor.setDataSource(file.getPath());
+            if (file != null) openLocalVideo(extractor, file);
             else extractor.setDataSource(context, uri, null);
             for (int index = 0; index < extractor.getTrackCount(); index++) {
                 MediaFormat format = extractor.getTrackFormat(index);
@@ -274,11 +281,12 @@ public final class WallpaperMedia {
                     // buffers merely to extract a still on a constrained device.
                     poster = decodeImage(context, null, 480);
                 } else {
-                    boolean advertised = advertisesVideoDecoder(asset);
+                    // Metadata/codec-list checks are useful for an error message,
+                    // but the first-frame probe is the validation authority.
                     WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(asset);
                     if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
                     if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
-                    if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertised
+                    if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertisesVideoDecoder(asset)
                             ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
                     try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
                     catch (IOException | RuntimeException | OutOfMemoryError failure) {
