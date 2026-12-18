@@ -202,7 +202,7 @@ public class WindowManager extends XResourceManager {
     private void changeWindowGeometry(Window window, short x, short y, short width, short height) {
         boolean resized = window.getWidth() != width || window.getHeight() != height;
         if (resized && window.hasEventListenerFor(Event.RESIZE_REDIRECT)) {
-            window.sendEvent(Event.SUBSTRUCTURE_REDIRECT, new ResizeRequest(window, width, height));
+            window.sendEvent(Event.RESIZE_REDIRECT, new ResizeRequest(window, width, height));
             width = window.getWidth();
             height = window.getHeight();
             resized = false;
@@ -301,6 +301,7 @@ public class WindowManager extends XResourceManager {
         Window oldParent = window.getParent();
         if (oldParent != null) oldParent.removeChild(window);
         newParent.addChild(window);
+        triggerOnChangeWindowZOrder(window);
     }
 
     public Window findPointWindow(short rootX, short rootY) {

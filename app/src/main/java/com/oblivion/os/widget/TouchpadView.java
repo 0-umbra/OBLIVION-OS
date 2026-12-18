@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.SystemClock;
+import android.util.Log;
 import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -39,6 +40,9 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private int maxGestureFingers;
     private boolean longPressDragEnabled;
     private float mouseScrollY;
+    private boolean hasMouseAnchor;
+    private float mouseX, mouseY;
+    private int traceCount;
     private float sensitivity = 1.0f;
     private Finger mouseMoveFinger = null;
     private boolean pointerButtonLeftEnabled = true;
@@ -163,6 +167,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_CANCEL) {
+            traceInput("cancel");
             cancelPointerGestures();
             return true;
         }
@@ -174,6 +179,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         int id = event.getPointerId(index);
         switch (action) {
             case MotionEvent.ACTION_DOWN:
+                traceInput(useAbsoluteTouch() ? "direct touch down" : "trackpad down");
                 cancelTouchGestures();
                 // fall through
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -207,6 +213,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
+                if (action == MotionEvent.ACTION_UP) traceInput("touch up");
                 removeCallbacks(beginDrag);
                 Finger finger = fingers.get(id);
                 if (finger != null) {
@@ -364,6 +371,11 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     public void cancelPointerGestures() {
         cancelTouchGestures();
         releaseMouseButtons();
+        hasMouseAnchor = false;
+    }
+
+    private void traceInput(String event) {
+        if (traceCount++ < 30) Log.d("OBLIVION-Input", "Android " + event);
     }
 
     public void setLongPressDragEnabled(boolean enabled) { longPressDragEnabled = enabled; }
@@ -414,23 +426,34 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         else xServer.injectPointerMoveDelta(dx, dy);
     }
 
+    private void moveUncapturedMouse(float x, float y) {
+        if (!xServer.isRelativeMouseMovement()) moveAbsolute(x, y);
+        else if (hasMouseAnchor) {
+            float[] delta = computeDeltaPoint(mouseX, mouseY, x, y);
+            moveRelative(Mathf.roundPoint(delta[0] * sensitivity), Mathf.roundPoint(delta[1] * sensitivity));
+        }
+        mouseX = x;
+        mouseY = y;
+        hasMouseAnchor = true;
+    }
+
     private boolean handleMouse(MotionEvent event, float x, float y, boolean relative) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                if (!relative) moveAbsolute(x, y);
+                if (!relative) moveUncapturedMouse(x, y);
                 // Some mice only send DOWN/UP for primary; secondary/middle use the button actions.
                 if (event.getButtonState() == 0 || (event.getButtonState() & MotionEvent.BUTTON_PRIMARY) != 0) {
                     setMouseButton(MotionEvent.BUTTON_PRIMARY, true);
                 }
                 return true;
             case MotionEvent.ACTION_UP:
-                if (!relative) moveAbsolute(x, y);
+                if (!relative) moveUncapturedMouse(x, y);
                 releaseMouseButtons();
                 maybeCaptureMouse();
                 return true;
             case MotionEvent.ACTION_BUTTON_PRESS:
             case MotionEvent.ACTION_BUTTON_RELEASE:
-                if (!relative) moveAbsolute(x, y);
+                if (!relative) moveUncapturedMouse(x, y);
                 setMouseButton(event.getActionButton(), event.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS);
                 if (mouseButtons.isEmpty()) maybeCaptureMouse();
                 return true;
@@ -444,10 +467,13 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                     if (Math.abs(dy) > CURSOR_ACCELERATION_THRESHOLD) dy *= CURSOR_ACCELERATION;
                     moveRelative(Mathf.roundPoint(dx), Mathf.roundPoint(dy));
                 }
-                else moveAbsolute(x, y);
+                else moveUncapturedMouse(x, y);
+                return true;
+            case MotionEvent.ACTION_HOVER_EXIT:
+                hasMouseAnchor = false;
                 return true;
             case MotionEvent.ACTION_SCROLL:
-                if (!relative) moveAbsolute(x, y);
+                if (!relative) moveUncapturedMouse(x, y);
                 mouseScrollY += event.getAxisValue(MotionEvent.AXIS_VSCROLL);
                 int steps = Math.max(-8, Math.min(8, (int)mouseScrollY));
                 mouseScrollY %= 1f;
@@ -498,6 +524,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
     @Override public void onPointerCaptureChange(boolean hasCapture) {
         super.onPointerCaptureChange(hasCapture);
+        hasMouseAnchor = false;
         if (!hasCapture) releaseMouseButtons();
     }
 }

@@ -36,6 +36,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -51,6 +52,7 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     public final ViewTransformation viewTransformation = new ViewTransformation();
     private final Drawable rootCursorDrawable;
     private final ArrayList<RenderableWindow> renderableWindows = new ArrayList<>();
+    private final AtomicBoolean sceneDirty = new AtomicBoolean(true);
     private boolean forceWindowsFullscreen;
     private volatile boolean fullscreen;
     private volatile float drawnPanX, drawnPanY, drawnZoom = 1f;
@@ -108,6 +110,7 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     @Override
     public void onDrawFrame(GL10 gl) {
+        if (sceneDirty.getAndSet(false)) updateScene();
         if (effectComposer.hasEffects()) {
             effectComposer.render();
         }
@@ -150,20 +153,17 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     @Override
     public void onMapWindow(Window window) {
-        xServerView.queueEvent(this::updateScene);
-        xServerView.requestRender();
+        invalidateScene();
     }
 
     @Override
     public void onUnmapWindow(Window window) {
-        xServerView.queueEvent(this::updateScene);
-        xServerView.requestRender();
+        invalidateScene();
     }
 
     @Override
     public void onChangeWindowZOrder(Window window) {
-        xServerView.queueEvent(this::updateScene);
-        xServerView.requestRender();
+        invalidateScene();
     }
 
     @Override
@@ -172,11 +172,14 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     }
 
     @Override
-    public void onUpdateWindowGeometry(final Window window, boolean resized) {
-        if (resized) {
-            xServerView.queueEvent(this::updateScene);
-        }
-        else xServerView.queueEvent(() -> updateWindowPosition(window));
+    public void onUpdateWindowGeometry(Window window, boolean resized) {
+        // A parent move also changes every child's root position. Rebuild one
+        // coherent snapshot per frame rather than moving only the parent quad.
+        invalidateScene();
+    }
+
+    private void invalidateScene() {
+        sceneDirty.set(true);
         xServerView.requestRender();
     }
 
@@ -343,16 +346,6 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
         for (int i = 0; i < renderableWindows.size(); i++) {
             if (renderableWindows.get(i).content == window.getContent()) {
                 renderableWindows.remove(i);
-                break;
-            }
-        }
-    }
-
-    private void updateWindowPosition(Window window) {
-        for (RenderableWindow renderableWindow : renderableWindows) {
-            if (renderableWindow.content == window.getContent()) {
-                renderableWindow.rootX = window.getRootX();
-                renderableWindow.rootY = window.getRootY();
                 break;
             }
         }
