@@ -44,7 +44,7 @@ def ui_target(id=None, text=None):
     for n in tree.iter("node"):
         if n.get("enabled") != "true":
             continue
-        if (id is None or n.get("resource-id") == f"{PKG}:id/{id}") and (text is None or n.get("text") == text):
+        if (id is None or n.get("resource-id") == id) and (text is None or n.get("text") == text):
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
             if x2 > x1 and y2 > y1:
                 return (x1 + x2) // 2, (y1 + y2) // 2
@@ -98,16 +98,22 @@ def test():
     print("::notice::Native ARM64 Android booted the OBLIVION OS launcher and installed its guest RootFS", flush=True)
 
     def open_editor():
-        confirm = ui_target("BTConfirm")
+        # Android's one-time immersive help is modal on this image. Tap only
+        # its explicit acknowledgement; never click through arbitrary dialogs.
+        acknowledgement = ui_target("com.android.systemui:id/immersive_cling_ok")
+        if acknowledgement is not None:
+            tap(acknowledgement)
+            return None
+        confirm = ui_target(f"{PKG}:id/BTConfirm")
         if confirm is not None:
             return confirm
-        create = ui_target("BTEmptyCreate")
+        create = ui_target(f"{PKG}:id/BTEmptyCreate")
         if create is not None:
             tap(create)
         return None
 
     tap(wait_for("Create confirmation after RootFS installation", open_editor, 35))
-    tap(wait_for("Launch on the newly created container", lambda: ui_target("BTSelectedLaunch"), 100))
+    tap(wait_for("Launch on the newly created container", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"), 100))
     wait_for("the ARM64 guest display activity", foreground_guest, 90)
     # The full desktop starts WFM itself. The session drawer offers an alternate
     # launch if the desktop appears without its initial File Manager window.
