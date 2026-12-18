@@ -1,6 +1,6 @@
 package com.oblivion.os.core;
 
-/** Shared bounds for image decodes and video validation, independent of Android APIs. */
+/** Bound allocations to the display budget, not to the size of the source document. */
 public final class WallpaperSizing {
     private WallpaperSizing() {}
 
@@ -15,7 +15,9 @@ public final class WallpaperSizing {
         return sample;
     }
 
-    public static boolean supportsVideo(int width, int height) {
-        return width > 0 && height > 0 && Math.max(width, height) <= 1920 && Math.min(width, height) <= 1080;
+    public static int[] fitInside(int width, int height, int maxEdge) {
+        if (width <= 0 || height <= 0 || maxEdge <= 0) throw new IllegalArgumentException("Invalid media bounds");
+        double scale = Math.min(1d, (double)maxEdge / Math.max(width, height));
+        return new int[]{Math.max(1, (int)Math.round(width * scale)), Math.max(1, (int)Math.round(height * scale))};
     }
 }

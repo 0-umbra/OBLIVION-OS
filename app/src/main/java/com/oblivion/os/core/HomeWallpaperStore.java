@@ -14,6 +14,7 @@ public final class HomeWallpaperStore {
     public static final String KEY_URI = "home_wallpaper_uri";
     public static final String KEY_TYPE = "home_wallpaper_type";
     public static final String KEY_DIM = "home_wallpaper_dim";
+    public static final String KEY_BLUR = "home_wallpaper_blur";
 
     public static final int TYPE_DEFAULT = 0;
     public static final int TYPE_IMAGE = 1;
@@ -23,6 +24,8 @@ public final class HomeWallpaperStore {
     public static final int DEFAULT_DIM = 14;
     public static final int MIN_DIM = 0;
     public static final int MAX_DIM = 60;
+    public static final int DEFAULT_BLUR = 0;
+    public static final int MAX_BLUR = 100;
 
     /** Minimal key/value surface (SharedPreferences in production). */
     public interface Backing {
@@ -71,6 +74,18 @@ public final class HomeWallpaperStore {
 
     public static int clampDim(int dim) {
         return Math.max(MIN_DIM, Math.min(MAX_DIM, dim));
+    }
+
+    public int getBlur() {
+        return clampBlur(backing.getInt(KEY_BLUR, DEFAULT_BLUR));
+    }
+
+    public void setBlur(int blur) { backing.putInt(KEY_BLUR, clampBlur(blur)); }
+
+    public static int clampBlur(int blur) { return Math.max(0, Math.min(MAX_BLUR, blur)); }
+
+    public static boolean usesVideoPoster(boolean lowMemory, int blur) {
+        return lowMemory || clampBlur(blur) != DEFAULT_BLUR;
     }
 
     /** True when a custom wallpaper (image or video) is active. */

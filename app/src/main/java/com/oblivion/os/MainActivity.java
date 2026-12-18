@@ -57,7 +57,8 @@ public class MainActivity extends AppCompatActivity {
     private ContentDialog destinationDialog;
     private final SharedPreferences.OnSharedPreferenceChangeListener wallpaperChanges = (prefs, key) -> {
         if (wallpaperView != null && (HomeWallpaperStore.KEY_URI.equals(key) ||
-                HomeWallpaperStore.KEY_TYPE.equals(key) || HomeWallpaperStore.KEY_DIM.equals(key))) wallpaperView.refreshFromPrefs();
+                HomeWallpaperStore.KEY_TYPE.equals(key) || HomeWallpaperStore.KEY_DIM.equals(key) ||
+                HomeWallpaperStore.KEY_BLUR.equals(key))) wallpaperView.refreshFromPrefs();
     };
 
     @Override

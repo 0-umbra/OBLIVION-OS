@@ -90,6 +90,9 @@ public class SettingsFragment extends Fragment {
     private Uri wallpaperUri;
     private int wallpaperType;
     private int wallpaperDim;
+    private int wallpaperBlur;
+    private int wallpaperMessage;
+    private boolean wallpaperSaving;
     private int requestedWallpaperType;
     private int selectedSection;
     private int wallpaperOperation;
@@ -129,6 +132,7 @@ public class SettingsFragment extends Fragment {
             outState.putParcelable("wallpaper_draft_uri", wallpaperUri);
             outState.putInt("wallpaper_draft_type", wallpaperType);
             outState.putInt("wallpaper_draft_dim", wallpaperDim);
+            outState.putInt("wallpaper_draft_blur", wallpaperBlur);
         }
     }
 
@@ -148,6 +152,9 @@ public class SettingsFragment extends Fragment {
     public void onDestroyView() {
         wallpaperOperation++;
         wallpaperBusy = false;
+        wallpaperSaving = false;
+        wallpaperMessage = 0;
+        if (isRemoving() || (getActivity() != null && getActivity().isFinishing())) discardWallpaperDraft(wallpaperUri);
         wallpaperPreview = null;
         selectWineFileCallback = null;
         if (previewDialog != null) previewDialog.dismiss();
@@ -347,6 +354,13 @@ public class SettingsFragment extends Fragment {
         }
 
         wallpaperPreview = view.findViewById(R.id.WallpaperPreview);
+        wallpaperPreview.setImageLimit(640);
+        wallpaperPreview.setPosterFallbackListener(reason -> {
+            if (!wallpaperBusy && wallpaperPreview != null) {
+                wallpaperMessage = reason;
+                updateWallpaperControls(getView());
+            }
+        });
         LinearLayout columns = view.findViewById(R.id.WallpaperColumns);
         columns.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right <= left) return;
@@ -365,17 +379,33 @@ public class SettingsFragment extends Fragment {
         wallpaperType = wallpaperUri == null ? HomeWallpaperStore.TYPE_DEFAULT
                 : preferences.getInt(HomeWallpaperStore.KEY_TYPE, HomeWallpaperStore.TYPE_DEFAULT);
         wallpaperDim = HomeWallpaperStore.clampDim(preferences.getInt(HomeWallpaperStore.KEY_DIM, HomeWallpaperStore.DEFAULT_DIM));
+        wallpaperBlur = HomeWallpaperStore.clampBlur(preferences.getInt(HomeWallpaperStore.KEY_BLUR, HomeWallpaperStore.DEFAULT_BLUR));
         if (savedInstanceState != null && savedInstanceState.containsKey("wallpaper_draft_dim")) {
             wallpaperUri = savedInstanceState.getParcelable("wallpaper_draft_uri");
             wallpaperType = savedInstanceState.getInt("wallpaper_draft_type");
             wallpaperDim = HomeWallpaperStore.clampDim(savedInstanceState.getInt("wallpaper_draft_dim"));
+            wallpaperBlur = HomeWallpaperStore.clampBlur(savedInstanceState.getInt("wallpaper_draft_blur", wallpaperBlur));
         }
+        final Context app = context.getApplicationContext();
+        final Uri currentDraft = wallpaperUri;
+        WallpaperMedia.IMPORT.execute(() -> WallpaperMedia.pruneDrafts(app, currentDraft));
         final SeekBar sbWallpaperDim = view.findViewById(R.id.SBWallpaperDim);
         sbWallpaperDim.setValue(wallpaperDim);
         sbWallpaperDim.setOnValueChangeListener((seekBar, value) -> {
-            wallpaperDim = HomeWallpaperStore.clampDim((int)Math.round(value));
-            wallpaperPreview.setDimPercent(wallpaperDim);
+            wallpaperDim = HomeWallpaperStore.clampDim(Math.round(value));
+            wallpaperMessage = 0;
             updateWallpaperControls(view);
+        });
+        final android.widget.SeekBar sbWallpaperBlur = view.findViewById(R.id.SBWallpaperBlur);
+        sbWallpaperBlur.setProgress(wallpaperBlur);
+        sbWallpaperBlur.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                wallpaperBlur = HomeWallpaperStore.clampBlur(progress);
+                wallpaperMessage = 0;
+                updateWallpaperControls(view);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) {}
         });
         updateWallpaperControls(view);
         view.findViewById(R.id.BTWallpaperImage).setOnClickListener(v -> startWallpaperPicker(HomeWallpaperStore.TYPE_IMAGE));
@@ -383,10 +413,14 @@ public class SettingsFragment extends Fragment {
         view.findViewById(R.id.BTWallpaperPreview).setOnClickListener(v -> showWallpaperPreview());
         view.findViewById(R.id.BTWallpaperApply).setOnClickListener(v -> applyWallpaper());
         view.findViewById(R.id.BTWallpaperReset).setOnClickListener(v -> {
+            discardWallpaperDraft(wallpaperUri);
             wallpaperUri = null;
             wallpaperType = HomeWallpaperStore.TYPE_DEFAULT;
             wallpaperDim = HomeWallpaperStore.DEFAULT_DIM;
+            wallpaperBlur = HomeWallpaperStore.DEFAULT_BLUR;
+            wallpaperMessage = 0;
             sbWallpaperDim.setValue(wallpaperDim);
+            sbWallpaperBlur.setProgress(wallpaperBlur);
             updateWallpaperControls(view);
         });
 
@@ -725,21 +759,35 @@ public class SettingsFragment extends Fragment {
         String uri = wallpaperUri != null ? wallpaperUri.toString() : "";
         return !uri.equals(preferences.getString(HomeWallpaperStore.KEY_URI, ""))
                 || wallpaperType != preferences.getInt(HomeWallpaperStore.KEY_TYPE, HomeWallpaperStore.TYPE_DEFAULT)
-                || wallpaperDim != HomeWallpaperStore.clampDim(preferences.getInt(HomeWallpaperStore.KEY_DIM, HomeWallpaperStore.DEFAULT_DIM));
+                || wallpaperDim != HomeWallpaperStore.clampDim(preferences.getInt(HomeWallpaperStore.KEY_DIM, HomeWallpaperStore.DEFAULT_DIM))
+                || wallpaperBlur != HomeWallpaperStore.clampBlur(preferences.getInt(HomeWallpaperStore.KEY_BLUR, HomeWallpaperStore.DEFAULT_BLUR));
     }
 
     private void updateWallpaperControls(View root) {
         if (wallpaperPreview == null || root == null) return;
         wallpaperPreview.setSource(wallpaperUri, wallpaperType);
         wallpaperPreview.setDimPercent(wallpaperDim);
+        wallpaperPreview.setBlurPercent(wallpaperBlur);
+        TextView value = root.findViewById(R.id.TVWallpaperBlurValue);
+        value.setText(getString(R.string.wallpaper_blur_value, wallpaperBlur));
         TextView status = root.findViewById(R.id.TVWallpaperState);
-        status.setText(wallpaperBusy ? R.string.wallpaper_working : hasWallpaperChanges() ? R.string.wallpaper_ready :
-                wallpaperType == HomeWallpaperStore.TYPE_VIDEO ? R.string.wallpaper_video_active :
-                wallpaperType == HomeWallpaperStore.TYPE_IMAGE ? R.string.wallpaper_image_active : R.string.wallpaper_default_active);
-        root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && hasWallpaperChanges());
-        for (int button : new int[]{R.id.BTWallpaperImage, R.id.BTWallpaperVideo, R.id.BTWallpaperPreview, R.id.BTWallpaperReset, R.id.SBWallpaperDim}) {
-            root.findViewById(button).setEnabled(!wallpaperBusy);
+        boolean changed = hasWallpaperChanges();
+        status.setText(wallpaperBusy ? (wallpaperSaving ? R.string.wallpaper_saving : R.string.wallpaper_working)
+                : wallpaperMessage != 0 ? wallpaperMessage : changed ? R.string.wallpaper_ready
+                : wallpaperType == HomeWallpaperStore.TYPE_VIDEO ? R.string.wallpaper_video_active
+                : wallpaperType == HomeWallpaperStore.TYPE_IMAGE ? R.string.wallpaper_image_active : R.string.wallpaper_default_active);
+        root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && changed);
+        for (int control : new int[]{R.id.BTWallpaperImage, R.id.BTWallpaperVideo, R.id.BTWallpaperPreview,
+                R.id.BTWallpaperReset, R.id.SBWallpaperDim, R.id.SBWallpaperBlur}) {
+            root.findViewById(control).setEnabled(!wallpaperBusy);
         }
+    }
+
+    private void discardWallpaperDraft(Uri draft) {
+        Context context = getContext();
+        if (context == null || draft == null) return;
+        Context app = context.getApplicationContext();
+        WallpaperMedia.IMPORT.execute(() -> WallpaperMedia.discardDraft(app, draft));
     }
 
     private void stageWallpaper(Uri uri, int type) {
@@ -747,66 +795,91 @@ public class SettingsFragment extends Fragment {
         final Handler ui = new Handler(Looper.getMainLooper());
         final int operation = ++wallpaperOperation;
         wallpaperBusy = true;
+        wallpaperMessage = 0;
         updateWallpaperControls(getView());
-        WallpaperMedia.IO.execute(() -> {
-            boolean valid = false;
-            try {
-                WallpaperMedia.validate(app, uri, type).recycle(); // Validation bitmap was not published.
-                valid = true;
-            }
+        WallpaperMedia.IMPORT.execute(() -> {
+            Uri draft = null;
+            int message = 0;
+            try { draft = WallpaperMedia.importDocument(app, uri, type); }
             catch (IOException | RuntimeException | OutOfMemoryError e) {
-                DiagnosticLog.event(app, "WALLPAPER", "Wallpaper selection rejected during validation");
+                message = WallpaperMedia.reportFailure(app, "Import", e);
             }
-            final boolean ok = valid;
+            final Uri selected = draft;
+            final int failure = message;
             ui.post(() -> {
-                if (operation != wallpaperOperation || getView() == null) return;
+                if (operation != wallpaperOperation || wallpaperPreview == null) {
+                    WallpaperMedia.IMPORT.execute(() -> WallpaperMedia.discardDraft(app, selected));
+                    return;
+                }
                 wallpaperBusy = false;
-                if (ok) {
-                    wallpaperUri = uri;
+                if (selected != null) {
+                    discardWallpaperDraft(wallpaperUri);
+                    wallpaperUri = selected;
                     wallpaperType = type;
                 }
-                else Toast.makeText(app, R.string.wallpaper_invalid_media, Toast.LENGTH_LONG).show();
+                wallpaperMessage = failure;
                 updateWallpaperControls(getView());
             });
         });
     }
 
     private void showWallpaperPreview() {
-        previewDialog = new ContentDialog(requireContext(), R.layout.wallpaper_preview_dialog);
-        previewDialog.setTitle(R.string.wallpaper_preview);
-        previewDialog.enableBackButton();
-        previewDialog.findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
-        WallpaperView preview = previewDialog.findViewById(R.id.DialogWallpaperPreview);
+        final ContentDialog dialog = new ContentDialog(requireContext(), R.layout.wallpaper_preview_dialog);
+        previewDialog = dialog;
+        dialog.setTitle(R.string.wallpaper_preview);
+        dialog.enableBackButton();
+        dialog.findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
+        WallpaperView preview = dialog.findViewById(R.id.DialogWallpaperPreview);
+        TextView hint = dialog.findViewById(R.id.TVWallpaperPreviewHint);
+        if (wallpaperType != HomeWallpaperStore.TYPE_VIDEO) hint.setVisibility(View.GONE);
+        else if (wallpaperBlur > 0) hint.setText(R.string.wallpaper_video_blurred);
+        else if (WallpaperMedia.isLowRam(requireContext())) hint.setText(R.string.wallpaper_video_low_memory);
+        else {
+            hint.setText(R.string.wallpaper_video_loading);
+            preview.setVideoPreviewResult(playing -> hint.setText(playing ? R.string.wallpaper_video_hint : R.string.wallpaper_video_fallback));
+        }
+        preview.setPosterFallbackListener(reason -> {
+            hint.setVisibility(View.VISIBLE);
+            hint.setText(reason);
+        });
         preview.setSource(wallpaperUri, wallpaperType);
         preview.setDimPercent(wallpaperDim);
+        preview.setBlurPercent(wallpaperBlur);
         preview.setPlaybackAllowed(true);
-        previewDialog.show();
+        dialog.setOnDismissListener(ignored -> { if (previewDialog == dialog) previewDialog = null; });
+        dialog.show();
     }
 
     private void applyWallpaper() {
+        if (wallpaperBusy || !hasWallpaperChanges()) return;
         final Context app = requireContext().getApplicationContext();
         final Handler ui = new Handler(Looper.getMainLooper());
         final Uri uri = wallpaperUri;
         final int type = wallpaperType;
         final int dim = wallpaperDim;
+        final int blur = wallpaperBlur;
         final int operation = ++wallpaperOperation;
         wallpaperBusy = true;
+        wallpaperSaving = true;
         updateWallpaperControls(getView());
-        WallpaperMedia.IO.execute(() -> {
-            boolean success = false;
-            try {
-                WallpaperMedia.apply(app, uri, type, dim);
-                success = true;
+        // Once Apply is tapped, finish the transaction even if the pane is closed.
+        WallpaperMedia.IMPORT.execute(() -> {
+            Uri durable = uri;
+            int message = R.string.wallpaper_applied;
+            try { durable = WallpaperMedia.apply(app, uri, type, dim, blur); }
+            catch (IOException | RuntimeException | OutOfMemoryError e) {
+                message = WallpaperMedia.reportFailure(app, "Apply; keeping previous settings", e);
             }
-            catch (IOException | RuntimeException e) {
-                DiagnosticLog.event(app, "WALLPAPER", "Wallpaper apply rejected; a durable document grant or saved settings were unavailable");
-            }
-            final boolean applied = success;
+            final Uri result = durable;
+            final int status = message;
             ui.post(() -> {
-                if (operation != wallpaperOperation || getView() == null) return;
+                if (operation != wallpaperOperation || wallpaperPreview == null) return;
                 wallpaperBusy = false;
+                wallpaperSaving = false;
+                wallpaperUri = result;
+                wallpaperMessage = status;
                 updateWallpaperControls(getView());
-                Toast.makeText(app, applied ? R.string.wallpaper_applied : R.string.wallpaper_unavailable, Toast.LENGTH_SHORT).show();
+                if (status == R.string.wallpaper_applied) Toast.makeText(app, status, Toast.LENGTH_SHORT).show();
             });
         });
     }

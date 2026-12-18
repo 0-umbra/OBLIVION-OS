@@ -16,11 +16,11 @@ public class WallpaperSizingTest {
         WallpaperSizing.sampleSize(-1, 500, 640);
     }
 
-    @Test public void capsVideoResolutionInEitherOrientation() {
-        assertTrue(WallpaperSizing.supportsVideo(1920, 1080));
-        assertTrue(WallpaperSizing.supportsVideo(1080, 1920));
-        assertFalse(WallpaperSizing.supportsVideo(3840, 2160));
-        assertFalse(WallpaperSizing.supportsVideo(1920, 1200));
-        assertFalse(WallpaperSizing.supportsVideo(0, 720));
+    @Test public void boundsRenderSizeWithoutRejectingLargeSources() {
+        assertArrayEquals(new int[]{1440, 810}, WallpaperSizing.fitInside(3840, 2160, 1440));
+        assertArrayEquals(new int[]{405, 720}, WallpaperSizing.fitInside(2160, 3840, 720));
+        assertArrayEquals(new int[]{720, 405}, WallpaperSizing.fitInside(1920, 1080, 720));
+        assertArrayEquals(new int[]{320, 200}, WallpaperSizing.fitInside(320, 200, 720));
+        assertArrayEquals(new int[]{1, 640}, WallpaperSizing.fitInside(1, Integer.MAX_VALUE, 640));
     }
 }
