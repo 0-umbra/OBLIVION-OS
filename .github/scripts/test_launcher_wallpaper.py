@@ -321,8 +321,13 @@ def verify_editor():
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 tap_id(entry)
                 text_is("TVFormTitle", title)
-                _, screen = capture()
-                assert (screen.width > screen.height) == (orientation == "landscape"), (orientation, screen.size)
+                for _ in range(16):
+                    _, screen = capture()
+                    if (screen.width > screen.height) == (orientation == "landscape"):
+                        break
+                    time.sleep(.25)
+                else:
+                    raise AssertionError(f"Editor did not rotate to {orientation}: {screen.size}")
                 name_field = wait_for(lambda tree: node(tree, "ETName"), "Essentials name field")
                 if operation == "create":
                     created = name_field.get("text")
