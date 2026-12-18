@@ -111,11 +111,21 @@ def enter_fixture():
 
 
 def verify(path, data):
+    parent, leaf = path.rsplit("/", 1)
+
     def check():
         if data is None:
-            return True if adb("exec-out", "run-as", PKG, "sh", "-c", f"'test ! -e {path} && echo absent'").strip() == b"absent" else None
+            # Insist on a successful parent listing: a shell-quoting error,
+            # missing directory or permission denial must not count as absence.
+            listing = adb("exec-out", "run-as", PKG, "ls", "-1A", parent).decode().splitlines()
+            return True if leaf not in listing else None
         return True if adb("exec-out", "run-as", PKG, "cat", path) == data else None
-    wait_for(f"expected guest bytes at {path}" if data is not None else f"absence of {path}", check, 15)
+
+    try:
+        wait_for(f"expected guest bytes at {path}" if data is not None else f"absence of {path}", check, 15)
+    finally:
+        files = adb("exec-out", "run-as", PKG, "ls", "-1A", parent).decode().splitlines()
+        print(f"Guest directory {parent.rsplit('/', 1)[-1]} listing: {files}", flush=True)
 
 
 def open_drawer_wfm():
