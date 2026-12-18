@@ -29,6 +29,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:lineSpacingExtra="4dp"
+            android:textColorLink="?attr/colorSecondaryAccent"
             android:textColor="?attr/colorSecondaryText" />
 
         <View style="@style/HorizontalLine" />
@@ -46,6 +47,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:lineSpacingExtra="4dp"
+            android:textColorLink="?attr/colorSecondaryAccent"
             android:textColor="?attr/colorSecondaryText" />
+        <TextView android:id="@+id/TVWfmLicense" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textIsSelectable="true"
+            android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
     </LinearLayout>
 </ScrollView>

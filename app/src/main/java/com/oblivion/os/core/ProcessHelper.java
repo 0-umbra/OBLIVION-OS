@@ -23,7 +23,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
-import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 public abstract class ProcessHelper {
@@ -92,23 +91,12 @@ public abstract class ProcessHelper {
                            String... environmentVariablesToRemove) {
         int pid = -1;
         try {
-            ProcessBuilder processBuilder = (new ProcessBuilder(splitCommand(command))).directory(workingDir);
-            boolean captureOutput = outputCallback != null || !debugCallbacks.isEmpty();
-            if (!captureOutput) processBuilder.redirectOutput(new File("/dev/null")).redirectErrorStream(true);
-
-            applyEnvironment(processBuilder.environment(), envVars, environmentVariablesToRemove);
-
-            java.lang.Process process = processBuilder.start();
+            java.lang.Process process = startProcess(command, envVars, workingDir, outputCallback,
+                    environmentVariablesToRemove);
             Field pidField = process.getClass().getDeclaredField("pid");
             pidField.setAccessible(true);
             pid = pidField.getInt(process);
             pidField.setAccessible(false);
-
-            if (captureOutput) {
-                createDebugThread(process.getInputStream(), "stdout", outputCallback);
-                createDebugThread(process.getErrorStream(), "stderr", outputCallback);
-            }
-
             if (terminationCallback != null) createWaitForThread(process, terminationCallback);
         }
         catch (Exception e) {
@@ -124,9 +112,32 @@ public abstract class ProcessHelper {
         return pid;
     }
 
+    /** The runtime owns the Process handle, not a numeric PID that can be reused. */
+    public static java.lang.Process startProcess(String command, EnvVars envVars, File workingDir,
+                                               Callback<String> outputCallback,
+                                               String... environmentVariablesToRemove) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(splitCommand(command)).directory(workingDir);
+        final boolean captureOutput;
+        synchronized (debugCallbacks) {
+            captureOutput = outputCallback != null || !debugCallbacks.isEmpty();
+        }
+        if (!captureOutput) builder.redirectOutput(new File("/dev/null")).redirectErrorStream(true);
+        applyEnvironment(builder.environment(), envVars, environmentVariablesToRemove);
+        java.lang.Process process = builder.start();
+        if (captureOutput) {
+            createDebugThread(process.getInputStream(), "stdout", outputCallback);
+            createDebugThread(process.getErrorStream(), "stderr", outputCallback);
+        }
+        return process;
+    }
+
+    public static void watchExit(java.lang.Process process, Callback<Integer> callback) {
+        createWaitForThread(process, callback);
+    }
+
     static void applyEnvironment(Map<String, String> environment, EnvVars envVars,
                                  String... environmentVariablesToRemove) {
-        for (String name : envVars) environment.put(name, envVars.get(name));
+        if (envVars != null) for (String name : envVars) environment.put(name, envVars.get(name));
         if (environmentVariablesToRemove != null) {
             for (String name : environmentVariablesToRemove) environment.remove(name);
         }
@@ -134,7 +145,7 @@ public abstract class ProcessHelper {
 
     private static void createDebugThread(final InputStream inputStream, String streamName,
                                           Callback<String> outputCallback) {
-        Executors.newSingleThreadExecutor().execute(() -> {
+        new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -153,17 +164,16 @@ public abstract class ProcessHelper {
                 }
             }
             catch (IOException ignored) {}
-        });
+        }, "guest-" + streamName).start();
     }
 
     private static void createWaitForThread(java.lang.Process process, final Callback<Integer> terminationCallback) {
-        Executors.newSingleThreadExecutor().execute(() -> {
+        new Thread(() -> {
             try {
-                int status = process.waitFor();
-                terminationCallback.call(status);
+                terminationCallback.call(process.waitFor());
             }
-            catch (InterruptedException e) {}
-        });
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }, "guest-exit").start();
     }
 
     public static void removeAllDebugCallbacks() {
@@ -379,16 +389,15 @@ public abstract class ProcessHelper {
                     }
                 }
 
-                if (pstat.parentPID == parentPID || pstat.pid > parentPID) {
+                if (pstat.parentPID == parentPID) {
                     pstat.name = getProcessName(pstat.pid);
                     if (pstat.name.isEmpty()) pstat.name = pstat.shortName;
                     pstat.guestProcess = pstat.name.contains("wine") || pstat.name.contains(".exe");
                     result.add(pstat);
                 }
             }
-            catch (Exception e) {
-                return Collections.emptyList();
-            }
+            // A process can disappear while /proc is being enumerated. Keep the remaining entries.
+            catch (IOException | IllegalArgumentException | java.util.NoSuchElementException ignored) {}
         }
 
         return result;

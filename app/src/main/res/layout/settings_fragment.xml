@@ -19,16 +19,22 @@
             android:id="@+id/SettingsScroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scrollbars="vertical">
+            android:scrollbars="vertical"
+            android:clipToPadding="false">
 
             <LinearLayout
+                android:id="@+id/SettingsColumn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingLeft="12dp"
-                android:paddingTop="12dp"
+                android:paddingTop="5dp"
                 android:paddingRight="@dimen/screen_horizontal_padding"
                 android:paddingBottom="96dp">
+
+                <TextView android:id="@+id/TVSettingsSectionTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp" android:paddingStart="4dp" android:textSize="18sp"
+                    android:textColor="@color/oblivion_moon" android:fontFamily="sans-serif-medium" />
 
                 <!-- ===== Mouse ===== -->
                 <LinearLayout
@@ -508,84 +514,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- ===== Wallpaper (launcher home) ===== -->
-                <LinearLayout
-                    android:id="@+id/SectionWallpaper"
-                    style="@style/SettingsGroup"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/wallpaper_section_note"
-                        android:textSize="12sp"
-                        android:textColor="?attr/colorSecondaryText" />
-
-                    <!-- Live preview of the current home wallpaper. -->
-                    <com.oblivion.os.widget.WallpaperView
-                        android:id="@+id/WallpaperPreview"
-                        android:layout_width="match_parent"
-                        android:layout_height="140dp"
-                        android:layout_marginTop="10dp"
-                        android:background="#14121E" />
-
-                    <TextView
-                        android:id="@+id/TVWallpaperState"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textSize="12sp"
-                        android:textColor="?attr/colorSecondaryText"
-                        android:text="@string/wallpaper_default_active" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
-
-                        <Button
-                            android:id="@+id/BTWallpaperImage"
-                            style="@style/ButtonNeutral"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/choose_image" />
-
-                        <Button
-                            android:id="@+id/BTWallpaperVideo"
-                            style="@style/ButtonNeutral"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginLeft="8dp"
-                            android:text="@string/choose_video" />
-
-                        <Button
-                            android:id="@+id/BTWallpaperReset"
-                            style="@style/ButtonNeutral"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginLeft="8dp"
-                            android:text="@string/restore_default" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="@string/wallpaper_dim" />
-
-                    <com.oblivion.os.widget.SeekBar
-                        android:id="@+id/SBWallpaperDim"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:suffix="%"
-                        app:minValue="0"
-                        app:maxValue="60" />
-                </LinearLayout>
+                <include layout="@layout/settings_wallpaper" />
             </LinearLayout>
         </ScrollView>
 
@@ -597,7 +526,8 @@
             android:layout_height="wrap_content"
             android:layout_gravity="end|bottom"
             android:layout_marginRight="@dimen/screen_horizontal_padding"
-            android:layout_marginBottom="14dp"
+            android:layout_marginBottom="10dp"
+            android:elevation="6dp"
             android:text="@string/save_settings" />
     </FrameLayout>
 </LinearLayout>

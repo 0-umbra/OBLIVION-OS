@@ -6,6 +6,7 @@
         <item android:icon="@drawable/icon_input_controls" android:id="@+id/menu_item_input_controls" android:title="@string/input_controls" />
         <item android:icon="@drawable/icon_fullscreen" android:id="@+id/menu_item_toggle_fullscreen" android:title="@string/toggle_fullscreen" />
         <item android:icon="@drawable/icon_task_manager" android:id="@+id/menu_item_task_manager" android:title="@string/task_manager" />
+        <item android:icon="@drawable/icon_popup_menu_file_manager" android:id="@+id/menu_item_file_explorer" android:title="@string/open_file_explorer" />
         <item android:icon="@drawable/icon_active_windows" android:id="@+id/menu_item_active_windows" android:title="@string/active_windows" />
         <item android:icon="@drawable/icon_magnifier" android:id="@+id/menu_item_magnifier" android:title="@string/magnifier" />
         <item android:icon="@drawable/icon_screen_effect" android:id="@+id/menu_item_screen_effect" android:title="@string/screen_effect" />
@@ -13,6 +14,7 @@
         <item android:icon="@drawable/icon_debug" android:id="@+id/menu_item_diagnostics" android:title="@string/diagnostics" />
         <item android:icon="@drawable/icon_debug" android:id="@+id/menu_item_logs" android:title="@string/logs" />
         <item android:icon="@drawable/icon_help" android:id="@+id/menu_item_touchpad_help" android:title="@string/touchpad_help" />
+        <item android:icon="@drawable/icon_info" android:id="@+id/menu_item_legal_notices" android:title="@string/legal_notices" />
         <item android:icon="@drawable/icon_exit" android:id="@+id/menu_item_exit" android:title="@string/exit" />
     </group>
 </menu>

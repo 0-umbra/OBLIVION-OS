@@ -10,7 +10,7 @@ public class SaveMemoryTask extends TimerTask {
 
     public synchronized void start() {
         if (timer != null) return;
-        timer = new Timer();
+        timer = new Timer("guest-steam-memory", true);
         timer.schedule(this, 0, 500);
     }
 
@@ -23,7 +23,8 @@ public class SaveMemoryTask extends TimerTask {
     }
 
     @Override
-    public void run() {
+    public synchronized void run() {
+        if (timer == null) return;
         List<ProcessHelper.PStat> processes = ProcessHelper.getChildProcesses();
         int steamPID = 0;
         boolean saveMemory = false;

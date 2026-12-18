@@ -20,7 +20,7 @@ public class Drawable extends XResource {
     private ByteBuffer data;
     private boolean useSharedData;
     private Runnable onDrawListener;
-    private boolean offscreenStorage = false;
+    private DrawablePresentation presentation = new DrawablePresentation();
     private Callback<Drawable> onDestroyListener;
     public final Object renderLock = new Object();
     private ChildDrawable childDrawable;
@@ -44,11 +44,20 @@ public class Drawable extends XResource {
     }
 
     public boolean isOffscreenStorage() {
-        return offscreenStorage;
+        return presentation.redirected;
     }
 
     public void setOffscreenStorage(boolean offscreenStorage) {
-        this.offscreenStorage = offscreenStorage;
+        presentation.redirected = offscreenStorage;
+    }
+
+    void retire() { presentation.retired = true; }
+
+    public boolean isRetired() { return presentation.retired; }
+
+    void replacePresentationOf(Drawable old) {
+        presentation = old.presentation.replacement();
+        childDrawable = old.childDrawable;
     }
 
     public Texture getTexture() {
@@ -201,7 +210,7 @@ public class Drawable extends XResource {
     }
 
     public void forceUpdate() {
-        if (!offscreenStorage || useSharedData) {
+        if (!isRetired() && (!isOffscreenStorage() || useSharedData)) {
             texture.setNeedsUpdate(true);
             if (onDrawListener != null) onDrawListener.run();
         }

@@ -1,6 +1,7 @@
 package com.oblivion.os.winhandler;
 
 import android.content.Context;
+import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
 import android.media.midi.MidiManager;
 import android.media.midi.MidiOutputPort;
@@ -9,19 +10,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
+
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,19 +31,22 @@ public class MIDIHandler {
     public static final short CMD_CONTROL_CHANGE = 0xb0;
     public static final short CMD_PROGRAM_CHANGE = 0xc0;
     public static final short CMD_PITCH_BEND = 0xe0;
-    private final ByteBuffer receiveData = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
-    private final DatagramPacket receivePacket = new DatagramPacket(receiveData.array(), 16);
-    private DatagramSocket socket;
-    private long nativePtr;
-    private boolean opened = false;
-    private ExecutorService executorService;
-    private final List<Integer> midiInClients = new CopyOnWriteArrayList<>();
+    private final Object ioLock = new Object();
+    private final Object portLock = new Object();
+    private volatile DatagramSocket socket;
+    private volatile boolean destroyed;
+    private long nativePtr; // All JNI access is synchronized on this handler.
+    private final CopyOnWriteArraySet<Integer> midiInClients = new CopyOnWriteArraySet<>();
     private final WinHandler winHandler;
+    private MidiDevice inputDevice;
     private MidiOutputPort outputPort;
+    private int inputRequest;
+    private boolean openingInput;
     private final MidiReceiver outputPortReceiver = new MidiReceiver() {
-        @Override
-        public void onSend(byte[] data, int offset, int count, long timestamp) throws IOException {
-            for (int i = offset; i < count; i += 3) sendShortMsg(data[i+0], (byte)0, data[i+1], data[i+2]);
+        @Override public void onSend(byte[] data, int offset, int count, long timestamp) {
+            for (int i = offset, end = Math.min(offset + count, data.length); i + 2 < end; i += 3) {
+                sendShortMsg(data[i], (byte)0, data[i+1], data[i+2]);
+            }
         }
     };
 
@@ -53,117 +54,162 @@ public class MIDIHandler {
         this.winHandler = winHandler;
     }
 
-    static {
-        System.loadLibrary("midihandler");
+    private static final class SynthLibrary {
+        static { System.loadLibrary("midihandler"); }
+        static void ensureLoaded() {}
     }
 
     public void outputPortConnect() {
-        String selectedDevice = winHandler.activity.getPreferences().getString("midi_input_device", "auto");
-        if (selectedDevice.equals("none")) return;
-
-        MidiManager mm = (MidiManager)winHandler.activity.getSystemService(Context.MIDI_SERVICE);
-        MidiDeviceInfo[] infos = mm.getDevices();
-
-        for (MidiDeviceInfo info : infos) {
-            if (info.getOutputPortCount() > 0) {
+        synchronized (portLock) {
+            if (destroyed || openingInput || outputPort != null) return;
+            String selectedDevice = winHandler.activity.getPreferences().getString("midi_input_device", "auto");
+            if (selectedDevice.equals("none")) return;
+            MidiManager manager = (MidiManager)winHandler.activity.getSystemService(Context.MIDI_SERVICE);
+            if (manager == null) return;
+            for (MidiDeviceInfo info : manager.getDevices()) {
                 Bundle properties = info.getProperties();
-                if (selectedDevice.equals("auto") || selectedDevice.equalsIgnoreCase(properties.getString(MidiDeviceInfo.PROPERTY_NAME))) {
-                    mm.openDevice(info, (device) -> {
-                        synchronized (outputPortReceiver) {
-                            if (device == null || outputPort != null) return;
-                            outputPort = device.openOutputPort(0);
-                            outputPort.connect(outputPortReceiver);
-                        }
-                    }, new Handler(Looper.getMainLooper()));
-                    break;
+                if (info.getOutputPortCount() == 0 || !(selectedDevice.equals("auto") ||
+                        selectedDevice.equalsIgnoreCase(properties.getString(MidiDeviceInfo.PROPERTY_NAME)))) continue;
+                openingInput = true;
+                final int request = ++inputRequest;
+                try {
+                    manager.openDevice(info, device -> onInputOpened(request, device), new Handler(Looper.getMainLooper()));
                 }
+                catch (RuntimeException e) {
+                    openingInput = false;
+                    DiagnosticLog.exception(winHandler.activity, "MIDI", "Could not open Android MIDI device", e);
+                }
+                break;
             }
+        }
+    }
+
+    private void onInputOpened(int request, MidiDevice device) {
+        MidiOutputPort port = null;
+        try {
+            synchronized (portLock) {
+                if (request != inputRequest || destroyed) return;
+                openingInput = false;
+                if (device == null) return;
+                port = device.openOutputPort(0);
+                if (port == null) return;
+                port.connect(outputPortReceiver);
+                inputDevice = device;
+                outputPort = port;
+                device = null;
+                port = null;
+            }
+        }
+        catch (RuntimeException e) {
+            DiagnosticLog.exception(winHandler.activity, "MIDI", "Could not connect Android MIDI input", e);
+        }
+        finally {
+            closeQuietly(port);
+            closeQuietly(device);
         }
     }
 
     public void outputPortDisconnect() {
-        synchronized (outputPortReceiver) {
-            if (outputPort != null) {
-                outputPort.disconnect(outputPortReceiver);
-                outputPort = null;
-            }
+        final MidiOutputPort port;
+        final MidiDevice device;
+        synchronized (portLock) {
+            inputRequest++;
+            openingInput = false;
+            port = outputPort;
+            device = inputDevice;
+            outputPort = null;
+            inputDevice = null;
         }
+        closeQuietly(port);
+        closeQuietly(device);
     }
 
-    public boolean init() {
-        if (nativePtr != 0) return true;
-        long nativePtr = nativeAllocate();
-        if (nativePtr != 0) {
-            this.nativePtr = nativePtr;
-            return true;
+    private static void closeQuietly(java.io.Closeable resource) {
+        try { if (resource != null) resource.close(); }
+        catch (IOException | RuntimeException ignored) {}
+    }
+
+    public synchronized boolean init() {
+        if (destroyed) return false;
+        if (nativePtr == 0) {
+            SynthLibrary.ensureLoaded();
+            nativePtr = nativeAllocate();
         }
-        else return false;
+        return nativePtr != 0;
     }
 
     public void addClient(int port) {
-        if (!midiInClients.contains(port)) midiInClients.add(port);
+        if (!destroyed) midiInClients.add(port);
     }
 
     public boolean sendShortMsg(byte command, byte channel, byte param1, byte param2) {
-        if (!winHandler.initReceived || midiInClients.isEmpty()) return false;
+        if (destroyed || winHandler == null || !winHandler.initReceived || midiInClients.isEmpty()) return false;
         final ByteBuffer sendData = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
         sendData.putInt(0, (byte)(command | channel));
         sendData.put(1, param1);
         sendData.put(2, param2);
-
-        for (final int port : midiInClients) {
-            winHandler.addAction(() -> winHandler.sendPacket(port, sendData.array()));
-        }
-
+        for (int port : midiInClients) winHandler.addAction(() -> winHandler.sendPacket(port, sendData.array()));
         return true;
     }
 
     public void open(final Runnable callback) {
-        close();
-        opened = true;
-
-        executorService = Executors.newSingleThreadExecutor();
-        executorService.execute(() -> {
+        synchronized (ioLock) {
+            if (destroyed) return;
+            closeSocket();
+            DatagramSocket opened = null;
             try {
-                socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.setSoTimeout(1000);
-                socket.bind(new InetSocketAddress((InetAddress)null, MIDI_DATA_PORT));
+                opened = new DatagramSocket(null);
+                opened.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), MIDI_DATA_PORT));
+                socket = opened;
+                DatagramSocket reader = opened;
+                new Thread(() -> receive(reader, callback), "guest-midi").start();
+            }
+            catch (IOException | RuntimeException e) {
+                if (opened != null) opened.close();
+                socket = null;
+                DiagnosticLog.exception(winHandler.activity, "MIDI", "Could not open guest MIDI socket", e);
+            }
+        }
+    }
 
+    private void receive(DatagramSocket reader, Runnable callback) {
+        try (DatagramSocket ignored = reader) {
+            synchronized (this) {
+                if (destroyed || socket != reader) return;
                 if (callback != null) callback.run();
-
-                while (opened) {
-                    try {
-                        socket.receive(receivePacket);
-
-                        receiveData.rewind();
-                        boolean isShortData = receiveData.get() == 1;
-                        processData(receiveData.get(), receiveData.get(), receiveData.get());
+            }
+            byte[] data = new byte[16];
+            DatagramPacket packet = new DatagramPacket(data, data.length);
+            while (!reader.isClosed()) {
+                packet.setLength(data.length);
+                reader.receive(packet);
+                if (packet.getLength() >= 4 && data[0] == 1) {
+                    synchronized (this) {
+                        if (destroyed || socket != reader) return;
+                        processData(data[1], data[2], data[3]);
                     }
-                    catch (SocketTimeoutException e) {}
                 }
             }
-            catch (IOException e) {}
-        });
+        }
+        catch (IOException | RuntimeException | LinkageError e) {
+            if (!destroyed && socket == reader) {
+                DiagnosticLog.exception(winHandler.activity, "MIDI", "Guest MIDI reader stopped", e);
+            }
+        }
+    }
+
+    private void closeSocket() {
+        if (socket != null) {
+            DatagramSocket old = socket;
+            socket = null;
+            old.close();
+        }
     }
 
     public void close() {
+        synchronized (ioLock) { closeSocket(); }
         midiInClients.clear();
-        if (!opened) return;
-        opened = false;
-
-        if (executorService != null) {
-            try {
-                executorService.awaitTermination(2, TimeUnit.SECONDS);
-            }
-            catch (InterruptedException e) {}
-            executorService = null;
-        }
-
-        if (socket != null) {
-            socket.close();
-            socket = null;
-        }
+        outputPortDisconnect();
     }
 
     private void processData(byte status, byte param1, byte param2) {
@@ -192,26 +238,34 @@ public class MIDIHandler {
         }
     }
 
-    public void noteOn(int channel, int note, int velocity) {
+    public synchronized void noteOn(int channel, int note, int velocity) {
+        if (destroyed || nativePtr == 0) return;
         noteOn(nativePtr, channel, note, velocity);
     }
 
-    public void noteOff(int channel, int note) {
+    public synchronized void noteOff(int channel, int note) {
+        if (destroyed || nativePtr == 0) return;
         noteOff(nativePtr, channel, note);
     }
 
-    public void loadSoundFont(String soundfontPath) {
+    public synchronized void loadSoundFont(String soundfontPath) {
+        if (destroyed || nativePtr == 0) return;
         loadSoundFont(nativePtr, soundfontPath);
     }
 
-    public void programChange(int channel, int program) {
+    public synchronized void programChange(int channel, int program) {
+        if (destroyed || nativePtr == 0) return;
         programChange(nativePtr, channel, program);
     }
 
     public void destroy() {
-        if (nativePtr != 0) {
-            destroy(nativePtr);
-            nativePtr = 0;
+        destroyed = true;
+        close(); // Unblock receive and invalidate pending device callbacks before touching the synth.
+        synchronized (this) {
+            if (nativePtr != 0) {
+                destroy(nativePtr);
+                nativePtr = 0;
+            }
         }
     }
 

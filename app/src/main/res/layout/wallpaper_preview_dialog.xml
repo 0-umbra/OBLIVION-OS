@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <com.oblivion.os.widget.WallpaperView android:id="@+id/DialogWallpaperPreview"
+        android:layout_width="match_parent" android:layout_height="164dp" android:clipToOutline="true" />
+    <TextView android:id="@+id/TVWallpaperPreviewHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:text="@string/wallpaper_video_hint"
+        android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
+</LinearLayout>

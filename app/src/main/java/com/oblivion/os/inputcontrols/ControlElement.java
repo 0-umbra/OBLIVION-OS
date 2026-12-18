@@ -834,7 +834,8 @@ public class ControlElement {
                 WinHandler winHandler = inputControlsView.getXServer().getWinHandler();
                 if (winHandler != null) {
                     byte note = (byte)(12 + MIDIHandler.parseNoteNumber(text));
-                    winHandler.getMIDIhandler().sendShortMsg((byte) MIDIHandler.CMD_NOTE_ON, (byte)0, note, Byte.MAX_VALUE);
+                    MIDIHandler midi = winHandler.getMIDIhandler();
+                    if (midi != null) midi.sendShortMsg((byte) MIDIHandler.CMD_NOTE_ON, (byte)0, note, Byte.MAX_VALUE);
                     propertyFlags.set(FLAG_PRESSED);
                     inputControlsView.invalidate();
                 }
@@ -1001,7 +1002,8 @@ public class ControlElement {
                 WinHandler winHandler = inputControlsView.getXServer().getWinHandler();
                 if (winHandler != null) {
                     byte note = (byte)(12 + MIDIHandler.parseNoteNumber(text));
-                    winHandler.getMIDIhandler().sendShortMsg((byte) MIDIHandler.CMD_NOTE_OFF, (byte)0, note, Byte.MAX_VALUE);
+                    MIDIHandler midi = winHandler.getMIDIhandler();
+                    if (midi != null) midi.sendShortMsg((byte) MIDIHandler.CMD_NOTE_OFF, (byte)0, note, Byte.MAX_VALUE);
                     propertyFlags.unset(FLAG_PRESSED);
                     inputControlsView.invalidate();
                 }

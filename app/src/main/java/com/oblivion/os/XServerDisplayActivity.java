@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -46,6 +48,8 @@ import com.oblivion.os.contentdialog.VKD3DConfigDialog;
 import com.oblivion.os.contentdialog.VirGLConfigDialog;
 import com.oblivion.os.contentdialog.WineD3DConfigDialog;
 import com.oblivion.os.core.AppUtils;
+import com.oblivion.os.core.ContainerSessionState;
+import com.oblivion.os.core.GuestRuntimeLease;
 import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
@@ -102,10 +106,10 @@ import org.json.JSONObject;
 import android.util.Log;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.Timer;
-import java.util.TimerTask;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
@@ -127,7 +131,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private ScreenInfo screenInfo = new ScreenInfo(Container.DEFAULT_SCREEN_SIZE);
     private KeyValueSet[] dxwrapperConfig;
     private KeyValueSet[] graphicsDriverConfig = {new KeyValueSet(), new KeyValueSet()};
-    private KeyValueSet audioDriverConfig;
+    private KeyValueSet audioDriverConfig = new KeyValueSet();
     private String wincomponents;
     private WineInfo wineInfo;
     private final EnvVars envVars = new EnvVars();
@@ -136,33 +140,48 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private SharedPreferences preferences;
     private final WinHandler winHandler = new WinHandler(this);
     private float globalCursorSpeed = 1.0f;
-    private boolean capturePointerOnExternalMouse = true;
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
-    public int frameRatingWindowId = -1;
+    public volatile int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
 
     private static final String LOG_TAG = "OBLIVION-Startup";
     /** Time without a mapped window after which the preloader is failed instead of spinning forever. */
     private static final long STARTUP_WATCHDOG_TIMEOUT_MS = 120_000L;
-    private final Timer startupWatchdogTimer = new Timer("oblivion-startup-watchdog", true);
-    private TimerTask startupWatchdogTask;
-    private boolean startupFailed = false;
-    private boolean startupWindowMapped = false;
-    private boolean destroyed = false;
+    // The runtime shares fixed X sockets, a WinHandler port and the xuser link. Keep them
+    // reserved until the previous worker has finished teardown, even after onDestroy.
+    private static XServerDisplayActivity sessionOwner; // UI thread only
+    private final ContainerSessionState session = new ContainerSessionState();
+    private final Handler sessionUi = new Handler(Looper.getMainLooper());
+    private final ExecutorService sessionWorker = Executors.newSingleThreadExecutor(r -> new Thread(r, "container-session"));
+    private final Runnable startupWatchdog = () -> {
+        if (session.isStarting()) failStartup(getString(R.string.container_startup_timeout), null);
+    };
     private PreloaderDialog preloaderDialog;
+    private GuestRuntimeLease runtimeLease;
+    private boolean surfacePaused;
+    private boolean drawerTakingInput;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
+        if (savedInstanceState == null && sessionOwner == null) runtimeLease = GuestRuntimeLease.tryAcquire();
+        if (runtimeLease == null) {
+            AppUtils.showToast(this, savedInstanceState == null ? R.string.container_session_busy : R.string.container_session_not_restored);
+            sessionWorker.shutdown();
+            finish();
+            return;
+        }
+        sessionOwner = this;
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
         setContentView(R.layout.xserver_display_activity);
         ForegroundService.startSession(this);
 
         preloaderDialog = new PreloaderDialog(this);
+        preloaderDialog.setOnBack(this::confirmExit);
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
         DiagnosticLog.event(this, "STARTUP", "Container startup requested; mode="
                 + (isGenerateWineprefix() ? "wineprefix generation" : "container launch"));
@@ -170,45 +189,71 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
 
         drawerLayout = findViewById(R.id.DrawerLayout);
-        drawerLayout.setOnApplyWindowInsetsListener((view, windowInsets) -> windowInsets.replaceSystemWindowInsets(0, 0, 0, 0));
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override public void onDrawerSlide(@NonNull View drawer, float offset) {
+                if (offset > 0 && !drawerTakingInput) releasePointer();
+                drawerTakingInput = offset > 0;
+            }
+        });
 
         NavigationView navigationView = findViewById(R.id.NavigationView);
-        ProcessHelper.removeAllDebugCallbacks();
+        AppUtils.padForDisplayCutout(navigationView);
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
         Menu menu = navigationView.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
+        menu.findItem(R.id.menu_item_file_explorer).setVisible(!isGenerateWineprefix());
         navigationView.setNavigationItemSelectedListener(this);
 
         rootFS = RootFS.find(this);
+        if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");
 
         if (!isGenerateWineprefix()) {
             ContainerManager containerManager = new ContainerManager(this);
             container = containerManager.getContainerById(getIntent().getIntExtra("container_id", 0));
-            containerManager.activateContainer(container);
+            if (container == null || !container.getRootDir().isDirectory()) {
+                failStartup(getString(R.string.container_not_found), null);
+                return;
+            }
+            if (!containerManager.activateContainer(container)) {
+                failStartup("Could not select the container home", null);
+                return;
+            }
+            String wineVersion = container.getWineVersion();
+            wineInfo = WineInfo.fromIdentifier(this, wineVersion);
+            if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
 
-            boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
-            if (wineprefixNeedsUpdate) {
+            if (container.getExtra("wineprefixNeedsUpdate").equals("t")) {
                 preloaderDialog.show(R.string.updating_system_files);
-                WineUtils.updateWineprefix(this, (status) -> {
-                    if (status == 0) {
-                        container.putExtra("wineprefixNeedsUpdate", null);
-                        container.putExtra("wincomponents", null);
-                        container.saveData();
-                        AppUtils.restartActivity(this);
+                startStartupWatchdog();
+                sessionWorker.execute(() -> {
+                    if (session.isClosing()) return;
+                    try {
+                        environment = WineUtils.createWineprefixUpdate(this, rootFS, status -> sessionUi.post(() -> {
+                            if (session.isClosing()) return;
+                            if (status == 0) {
+                                closeSession("prefix update complete", true, () -> {
+                                    if (!WineUtils.markWineprefixUpdated(new File(container.getRootDir(), ".wine"))) {
+                                        throw new IllegalStateException("Could not save the Wine prefix update marker");
+                                    }
+                                    container.putExtra("wineprefixNeedsUpdate", null);
+                                    container.putExtra("wincomponents", null);
+                                    container.saveData();
+                                }, AppUtils::restartActivity);
+                            }
+                            else failStartup("Wine prefix update exit code " + status, null);
+                        }));
+                        environment.startEnvironmentComponents(session::isClosing);
                     }
-                    else finish();
+                    catch (RuntimeException | LinkageError e) {
+                        sessionUi.post(() -> failStartup("Wine prefix update", e));
+                    }
                 });
                 return;
             }
 
             win32AppWorkarounds = new Win32AppWorkarounds(this);
-
-            String wineVersion = container.getWineVersion();
-            wineInfo = WineInfo.fromIdentifier(this, wineVersion);
-
-            if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
 
             String shortcutPath = getIntent().getStringExtra("shortcut_path");
             if (shortcutPath != null && !shortcutPath.isEmpty()) shortcut = new Shortcut(container, new File(shortcutPath));
@@ -253,26 +298,29 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         inputControlsManager = new InputControlsManager(this);
         xServer = new XServer(this, screenInfo);
         xServer.setWinHandler(winHandler);
-        final boolean[] flags = {false, shortcut != null || getIntent().hasExtra("exec_path")};
+        final boolean hideDesktop = !launchWithDesktop();
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
-                if (window.id == frameRatingWindowId) frameRating.update();
+                if (!session.isClosing() && frameRating != null && window.id == frameRatingWindowId) frameRating.update();
             }
 
             @Override
             public void onMapWindow(Window window) {
-                if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
-                    updateCursorVisibility();
-                    startupWindowMapped = true;
-                    DiagnosticLog.event(XServerDisplayActivity.this, "STARTUP", "First renderable window mapped; startup completed");
-                    closeStartupPreloader();
-                    flags[0] = true;
+                if (session.isClosing()) return;
+                if (!isGenerateWineprefix() && window.isRenderable() && !window.getClassName().isEmpty() && session.markWindowMapped()) {
+                    sessionUi.post(() -> {
+                        if (session.isClosing()) return;
+                        updateCursorVisibility();
+                        DiagnosticLog.event(XServerDisplayActivity.this, "STARTUP", "First renderable window mapped; startup completed");
+                        sessionUi.removeCallbacks(startupWatchdog);
+                        preloaderDialog.close();
+                    });
                 }
 
-                if (flags[1] && window.attributes.isViewable() && window.isDesktopWindow()) {
+                if (hideDesktop && window.attributes.isViewable() && window.isDesktopWindow()) {
                     window.attributes.setViewable(false);
-                    if (window.attributes.isEnabled()) window.disableAllDescendants();
+                    window.attributes.setEnabled(false); // Only the shell backdrop, not guest app children.
                 }
 
                 if (win32AppWorkarounds != null) win32AppWorkarounds.applyWindowWorkarounds(window);
@@ -281,6 +329,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             @Override
             public void onUnmapWindow(Window window) {
+                if (session.isClosing()) return;
+                if ("wfm.exe".equalsIgnoreCase(window.getClassName())) {
+                    DiagnosticLog.event(XServerDisplayActivity.this, "SESSION", "File Explorer window unmapped; retaining container");
+                }
                 changeFrameRatingVisibility(window, false);
             }
         });
@@ -288,7 +340,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         setupUI();
         startStartupWatchdog();
 
-        Executors.newSingleThreadExecutor().execute(() -> {
+        sessionWorker.execute(() -> {
+            if (session.isClosing()) return;
             String stage = "setupWineSystemFiles";
             try {
                 if (!isGenerateWineprefix()) {
@@ -296,22 +349,26 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     logStartupStage(stage);
                     setupWineSystemFiles();
 
+                    if (session.isClosing()) return;
                     stage = "extractGraphicsDriverFiles";
                     logStartupStage(stage);
                     extractGraphicsDriverFiles();
 
+                    if (session.isClosing()) return;
                     stage = "changeWineAudioDriver";
                     logStartupStage(stage);
                     changeWineAudioDriver();
                 }
 
+                if (session.isClosing()) return;
                 stage = "setupXEnvironment";
                 logStartupStage(stage);
                 setupXEnvironment();
                 logStartupStage("environment started OK");
             }
-            catch (Throwable t) {
-                failStartup(stage, t);
+            catch (IOException | RuntimeException | LinkageError t) {
+                String failedStage = stage;
+                sessionUi.post(() -> failStartup(failedStage, t));
             }
         });
     }
@@ -324,96 +381,113 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE && resultCode == Activity.RESULT_OK) {
-            if (editInputControlsCallback != null) {
-                editInputControlsCallback.run();
-                editInputControlsCallback = null;
-            }
+        if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE) {
+            Runnable callback = editInputControlsCallback;
+            editInputControlsCallback = null;
+            if (!session.isClosing() && resultCode == Activity.RESULT_OK && callback != null) callback.run();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // A notification intent (no extras) brings this session to the front. A different
+        // launch request must not replace the Intent used by a running or stopping session.
+        if (intent.hasExtra("container_id") || intent.getBooleanExtra("generate_wineprefix", false)) {
+            AppUtils.showToast(this, R.string.container_session_busy);
         }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) releasePointer();
 
-        if (hasFocus) {
+        if (hasFocus && sessionOwner == this && !session.isClosing()) {
             // Keep the session in sticky immersive mode: returning from
             // dialogs, menus or another app must never leave the bars up.
             AppUtils.hideSystemUI(this);
 
-            if (capturePointerOnExternalMouse && inputControlsView != null && touchpadView != null) {
-                // Captured events are delivered to the focused view.
-                View captureView = inputControlsView.getVisibility() == View.VISIBLE ? inputControlsView : touchpadView;
-                if (captureView.requestFocus()) captureView.requestPointerCapture();
-            }
-
             if (winHandler != null && clipboardManager != null && clipboardManager.hasPrimaryClip()) {
                 ClipData primaryClip = clipboardManager.getPrimaryClip();
                 if (primaryClip != null && primaryClip.getItemCount() > 0) {
-                    winHandler.setClipboardData(primaryClip.getItemAt(0).getText().toString());
+                    CharSequence text = primaryClip.getItemAt(0).getText();
+                    if (text != null) winHandler.setClipboardData(text.toString());
                 }
             }
         }
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (surfacePaused && xServerView != null && !session.isClosing()) {
+            surfacePaused = false;
+            xServerView.onResume();
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
-        if (environment != null) {
-            xServerView.onResume();
-            environment.onResume();
-        }
-        ForegroundService.onResumeSession(this);
+        if (sessionOwner == this && !session.isClosing()) ForegroundService.onResumeSession(this);
     }
 
     @Override
     public void onPause() {
-        ForegroundService.onPauseSession(this);
+        if (sessionOwner == this) ForegroundService.onPauseSession(this);
+        releasePointer();
         super.onPause();
-        if (environment != null && !isInPictureInPictureMode()) {
-            environment.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        // Pausing the Android surface does not SIGSTOP Wine, which can hold locks needed
+        // for client disconnect or a clean shutdown. PiP remains visible and keeps rendering.
+        if (xServerView != null && !surfacePaused) {
             xServerView.onPause();
+            surfacePaused = true;
         }
+        super.onStop();
+    }
+
+    private void releasePointer() {
+        if (touchpadView == null) return;
+        touchpadView.cancelPointerGestures();
+        if (touchpadView.hasPointerCapture()) touchpadView.releasePointerCapture();
     }
 
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-        ForegroundService.setPipMode(isInPictureInPictureMode);
+        if (sessionOwner == this && !session.isClosing()) ForegroundService.setPipMode(isInPictureInPictureMode);
     }
 
     @Override
     protected void onDestroy() {
-        destroyed = true;
-        cancelStartupWatchdog();
-        startupWatchdogTimer.purge();
-        startupWatchdogTimer.cancel();
-        winHandler.stop();
-        if (environment != null) environment.stopEnvironmentComponents();
-        ForegroundService.stopSession(this);
+        if (sessionOwner == this) closeSession("display destroyed", true, null, null);
+        if (preloaderDialog != null) preloaderDialog.close();
         super.onDestroy();
     }
 
     @Override
     public void onBackPressed() {
-        if (environment != null) {
-            if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                drawerLayout.openDrawer(GravityCompat.START);
-            }
-            else drawerLayout.closeDrawers();
-        }
-        else {
-            // Startup failed (or is in the early update path without a dialog):
-            // the back button must still leave this screen instead of dead-ending.
-            super.onBackPressed();
-        }
+        if (session.isClosing()) return;
+        if (xServerView == null || session.isStarting()) confirmExit();
+        else if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
+        else drawerLayout.closeDrawers();
+    }
+
+    public static void onSessionTaskRemoved() {
+        XServerDisplayActivity owner = sessionOwner;
+        if (owner != null) owner.closeSession("task removed", true, null, Activity::finish);
     }
 
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
         // The drawer can only be reached once setupUI() ran, but guard anyway:
         // a drawer selection with a null view must not crash.
-        if (xServerView == null) return false;
+        if (xServerView == null || session.isClosing()) return false;
         final GLRenderer renderer = xServerView.getRenderer();
         switch (item.getItemId()) {
             case R.id.menu_item_keyboard:
@@ -475,8 +549,17 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             case R.id.menu_item_touchpad_help:
                 showTouchpadHelpDialog();
                 break;
+            case R.id.menu_item_file_explorer:
+                drawerLayout.closeDrawers();
+                if (winHandler.isReady()) winHandler.exec("C:\\windows\\wfm.exe", null);
+                else AppUtils.showToast(this, R.string.container_bridge_unavailable);
+                break;
+            case R.id.menu_item_legal_notices:
+                drawerLayout.closeDrawers();
+                new com.oblivion.os.contentdialog.LegalNoticesDialog(this).show();
+                break;
             case R.id.menu_item_exit:
-                exit();
+                confirmExit();
                 break;
         }
         return true;
@@ -498,93 +581,131 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void startStartupWatchdog() {
-        if (isGenerateWineprefix()) return;
-        cancelStartupWatchdog();
-        DiagnosticLog.event(this, "WATCHDOG", "Startup watchdog armed; timeoutMs=" + STARTUP_WATCHDOG_TIMEOUT_MS);
-        startupWatchdogTask = new TimerTask() {
-            @Override
-            public void run() {
-                if (!destroyedAlready() && !startupFailed && !startupWindowMapped && preloaderDialog != null && preloaderDialog.isShowing()) {
-                    DiagnosticLog.event(XServerDisplayActivity.this, "WATCHDOG",
-                            "Startup watchdog triggered; no renderable window mapped before timeout");
-                    failStartup("window-map timeout", null);
+        sessionUi.postDelayed(startupWatchdog, STARTUP_WATCHDOG_TIMEOUT_MS);
+    }
+
+    private void failStartup(String stage, Throwable error) {
+        if (session.isClosing()) return;
+        if (error != null) DiagnosticLog.exception(this, "STARTUP FAILURE", stage, error);
+        else DiagnosticLog.event(this, "STARTUP FAILURE", stage);
+        AppUtils.showToast(this, getString(R.string.container_startup_failed, stage));
+        closeSession("startup failure: " + stage, false, null, Activity::finish);
+    }
+
+    private void onGuestLauncherExit(GuestProgramLauncherComponent launcher, int status) {
+        if (session.isClosing()) return;
+        if (isGenerateWineprefix()) {
+            if (status != 0) failStartup("Wine prefix generation exit code " + status, null);
+            else closeSession("Wine prefix generation complete", true, () -> {
+                if (!WineInstaller.finishWineprefixInstall(wineInfo, rootFS)) {
+                    throw new IllegalStateException("Could not save the generated Wine prefix");
                 }
-            }
-        };
-        startupWatchdogTimer.schedule(startupWatchdogTask, STARTUP_WATCHDOG_TIMEOUT_MS);
-    }
+            }, Activity::finish);
+            return;
+        }
 
-    private void cancelStartupWatchdog() {
-        if (startupWatchdogTask != null) {
-            startupWatchdogTask.cancel();
-            startupWatchdogTask = null;
-            DiagnosticLog.event(this, "WATCHDOG", "Startup watchdog cancelled");
+        switch (session.onLauncherExit(status)) {
+            case REPORT_FAILURE:
+                if (session.isStarting()) failStartup("Wine/Box64 exit code " + status, null);
+                else {
+                    AppUtils.showToast(this, getString(R.string.container_runtime_exit, status));
+                    closeSession("runtime exitCode=" + status, false, null, Activity::finish);
+                }
+                break;
+            case WAIT_FOR_WINE:
+                // A short-lived Windows client can finish before wineserver. Wait for the
+                // actual prefix, without restarting Wine or swallowing a nonzero launcher exit.
+                sessionWorker.execute(() -> {
+                    if (session.isClosing()) return;
+                    try {
+                        DiagnosticLog.event(this, "SESSION", "Launcher exited cleanly; observing wineserver for this prefix");
+                        launcher.waitForWineSession(serverStatus -> sessionUi.post(() -> {
+                            if (session.isClosing()) return;
+                            if (serverStatus != 0) AppUtils.showToast(this, getString(R.string.container_runtime_exit, serverStatus));
+                            else AppUtils.showToast(this, R.string.container_session_ended);
+                            closeSession("Wine session wait exitCode=" + serverStatus, false, null, Activity::finish);
+                        }));
+                    }
+                    catch (IOException | RuntimeException e) {
+                        sessionUi.post(() -> failStartup("Wine session monitor", e));
+                    }
+                });
+                break;
         }
     }
 
-    private void closeStartupPreloader() {
-        cancelStartupWatchdog();
-        preloaderDialog.closeOnUiThread();
+    private void confirmExit() {
+        if (!session.isClosing()) ContentDialog.confirm(this, R.string.confirm_container_exit,
+                () -> closeSession("user exit", true, null, Activity::finish));
     }
 
-    private void failStartup(String stage, Throwable throwable) {
-        if (startupFailed) return;
-        startupFailed = true;
-        cancelStartupWatchdog();
-        try {
-            preloaderDialog.closeOnUiThread();
-
-            if (throwable != null) {
-                Log.e(LOG_TAG, "[startup] stage '" + stage + "' failed: " + throwable.getMessage(), throwable);
-                DiagnosticLog.exception(this, "STARTUP FAILURE", "Stage failed: " + stage, throwable);
-            }
-            else {
-                Log.e(LOG_TAG, "[startup] stage '" + stage + "' failed: window-map timeout");
-                DiagnosticLog.event(this, "STARTUP FAILURE", "Stage failed: " + stage + "; reason=window-map timeout");
-            }
-
-            String reason;
-            if (throwable != null && throwable.getMessage() != null) reason = throwable.getMessage();
-            else reason = stage;
-
-            if (throwable == null) {
-                AppUtils.showToast(this, getString(R.string.container_startup_timeout));
-            }
-            else {
-                AppUtils.showToast(this, getString(R.string.container_startup_failed, stage + ": " + reason));
-            }
-
-            stopEnvironmentQuietly();
+    private void closeSession(String reason, boolean graceful, Runnable afterStop,
+                              java.util.function.Consumer<XServerDisplayActivity> complete) {
+        if (!session.beginClose()) return;
+        sessionUi.removeCallbacks(startupWatchdog);
+        editInputControlsCallback = null;
+        releasePointer();
+        if (drawerLayout != null) drawerLayout.closeDrawers();
+        if (debugDialog != null) {
+            ProcessHelper.removeDebugCallback(debugDialog);
+            debugDialog.dismiss();
         }
-        catch (Throwable ignored) {}
+        if (preloaderDialog != null) {
+            preloaderDialog.close();
+            preloaderDialog.setOnBack(null);
+            if (complete != null) preloaderDialog.show(isGenerateWineprefix() && afterStop != null
+                    ? R.string.finishing_installation : R.string.container_session_stopping);
+        }
+        DiagnosticLog.event(this, "SESSION", "Closing container: " + reason);
+        // Never join X connector/native threads, wait for Wine or stop its servers on the UI thread.
+        sessionWorker.execute(() -> {
+            boolean clean = true;
+            try {
+                if (environment != null) {
+                    GuestProgramLauncherComponent launcher = environment.getComponent(GuestProgramLauncherComponent.class);
+                    if (launcher != null) clean = teardownPhase("Wine", () -> launcher.shutdownWineSession(graceful));
+                }
+                clean &= teardownStep("WinHandler", winHandler::stop);
+                if (win32AppWorkarounds != null) clean &= teardownStep("workarounds", win32AppWorkarounds::stop);
+                if (environment != null) clean &= teardownPhase("environment", environment::stopEnvironmentComponents);
+                if (clean && afterStop != null) clean = teardownStep("prefix finalization", afterStop);
+            }
+            finally {
+                environment = null;
+                if (isGenerateWineprefix() && rootFS != null) {
+                    clean &= teardownStep("installer cleanup", () -> WineInstaller.discardStaging(rootFS, wineInfo));
+                }
+                final boolean completedCleanly = clean;
+                sessionUi.post(() -> {
+                    try { ForegroundService.stopSession(this); }
+                    finally {
+                        if (sessionOwner == this) sessionOwner = null;
+                        runtimeLease.close();
+                    }
+                    DiagnosticLog.event(this, "SESSION", completedCleanly ? "Container teardown complete" : "Container teardown completed with errors");
+                    if (preloaderDialog != null) preloaderDialog.close();
+                    if (complete == null || isDestroyed() || isFinishing()) return;
+                    if (completedCleanly) complete.accept(this);
+                    else {
+                        AppUtils.showToast(this, R.string.container_session_cleanup_failed);
+                        finish();
+                    }
+                });
+            }
+        });
+        sessionWorker.shutdown();
     }
 
-    private void stopEnvironmentQuietly() {
-        try {
-            if (environment != null) environment.stopEnvironmentComponents();
-        }
-        catch (Throwable ignored) {
-            Log.e(LOG_TAG, "[startup] error stopping environment after failure", ignored);
-        }
+    private boolean teardownStep(String stage, Runnable step) {
+        return teardownPhase(stage, () -> { step.run(); return true; });
     }
 
-    private boolean destroyedAlready() {
-        return destroyed || isFinishing();
-    }
-
-    private void exit() {
-        winHandler.stop();
-        if (environment != null) environment.stopEnvironmentComponents();
-
-        Intent intent = getIntent();
-        if (intent.hasExtra("exec_path")) {
-            AppUtils.RestartApplicationOptions options = new AppUtils.RestartApplicationOptions();
-            options.containerId = container.id;
-            options.startPath = FileUtils.getDirname(intent.getStringExtra("exec_path"));
-            AppUtils.restartApplication(this, options);
+    private boolean teardownPhase(String stage, java.util.function.BooleanSupplier phase) {
+        try { return phase.getAsBoolean(); }
+        catch (RuntimeException | LinkageError e) {
+            DiagnosticLog.exception(this, "SESSION", "Teardown failed: " + stage, e);
+            return false;
         }
-        else AppUtils.restartApplication(this);
-        ForegroundService.stopSession(this);
     }
 
     private void setupWineSystemFiles() {
@@ -614,14 +735,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         String desktopTheme = container.getDesktopTheme();
-        String desktopThemeCacheKey = WineThemeManager.getCacheKey(desktopTheme, xServer.screenInfo);
+        String desktopThemeCacheKey = WineThemeManager.getCacheKey(container, xServer.screenInfo);
         if (!desktopThemeCacheKey.equals(container.getExtra("desktopTheme"))) {
             Log.d(LOG_TAG, "[startup] applyWineTheme");
-            WineThemeManager.apply(this, new WineThemeManager.ThemeInfo(desktopTheme), xServer.screenInfo);
-            container.putExtra("desktopTheme", desktopThemeCacheKey);
-            containerDataChanged = true;
+            if (WineThemeManager.apply(this, container, new WineThemeManager.ThemeInfo(desktopTheme), xServer.screenInfo)) {
+                container.putExtra("desktopTheme", desktopThemeCacheKey);
+                containerDataChanged = true;
+            }
         }
 
+        if (launchWithDesktop()) WineUtils.enableDesktopShell(container);
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container, true);
 
@@ -643,7 +766,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (containerDataChanged) container.saveData();
     }
 
-    private void setupXEnvironment() {
+    private void setupXEnvironment() throws IOException {
         Log.d(LOG_TAG, "[startup] setupXEnvironment: root=" + rootFS.getRootDir().getPath());
         String rootPath = rootFS.getRootDir().getPath();
         envVars.put("MESA_DEBUG", "silent");
@@ -662,7 +785,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (container != null) {
             if (container.getHUDMode() == FrameRating.Mode.FULL.ordinal()) envVars.put("X11_WND_GPU_INFO", "1");
 
-            String desktopName = shortcut != null || getIntent().hasExtra("exec_path") ? "nogui" : "shell";
+            // Wine Explorer owns Shell_TrayWnd, its Start button and the work area.
+            // The special nogui mode is only for launching an individual program.
+            String desktopName = launchWithDesktop() ? "shell" : "nogui";
+            DiagnosticLog.event(this, "DESKTOP", "Wine desktop mode=" + desktopName + "; size=" + xServer.screenInfo);
             String guestExecutable = "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+getWineStartCommand();
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
 
@@ -708,29 +834,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> {
-            if (!startupWindowMapped && !startupFailed && preloaderDialog != null && preloaderDialog.isShowing()) {
-                failStartup("guest process exited before a window was mapped", null);
-            }
-            else {
-                exit();
-            }
-        });
+        guestProgramLauncherComponent.setTerminationCallback(status -> sessionUi.post(
+                () -> onGuestLauncherExit(guestProgramLauncherComponent, status)));
         environment.addComponent(guestProgramLauncherComponent);
 
         if (isGenerateWineprefix()) {
-            wineInfo = getIntent().getParcelableExtra("wine_info");
-            if (wineInfo != null) WineInstaller.generateWineprefix(wineInfo, environment);
+            if (wineInfo == null) throw new IllegalArgumentException("Missing Wine installation information");
+            WineInstaller.generateWineprefix(wineInfo, environment, envVars);
         }
         if (overrideEnvVars != null) {
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
         Log.d(LOG_TAG, "[startup] starting environment components");
-        environment.startEnvironmentComponents();
-        Log.d(LOG_TAG, "[startup] all components started; winHandler start");
-
-        winHandler.start();
+        if (session.isClosing()) return;
+        if (!isGenerateWineprefix()) winHandler.start();
+        environment.startEnvironmentComponents(session::isClosing);
         envVars.clear();
         graphicsDriver = null;
         dxwrapperConfig = null;
@@ -738,6 +857,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         audioDriver = null;
         audioDriverConfig = null;
         wincomponents = null;
+    }
+
+    private boolean launchWithDesktop() {
+        return shortcut == null && !getIntent().hasExtra("exec_path");
     }
 
     private void setupUI() {
@@ -753,10 +876,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         rootView.addView(xServerView);
 
         globalCursorSpeed = preferences.getFloat("cursor_speed", 1.0f);
-        capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
+        boolean capturePointerOnExternalMouse = preferences.getBoolean("capture_pointer_on_external_mouse", true);
         touchpadView = new TouchpadView(this, xServer, capturePointerOnExternalMouse);
         touchpadView.setSensitivity(globalCursorSpeed);
-        touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", false));
+        touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", launchWithDesktop()));
+        touchpadView.setLongPressDragEnabled(launchWithDesktop());
         touchpadView.setFourFingersTapCallback(() -> {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
         });
@@ -765,10 +889,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         inputControlsView = new InputControlsView(this);
         inputControlsView.setOverlayOpacity(preferences.getFloat("overlay_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY));
         inputControlsView.setTouchpadView(touchpadView);
-        if (capturePointerOnExternalMouse) {
-            inputControlsView.setOnCapturedPointerListener((view, event) ->
-                touchpadView.isEnabled() && touchpadView.onCapturedPointer(view, event));
-        }
         inputControlsView.setXServer(xServer);
         inputControlsView.setVisibility(View.GONE);
         rootView.addView(inputControlsView);
@@ -834,6 +954,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         dialog.setOnConfirmCallback(() -> {
+            releasePointer();
             xServer.setRelativeMouseMovement(cbRelativeMouseMovement.isChecked());
             inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());
             int position = sProfile.getSelectedItemPosition();
@@ -847,6 +968,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void showInputControls(ControlsProfile profile) {
+        releasePointer();
         inputControlsView.setVisibility(View.VISIBLE);
         inputControlsView.requestFocus();
         inputControlsView.setProfile(profile);
@@ -861,6 +983,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void hideInputControls() {
+        releasePointer();
         inputControlsView.setShowTouchscreenControls(true);
         inputControlsView.setVisibility(View.GONE);
         inputControlsView.setProfile(null);
@@ -957,15 +1080,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         // winHandler/touchpadView are null when setupUI() was skipped
         // (wineprefix update path) — don't NPE on stray motion events.
-        if (winHandler == null || touchpadView == null) return super.dispatchGenericMotionEvent(event);
-        return !winHandler.onGenericMotionEvent(event) && !touchpadView.onExternalMouseEvent(event) && super.dispatchGenericMotionEvent(event);
+        if (!session.isClosing() && touchpadView != null && hasWindowFocus() && !drawerTakingInput &&
+                (winHandler.onGenericMotionEvent(event) || touchpadView.onExternalMouseEvent(event))) return true;
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         // Same as above: before setupUI() these fields are null and a key press
         // (e.g. holding MENU or BACK) would otherwise crash with an NPE.
-        if (inputControlsView == null || winHandler == null || xServer == null) return super.dispatchKeyEvent(event);
+        if (session.isClosing() || inputControlsView == null || xServer == null) return super.dispatchKeyEvent(event);
         return (!inputControlsView.onKeyEvent(event) && !winHandler.onKeyEvent(event) && xServer.keyboard.onKeyEvent(event)) ||
                (!ExternalController.isGameController(event.getDevice()) && super.dispatchKeyEvent(event));
     }
@@ -1290,7 +1414,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
         else if (window.id == frameRatingWindowId) {
             frameRatingWindowId = -1;
-            runOnUiThread(() -> frameRating.setVisibility(View.GONE));
+            runOnUiThread(() -> {
+                if (session.isClosing() || frameRatingWindowId != -1) return;
+                frameRating.removeCallbacks(frameRating);
+                frameRating.setVisibility(View.GONE);
+            });
         }
     }
 

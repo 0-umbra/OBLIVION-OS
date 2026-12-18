@@ -46,6 +46,15 @@
                 "path" : "C:/windows/wfm.exe"
             },
             {
+                "name" : "File Explorer",
+                "path" : "C:/windows/wfm.exe"
+            },
+            {
+                "name" : "File Explorer - About and Legal",
+                "path" : "C:/windows/notepad.exe",
+                "cmdArgs" : "\"C:\\ProgramData\\OBLIVION OS\\File Explorer.txt\""
+            },
+            {
                 "name" : "Task Manager",
                 "path" : "C:/windows/system32/taskmgr.exe"
             },

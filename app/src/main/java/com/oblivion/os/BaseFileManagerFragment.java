@@ -114,7 +114,7 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
 
             if (folderStack.isEmpty()) {
                 ActionBar actionBar = ((AppCompatActivity)getActivity()).getSupportActionBar();
-                AppUtils.setThemedHomeAsUpIndicator(getActivity(), actionBar, R.drawable.icon_action_bar_menu);
+                AppUtils.setThemedHomeAsUpIndicator(getActivity(), actionBar, R.drawable.icon_action_bar_back);
                 actionBar.setTitle(getHomeTitle());
             }
             return true;

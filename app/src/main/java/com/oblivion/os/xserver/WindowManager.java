@@ -17,6 +17,7 @@ import com.oblivion.os.xserver.events.MapNotify;
 import com.oblivion.os.xserver.events.MapRequest;
 import com.oblivion.os.xserver.events.ResizeRequest;
 import com.oblivion.os.xserver.events.UnmapNotify;
+import com.oblivion.os.xserver.extensions.XComposite;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -92,7 +93,10 @@ public class WindowManager extends XResourceManager {
         window.sendEvent(Event.STRUCTURE_NOTIFY, new DestroyNotify(window, window));
         parent.sendEvent(Event.SUBSTRUCTURE_NOTIFY, new DestroyNotify(parent, window));
         windows.remove(window.id);
-        if (window.isInputOutput()) drawableManager.removeDrawable(window.getContent().id);
+        if (window.isInputOutput()) {
+            XComposite.detachRedirect(window);
+            drawableManager.removeDrawable(window.getContent().id);
+        }
         triggerOnFreeResourceListener(window);
         if (window == focusedWindow) revertFocus();
         parent.removeChild(window);
@@ -198,7 +202,7 @@ public class WindowManager extends XResourceManager {
     private void changeWindowGeometry(Window window, short x, short y, short width, short height) {
         boolean resized = window.getWidth() != width || window.getHeight() != height;
         if (resized && window.hasEventListenerFor(Event.RESIZE_REDIRECT)) {
-            window.sendEvent(Event.SUBSTRUCTURE_REDIRECT, new ResizeRequest(window, width, height));
+            window.sendEvent(Event.RESIZE_REDIRECT, new ResizeRequest(window, width, height));
             width = window.getWidth();
             height = window.getHeight();
             resized = false;
@@ -208,9 +212,10 @@ public class WindowManager extends XResourceManager {
             Drawable oldContent = window.getContent();
             drawableManager.removeDrawable(oldContent.id);
             Drawable newContent = drawableManager.createDrawable(oldContent.id, width, height, oldContent.visual);
-            newContent.setOffscreenStorage(oldContent.isOffscreenStorage());
+            newContent.replacePresentationOf(oldContent);
             newContent.setOnDrawListener(() -> triggerOnUpdateWindowContent(window));
             window.setContent(newContent);
+            XComposite.replaceRedirectedDrawable(window, oldContent);
         }
 
         if (resized || window.getX() != x || window.getY() != y) {
@@ -296,6 +301,7 @@ public class WindowManager extends XResourceManager {
         Window oldParent = window.getParent();
         if (oldParent != null) oldParent.removeChild(window);
         newParent.addChild(window);
+        triggerOnChangeWindowZOrder(window);
     }
 
     public Window findPointWindow(short rootX, short rootY) {
@@ -308,8 +314,14 @@ public class WindowManager extends XResourceManager {
 
     private Window findPointWindow(Window window, short rootX, short rootY, boolean useFullscreenTransformation) {
         if (!(window.attributes.isMapped() && window.containsPoint(rootX, rootY, useFullscreenTransformation))) return null;
-        Window child = window.getChildByCoords(rootX, rootY, useFullscreenTransformation);
-        return child != null ? findPointWindow(child, rootX, rootY, useFullscreenTransformation) : window;
+        // Walk in the same stacking order as the renderer. A suppressed desktop
+        // backdrop must not swallow hits, but its mapped child apps still can.
+        List<Window> children = window.getChildren();
+        for (int i = children.size() - 1; i >= 0; i--) {
+            Window target = findPointWindow(children.get(i), rootX, rootY, useFullscreenTransformation);
+            if (target != null) return target;
+        }
+        return window.attributes.isEnabled() ? window : null;
     }
 
     public void addOnWindowModificationListener(OnWindowModificationListener onWindowModificationListener) {

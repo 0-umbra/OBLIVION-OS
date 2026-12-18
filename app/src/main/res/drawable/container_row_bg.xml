@@ -1,18 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Container row over the live wallpaper: reference-style translucent
-     surface; the selected row gains the periwinkle accent ring. -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_selected="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/oblivion_scrim_card" />
-            <stroke android:width="1.5dp" android:color="@color/oblivion_periwinkle" />
-            <corners android:radius="12dp" />
-        </shape>
-    </item>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/oblivion_periwinkle_ripple">
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/oblivion_scrim_card" />
-            <corners android:radius="12dp" />
-        </shape>
+        <selector>
+            <item android:state_selected="true" android:drawable="@drawable/surface_card_selected" />
+            <item android:drawable="@drawable/surface_card_compact" />
+        </selector>
     </item>
-</selector>
+</ripple>

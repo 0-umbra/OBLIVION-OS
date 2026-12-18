@@ -15,8 +15,11 @@ import com.oblivion.os.R;
  * product page while every LGPL obligation stays one tap away.
  */
 public class AboutDialog extends ContentDialog {
+    private LegalNoticesDialog legalNotices;
     public AboutDialog(Context context) {
         super(context, R.layout.about_dialog);
+        setTitle(R.string.about);
+        enableBackButton();
         findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
 
         try {
@@ -26,7 +29,25 @@ public class AboutDialog extends ContentDialog {
         }
         catch (Exception e) {}
 
-        findViewById(R.id.BTOpenLicenses).setOnClickListener((v) ->
-            new LegalNoticesDialog(context).show());
+        findViewById(R.id.BTOpenLicenses).setOnClickListener(v -> {
+            if (legalNotices != null) return;
+            legalNotices = new LegalNoticesDialog(context);
+            getContentView().setVisibility(View.INVISIBLE);
+            legalNotices.setOnDismissListener(d -> {
+                legalNotices = null;
+                getContentView().setVisibility(View.VISIBLE);
+            });
+            legalNotices.show();
+        });
+    }
+
+    @Override public void dismiss() {
+        if (legalNotices != null) {
+            legalNotices.setOnDismissListener(null);
+            legalNotices.dismiss();
+            legalNotices = null;
+            getContentView().setVisibility(View.VISIBLE);
+        }
+        super.dismiss();
     }
 }

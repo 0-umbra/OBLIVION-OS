@@ -10,10 +10,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
-import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.IBinder;
-import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
@@ -49,8 +46,6 @@ public class ForegroundService extends Service {
     private static final AtomicBoolean appInPipMode = new AtomicBoolean(false);
 
     private PowerManager.WakeLock wakeLock;
-    private HandlerThread screenReceiverThread;
-    private Handler screenReceiverHandler;
 
     private static volatile SharedPreferences prefs;
     private static final String PREF_USE_WAKELOCK = "enable_background_wakelock";
@@ -109,6 +104,7 @@ public class ForegroundService extends Service {
         if (ctx == null) return;
         if (!sessionActive.compareAndSet(true, false)) return;
         isSessionInBackground = false;
+        appInPipMode.set(false);
         if (instance != null) {
             instance.releaseWakeLock();
         }
@@ -218,12 +214,6 @@ public class ForegroundService extends Service {
                 .getLifecycle()
                 .addObserver(appLifecycleObserver);
 
-        // Dispatch onReceive() on a dedicated background Looper and serializes
-        // SCREEN_OFF / USER_PRESENT / SCREEN_ON handling in arrival order.
-        screenReceiverThread = new HandlerThread("ForegroundService-ScreenReceiver");
-        screenReceiverThread.start();
-        screenReceiverHandler = new Handler(screenReceiverThread.getLooper());
-
         // Screen-lock detection. ACTION_SCREEN_OFF/USER_PRESENT are protected
         // broadcasts — dynamic registration only, no manifest entry needed.
         screenStateReceiver = new BroadcastReceiver() {
@@ -251,7 +241,7 @@ public class ForegroundService extends Service {
         screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
         screenFilter.addAction(Intent.ACTION_SCREEN_ON);
         screenFilter.addAction(Intent.ACTION_USER_PRESENT);
-        registerReceiver(screenStateReceiver, screenFilter, null, screenReceiverHandler);
+        registerReceiver(screenStateReceiver, screenFilter);
     }
 
     @Override
@@ -320,20 +310,8 @@ public class ForegroundService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
-        Log.i(TAG, "Task removed by user. Tearing down session and exiting process.");
-
-        sessionActive.set(false);
-        isSessionInBackground = false;
-
-        new Thread(() -> new Handler(Looper.getMainLooper()).post(() -> {
-            serviceRunning.set(false);
-            if (instance != null) {
-                instance.stopForegroundCompat();
-                instance.stopSelf();
-            }
-            new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> android.os.Process.killProcess(android.os.Process.myPid()), 500L);
-        }), "ForegroundServiceCleanup").start();
+        Log.i(TAG, "Task removed; requesting owned container shutdown");
+        XServerDisplayActivity.onSessionTaskRemoved();
     }
 
     @Override
@@ -382,7 +360,7 @@ public class ForegroundService extends Service {
     }
 
     private void acquireWakeLock() {
-        if (wakeLock == null) return;
+        if (!sessionActive.get() || wakeLock == null) return;
         if (prefs == null) return;
         if (!prefs.getBoolean(PREF_USE_WAKELOCK, false)) return;
         if (!wakeLock.isHeld()) {

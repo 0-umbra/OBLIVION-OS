@@ -43,30 +43,33 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileInfo> {
-    private final int containerId;
-    private String startPath;
+    private int containerId;
     private Container container;
+
+    public ContainerFileManagerFragment() {}
 
     public ContainerFileManagerFragment(int containerId) {
         this(containerId, null);
     }
 
     public ContainerFileManagerFragment(int containerId, String startPath) {
-        this.containerId = containerId;
-        this.startPath = startPath;
+        Bundle args = new Bundle();
+        args.putInt("container_id", containerId);
+        args.putString("start_path", startPath);
+        setArguments(args);
     }
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        Bundle args = getArguments();
+        containerId = args != null ? args.getInt("container_id") : 0;
         container = manager.getContainerById(containerId);
         viewStyle = ViewStyle.valueOf(preferences.getString("container_file_manager_view_style", "GRID"));
         
-        if (startPath != null) {
-            setCurrentWorkingPath(WineUtils.unixToDOSPath(startPath, container));
-            startPath = null;
-        }
+        String startPath = args != null ? args.getString("start_path") : null;
+        if (startPath != null && container != null) setCurrentWorkingPath(WineUtils.unixToDOSPath(startPath, container));
     }
 
     @Override
@@ -74,7 +77,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
         super.refreshContent();
 
         FileInfo parent = !folderStack.isEmpty() ? folderStack.peek() : null;
-        ArrayList<FileInfo> files = manager.loadFiles(container, parent);
+        ArrayList<FileInfo> files = container != null ? manager.loadFiles(container, parent) : new ArrayList<>();
         recyclerView.setAdapter(new FileInfoAdapter(files));
         emptyTextView.setVisibility(files.isEmpty() ? View.VISIBLE : View.GONE);
         updateActionBarTitle();
@@ -191,21 +194,13 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
 
     private void updateActionBarTitle() {
         AppCompatActivity activity = (AppCompatActivity)getActivity();
-        ActionBar actionBar = activity.getSupportActionBar();
-
-        if (!folderStack.isEmpty()) {
-            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
-            actionBar.setTitle(getCurrentWorkingPath());
-        }
-        else {
-            AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_menu);
-            actionBar.setTitle(getHomeTitle());
-        }
+        ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
+        if (actionBar != null) actionBar.setTitle(folderStack.isEmpty() ? getHomeTitle() : getCurrentWorkingPath());
     }
 
     @Override
     protected String getHomeTitle() {
-        return container.getName();
+        return container != null ? container.getName() : getString(R.string.open_file_explorer);
     }
 
     private static class LoadIconTask {

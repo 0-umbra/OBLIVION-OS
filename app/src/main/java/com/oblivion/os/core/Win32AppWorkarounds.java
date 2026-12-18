@@ -17,6 +17,15 @@ public class Win32AppWorkarounds implements OnPreExecListener {
     private final short taskAffinityMaskWoW64;
     private final XServerDisplayActivity activity;
     private SaveMemoryTask saveMemoryTask;
+    private boolean stopped;
+
+    public synchronized void stop() {
+        stopped = true;
+        if (saveMemoryTask != null) {
+            saveMemoryTask.stop();
+            saveMemoryTask = null;
+        }
+    }
 
     private interface Workaround {}
 
@@ -180,8 +189,12 @@ public class Win32AppWorkarounds implements OnPreExecListener {
             case "steam.exe":
                 return (PreExecWorkaround) (path) -> {
                     if (activity.getPreferences().getBoolean("save_mem_on_run_from_steam", true)) {
-                        if (saveMemoryTask == null) saveMemoryTask = new SaveMemoryTask();
-                        saveMemoryTask.start();
+                        synchronized (this) {
+                            if (!stopped && saveMemoryTask == null) {
+                                saveMemoryTask = new SaveMemoryTask();
+                                saveMemoryTask.start();
+                            }
+                        }
                     }
                     return false;
                 };

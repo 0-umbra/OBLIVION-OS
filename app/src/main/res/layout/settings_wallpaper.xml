@@ -1,0 +1,44 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/SectionWallpaper"
+    style="@style/SettingsGroup" android:visibility="gone">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/wallpaper_section_note" android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
+    <LinearLayout android:id="@+id/WallpaperColumns" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/WallpaperSample" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginEnd="12dp">
+            <com.oblivion.os.widget.WallpaperView android:id="@+id/WallpaperPreview"
+                android:layout_width="match_parent" android:layout_height="135dp" android:clipToOutline="true" />
+            <TextView android:id="@+id/TVWallpaperState" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:accessibilityLiveRegion="polite" android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
+            <Button android:id="@+id/BTWallpaperReset" style="@style/ButtonNeutral" android:layout_width="match_parent"
+                android:layout_height="42dp" android:minHeight="42dp" android:layout_marginTop="6dp"
+                android:textSize="12sp" android:text="@string/restore_default" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/WallpaperActions" android:layout_width="0dp" android:layout_weight="1.15"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/BTWallpaperImage" style="@style/WallpaperButton" android:text="@string/choose_image" />
+                <Button android:id="@+id/BTWallpaperVideo" style="@style/WallpaperButton" android:layout_marginStart="6dp" android:text="@string/choose_video" />
+            </LinearLayout>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="@string/wallpaper_dim" android:textSize="12sp" />
+            <com.oblivion.os.widget.SeekBar android:id="@+id/SBWallpaperDim" android:layout_width="match_parent"
+                android:layout_height="wrap_content" app:suffix="%" app:minValue="0" app:maxValue="60" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:layout_marginTop="4dp">
+                <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:text="@string/wallpaper_blur" android:labelFor="@id/SBWallpaperBlur" android:textSize="12sp" />
+                <TextView android:id="@+id/TVWallpaperBlurValue" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:textSize="12sp" />
+            </LinearLayout>
+            <SeekBar android:id="@+id/SBWallpaperBlur" android:layout_width="match_parent"
+                android:layout_height="40dp" android:max="100" android:saveEnabled="false"
+                android:focusable="true" android:focusableInTouchMode="true" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/BTWallpaperPreview" style="@style/WallpaperButton" android:text="@string/wallpaper_preview" />
+                <Button android:id="@+id/BTWallpaperApply" style="@style/WallpaperApplyButton" android:layout_marginStart="6dp" android:text="@string/wallpaper_apply" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

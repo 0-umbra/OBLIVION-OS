@@ -1,0 +1,35 @@
+# Verifying the launcher and Wine session
+
+The Android launcher, the guest desktop (`explorer.exe`), and the guest File Explorer (`wfm.exe`) are separate. Closing File Explorer should leave the Windows desktop and other guest programs running. **Exit** in the Android session menu should stop the container and return to the launcher without restarting Android or the app process. The upstream WFM binary and its own branding are unchanged; **File Explorer** and **File Explorer – About and Legal** are OBLIVION OS entry points.
+
+## What CI can verify
+
+- **Android CI** assembles the normal `arm64-v8a` debug APK, runs JVM unit tests, and verifies its package metadata, signature and alignment. This does not run Wine.
+- **UI Screenshots** uses a separate x86_64, API 33 launcher-only APK. The populated home uses an app-private fixture on a disposable emulator, not a booted container. The workflow tests opening and dismissing Wallpaper Preview, About, Legal Notices and Diagnostics, then returning to the same Wallpaper pane. It also captures a smaller landscape viewport with an emulated cutout if available. Its media test drives the real system document picker, applies 4K and 1080p images and a 1080p H.264 fixture, exercises all five blur checkpoints, and checks restart, first-frame playback, trim-memory poster and default fallback. APKs from this job are not meant for device testing.
+
+## Physical ARM64 device checklist
+
+Use the normal `oblivion-os-debug` artifact from Android CI. Update in place if Android accepts the existing debug signature; do not clear app data just to run this checklist. Note the device, Android version, ABI, graphics driver, Wine and Box64 version, and APK commit.
+
+| Check | Expected result |
+| --- | --- |
+| Launch the full container desktop. In File Explorer click the toolbar, open a drive and a folder, select a file, scroll, and move/resize using its title bar/border. Test direct touch and an external mouse, including release outside the original hit. | Every down/up sequence completes on the intended control. Direct touch can press-and-hold before dragging; an existing trackpad setting still moves the cursor by swiping before a tap. Focus loss or opening the session drawer must not leave a button held. |
+| Click the real bottom-left Wine Start button; open and dismiss the menu and launch another program. Recheck in fullscreen and after exiting/relaunching the container. | Wine's taskbar stays at the bottom in normal use. Start accepts input, the Windows program uses the Wine work area, and the guest wallpaper is unchanged after restart. |
+| With another Windows program open, close File Explorer using **X** (confirm if prompted), then reopen and use **File → Exit**. | Only File Explorer closes. The tray, other Windows program and container still respond. No launcher/process restart. |
+| Confirm **Exit** from the Android session menu, then launch the same container again. Repeat with a different container. | Exit returns to the existing launcher. Relaunch has no stuck preloader, no fixed-socket collision, and uses the selected container's files. |
+| Back out of startup, confirm cancel, and immediately retry. On a disposable prefix, test a Wine update and cancel/complete a new custom Wine installation. | Shutdown releases the runtime lease. Failed or cancelled install does not overwrite a container or publish an incomplete Wine pattern. An update relaunches only after shutdown and prefix finalization. |
+| Launch a shortcut. Background/resume, lock/unlock, then exit with MIDI/audio active if available. | Guest visibility and back navigation recover. The session does not get killed merely for changing focus; after session Exit, audio and MIDI connections release. |
+| Choose 3840×2160 and 1920×1080 launcher images; preview, apply and relaunch. Move/remove the original. Try a corrupt document and Restore default → Apply. | Unapplied changes leave the saved background alone, failures identify the failing stage and preserve the current selection, and new imports survive relaunch without their original document. An unreadable legacy document or missing private asset falls back to the packaged art/gradient. |
+| Choose supported H.264 video and try a high-resolution video the device can decode; preview and apply at blur 0. Move away and return, then try 25/50/75/100, restart, and simulate a trim-memory callback. | Muted looping playback preserves aspect ratio on visible home/Shortcuts or explicit Preview. Hidden, blurred or memory-constrained video uses its saved still frame. The slider updates the numeric readout and sample; Apply saves blur, and Restore default stages 0 again. Unsupported codec/profile, lack of memory or storage, or a source read failure should be reported, not silently saved as success. |
+| Save different guest desktop images in containers A and B. Cancel a replacement in A; duplicate A and replace the copy's image. Rotate or recreate the editor with the document picker open. | Each container uses its own saved image. Cancelling leaves the prior wallpaper unchanged. Changes to the copy do not leak into A or the Android launcher. |
+| Inspect landscape with the cutout on both sides; swipe to reveal transient Android bars. Open and close a dialog, use the visible and system Back, and check the Settings category and rail. | Wallpaper fills the window rather than reserving a black strip. Controls avoid the cutout, transient bars do not reflow the layout, and Back returns to the prior screen. |
+
+## If the guest input or taskbar still fails
+
+On ARM64, collect `adb logcat -d -s OBLIVION-Input:D` from a **fresh container session**. The bounded trace includes Android touch down/up/cancel and X11 button hit, grab and recipient IDs. A touch with no X transition points to input/overlay/gesture handling; an X press or release with no recipient points to hit testing, selection or a grab. A delivered pair does **not** prove the Windows window procedure handled it. In that case, record whether Start/other programs respond, the on-screen cursor and target, window geometry or fullscreen state, and the Diagnostics export. Capture the guest desktop with Start both closed and open if possible.
+
+## If closing File Explorer still fails
+
+Export **Diagnostics → Export logs** before clearing anything. Note which close action was used, whether the Wine desktop was still visible, and the time of the failure. If available, also collect the relevant Android crash-buffer excerpt (`adb logcat -b crash -d`) and whether `adb shell pidof com.oblivion.os` changed across the event. Review exported text before sharing it.
+
+Compare the File Explorer unmap event, the Box64/Wine launcher exit code, the `wineserver` wait status, and any Android `FATAL EXCEPTION` or native signal. A File Explorer unmap alone is not an Android or Wine crash. The old code could restart Android's app process after launcher exit; that source finding does not establish the cause or ordering of the previously reported failure.

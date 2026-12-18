@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -83,6 +84,32 @@ public final class DiagnosticLogStore {
         for (int index = archiveCount; index >= 1; index--) copyIfPresent(archiveFile(index), output);
         copyIfPresent(activeFile, output);
         return output.toString(StandardCharsets.UTF_8.name());
+    }
+
+    /** Bounded UI read. Keep exports separate so opening Diagnostics never lays out megabytes of text. */
+    public synchronized String readRecent(int byteLimit) throws IOException {
+        if (byteLimit <= 0) return "";
+        byte[] bytes = new byte[byteLimit];
+        int start = bytes.length;
+        boolean trimmed = false;
+        for (int index = 0; index <= archiveCount && start > 0; index++) {
+            File file = index == 0 ? activeFile : archiveFile(index);
+            if (!file.isFile()) continue;
+            try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
+                int count = (int)Math.min(input.length(), start);
+                start -= count;
+                long skipped = input.length() - count;
+                input.seek(skipped);
+                input.readFully(bytes, start, count);
+                trimmed = skipped > 0;
+            }
+        }
+        if (trimmed) {
+            for (int i = start; i + 1 < bytes.length; i++) {
+                if (bytes[i] == '\n') { start = i + 1; break; }
+            }
+        }
+        return new String(bytes, start, bytes.length - start, StandardCharsets.UTF_8);
     }
 
     /**

@@ -13,7 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Stack;
 
-public class Window extends XResource {
+public class Window extends XResource implements PointerRouting.Target<Window, XClient> {
     public static final int FLAG_X = 1<<0;
     public static final int FLAG_Y = 1<<1;
     public static final int FLAG_WIDTH = 1<<2;
@@ -306,6 +306,21 @@ public class Window extends XResource {
         eventListeners.remove(eventListener);
     }
 
+    @Override public boolean acceptsPointerEvents() {
+        return attributes.isEnabled() && getMapState() == MapState.VIEWABLE;
+    }
+
+    @Override public boolean selectsPointerEvents(int mask, XClient client) {
+        for (EventListener listener : eventListeners) {
+            if ((client == null || listener.client == client) && listener.isInterestedIn(mask)) return true;
+        }
+        return false;
+    }
+
+    @Override public boolean blocksPointerEvents(int mask) {
+        return attributes.getDoNotPropagateMask().isSet(mask);
+    }
+
     public boolean hasEventListenerFor(int eventId) {
         for (EventListener eventListener : eventListeners) {
             if (eventListener.isInterestedIn(eventId)) return true;
@@ -368,7 +383,7 @@ public class Window extends XResource {
         short[] localPoint = rootPointToLocal(rootX, rootY, useFullscreenTransformation);
         short width = fullscreenTransformation != null && useFullscreenTransformation ? fullscreenTransformation.width : this.width;
         short height = fullscreenTransformation != null && useFullscreenTransformation ? fullscreenTransformation.height : this.height;
-        return localPoint[0] >= 0 && localPoint[1] >= 0 && localPoint[0] <= width && localPoint[1] <= height;
+        return localPoint[0] >= 0 && localPoint[1] >= 0 && localPoint[0] < width && localPoint[1] < height;
     }
 
     public short[] rootPointToLocal(short x, short y) {

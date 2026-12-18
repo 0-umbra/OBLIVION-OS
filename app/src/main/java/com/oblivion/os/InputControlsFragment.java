@@ -54,16 +54,21 @@ public class InputControlsFragment extends Fragment {
     private ControlsProfile currentProfile;
     private Runnable updateLayout;
     private Callback<ControlsProfile> importProfileCallback;
-    private final int selectedProfileId;
+    private int selectedProfileId;
+
+    public InputControlsFragment() {}
 
     public InputControlsFragment(int selectedProfileId) {
-        this.selectedProfileId = selectedProfileId;
+        Bundle args = new Bundle();
+        args.putInt("profile_id", selectedProfileId);
+        setArguments(args);
     }
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(false);
+        selectedProfileId = getArguments() == null ? 0 : getArguments().getInt("profile_id");
         manager = new InputControlsManager(getContext());
     }
 

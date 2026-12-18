@@ -6,6 +6,7 @@ import android.os.Handler;
 import com.oblivion.os.R;
 import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.WineThemeManager;
 import com.oblivion.os.core.TarCompressorUtils;
 import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.xenvironment.RootFS;
@@ -64,19 +65,28 @@ public class ContainerManager {
         catch (JSONException e) {}
     }
 
-    public void activateContainer(Container container) {
+    public boolean activateContainer(Container container) {
         container.setRootDir(new File(homeDir, RootFS.USER+"-"+container.id));
         File file = new File(homeDir, RootFS.USER);
         file.delete();
         FileUtils.symlink(RootFS.USER+"-"+container.id, file.getPath());
+        try {
+            return java.nio.file.Files.isSameFile(file.toPath(), container.getRootDir().toPath());
+        }
+        catch (java.io.IOException e) { return false; }
     }
 
-    public void createContainerAsync(final JSONObject data, Callback<Container> callback) {
+    public void createContainerAsync(final JSONObject data, File guestWallpaper, Callback<Container> callback) {
         final Handler handler = new Handler();
-        Executors.newSingleThreadExecutor().execute(() -> {
-            final Container container = createContainer(data);
-            handler.post(() -> callback.call(container));
-        });
+        new Thread(() -> {
+            Container created = null;
+            try { created = createContainer(data, guestWallpaper); }
+            catch (RuntimeException | LinkageError e) {
+                com.oblivion.os.core.diagnostics.DiagnosticLog.exception(context, "CONTAINER", "Container creation failed", e);
+            }
+            final Container result = created;
+            handler.post(() -> callback.call(result));
+        }, "container-create").start();
     }
 
     public void duplicateContainerAsync(Container container, Runnable callback) {
@@ -95,7 +105,7 @@ public class ContainerManager {
         });
     }
 
-    private Container createContainer(JSONObject data) {
+    private Container createContainer(JSONObject data, File guestWallpaper) {
         try {
             int id = maxContainerId + 1;
             data.put("id", id);
@@ -115,6 +125,10 @@ public class ContainerManager {
                 return null;
             }
 
+            if (guestWallpaper != null && !WineThemeManager.installUserWallpaper(guestWallpaper, container)) {
+                FileUtils.delete(containerDir);
+                return null; // Keep the staged source for retry rather than silently saving the wrong wallpaper.
+            }
             container.saveData();
             maxContainerId++;
             containers.add(container);

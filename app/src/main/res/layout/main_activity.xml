@@ -1,23 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher chrome: full-bleed wallpaper, transparent top toolbar, and the
-     left icon rail (reference navigation pattern). The rail floats over the
-     wallpaper on the home screen and over the plain surface elsewhere. -->
+<!-- Full-bleed art outside the interactive cutout-safe chrome. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/colorPrimarySurface">
 
-    <!-- Full-bleed live wallpaper behind the whole launcher surface;
-         shown only while the Containers home is visible (managed by
-         MainActivity.showFragment). -->
+
     <com.oblivion.os.widget.WallpaperView
         android:id="@+id/WallpaperView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
+        android:layout_height="match_parent" />
+
+    <View android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@drawable/launcher_scrim" android:importantForAccessibility="no" />
 
     <LinearLayout
+        android:id="@+id/LauncherChrome"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
@@ -26,7 +25,9 @@
             android:id="@+id/Toolbar"
             android:layout_width="match_parent"
             android:layout_height="@dimen/toolbar_height"
-            android:paddingRight="4dp"
+            android:paddingEnd="10dp"
+            app:contentInsetStart="16dp"
+            app:titleMarginStart="6dp"
             android:background="@android:color/transparent"
             app:title="@string/app_name" />
 

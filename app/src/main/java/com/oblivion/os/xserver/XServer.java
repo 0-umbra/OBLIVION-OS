@@ -45,7 +45,7 @@ public class XServer {
     private GLRenderer renderer;
     private WinHandler winHandler;
     private final EnumMap<Lockable, ReentrantLock> locks = new EnumMap<>(Lockable.class);
-    private boolean relativeMouseMovement = false;
+    private volatile boolean relativeMouseMovement;
 
     public XServer(XServerDisplayActivity activity, ScreenInfo screenInfo) {
         this.activity = activity;
@@ -70,8 +70,12 @@ public class XServer {
     }
 
     public void setRelativeMouseMovement(boolean relativeMouseMovement) {
-        if (cursorLocker != null) cursorLocker.setEnabled(!relativeMouseMovement);
-        this.relativeMouseMovement = relativeMouseMovement;
+        try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
+            if (this.relativeMouseMovement == relativeMouseMovement) return;
+            grabManager.deactivatePointerGrab();
+            if (cursorLocker != null) cursorLocker.setEnabled(!relativeMouseMovement);
+            this.relativeMouseMovement = relativeMouseMovement;
+        }
     }
 
     public GLRenderer getRenderer() {

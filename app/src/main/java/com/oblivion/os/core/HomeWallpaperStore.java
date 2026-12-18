@@ -14,6 +14,7 @@ public final class HomeWallpaperStore {
     public static final String KEY_URI = "home_wallpaper_uri";
     public static final String KEY_TYPE = "home_wallpaper_type";
     public static final String KEY_DIM = "home_wallpaper_dim";
+    public static final String KEY_BLUR = "home_wallpaper_blur";
 
     public static final int TYPE_DEFAULT = 0;
     public static final int TYPE_IMAGE = 1;
@@ -23,6 +24,8 @@ public final class HomeWallpaperStore {
     public static final int DEFAULT_DIM = 14;
     public static final int MIN_DIM = 0;
     public static final int MAX_DIM = 60;
+    public static final int DEFAULT_BLUR = 0;
+    public static final int MAX_BLUR = 100;
 
     /** Minimal key/value surface (SharedPreferences in production). */
     public interface Backing {
@@ -62,16 +65,27 @@ public final class HomeWallpaperStore {
 
     /** Dim percentage clamped to [MIN_DIM, MAX_DIM], default DEFAULT_DIM. */
     public int getDim() {
-        int dim = backing.getInt(KEY_DIM, DEFAULT_DIM);
-        if (dim < MIN_DIM) return MIN_DIM;
-        if (dim > MAX_DIM) return MAX_DIM;
-        return dim;
+        return clampDim(backing.getInt(KEY_DIM, DEFAULT_DIM));
     }
 
     public void setDim(int dim) {
-        if (dim < MIN_DIM) dim = MIN_DIM;
-        if (dim > MAX_DIM) dim = MAX_DIM;
-        backing.putInt(KEY_DIM, dim);
+        backing.putInt(KEY_DIM, clampDim(dim));
+    }
+
+    public static int clampDim(int dim) {
+        return Math.max(MIN_DIM, Math.min(MAX_DIM, dim));
+    }
+
+    public int getBlur() {
+        return clampBlur(backing.getInt(KEY_BLUR, DEFAULT_BLUR));
+    }
+
+    public void setBlur(int blur) { backing.putInt(KEY_BLUR, clampBlur(blur)); }
+
+    public static int clampBlur(int blur) { return Math.max(0, Math.min(MAX_BLUR, blur)); }
+
+    public static boolean usesVideoPoster(boolean lowMemory, int blur) {
+        return lowMemory || clampBlur(blur) != DEFAULT_BLUR;
     }
 
     /** True when a custom wallpaper (image or video) is active. */
@@ -88,7 +102,7 @@ public final class HomeWallpaperStore {
     /** Validates a picked uri + mime type; returns TYPE_* or TYPE_DEFAULT. */
     public static int typeForMime(String mimeType) {
         if (mimeType == null) return TYPE_DEFAULT;
-        String mime = mimeType.toLowerCase();
+        String mime = mimeType.toLowerCase(java.util.Locale.ROOT);
         if (mime.startsWith("image/")) return TYPE_IMAGE;
         if (mime.startsWith("video/")) return TYPE_VIDEO;
         return TYPE_DEFAULT;

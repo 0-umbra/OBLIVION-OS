@@ -75,6 +75,27 @@ public class HomeWallpaperStoreTest {
     }
 
     @Test
+    public void blurIsIndependentAndRestored() {
+        assertEquals(0, store.getBlur());
+        for (int blur : new int[]{0, 25, 50, 75, 100}) {
+            store.setBlur(blur);
+            assertEquals(blur, new HomeWallpaperStore(backing).getBlur());
+            assertEquals(HomeWallpaperStore.DEFAULT_DIM, store.getDim());
+        }
+        store.setBlur(-1);
+        assertEquals(0, store.getBlur());
+        store.setBlur(101);
+        assertEquals(100, store.getBlur());
+    }
+
+    @Test
+    public void blurredAndLowMemoryVideoUsePoster() {
+        assertFalse(HomeWallpaperStore.usesVideoPoster(false, 0));
+        assertTrue(HomeWallpaperStore.usesVideoPoster(true, 0));
+        assertTrue(HomeWallpaperStore.usesVideoPoster(false, 25));
+    }
+
+    @Test
     public void dimIsClampedToValidRange() {
         store.setDim(-5);
         assertEquals(HomeWallpaperStore.MIN_DIM, store.getDim());

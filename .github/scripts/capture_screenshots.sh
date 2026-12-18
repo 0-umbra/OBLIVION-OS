@@ -5,10 +5,19 @@
 set -euo pipefail
 set -E
 STEP="init"
-trap 'echo "::error::capture_screenshots failed at step: ${STEP} (exit $?)"' ERR
+on_error() {
+  local code="$1"
+  trap - ERR
+  echo "::error::capture_screenshots failed at step: ${STEP} (exit ${code})"
+  adb logcat -b crash -d -t 35 2>/dev/null | while IFS= read -r line; do
+    echo "::error::logcat: ${line//%/%25}"
+  done || true
+  exit "$code"
+}
+trap 'on_error "$?"' ERR
 
 PKG="com.oblivion.os"
-OUT="screenshots"
+OUT="${RUNNER_TEMP:-/tmp}/oblivion-ui-captures"
 mkdir -p "$OUT"
 
 APK="$(ls app/build/outputs/apk/debug/*.apk)"
@@ -63,7 +72,7 @@ tap_id() {
   dump_out="$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 || true)"
   if ! adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1; then
     echo "::error::uiautomator pull failed for $id: ${dump_out//$'\n'/ | }"
-    exit 1
+    on_error 1
   fi
   local center
   local pyerr="/tmp/taperr-$id.txt"
@@ -87,7 +96,7 @@ PY
 )"; then
     echo "::error::tap_id $id failed: $(cat "$pyerr")"
     echo "::error::dump said: ${dump_out//$'\n'/ | }"
-    exit 1
+    on_error 1
   fi
   echo "tap $id -> $center"
   # shellcheck disable=SC2086
@@ -193,28 +202,72 @@ fi
 echo "system install complete"
 sleep 3
 
-STEP="shot_containers"; # 1. Containers home: nav rail + list + selected-state launch card.
-shot "01_containers_home.png"
+STEP="shot_empty"; shot "00_empty_workspace.png"
 
-# 2. Navigation transition to Shortcuts (rail active state changes).
+# Only the real launcher UI is exercised on x86_64. Creating/editing a prefix
+# through the container editor loads the ARM64 WineRegistryEditor and GPU JNI.
+# Seed app-private presentation data on this disposable emulator instead.
+STEP="seed_container_fixture"
+adb shell am force-stop "$PKG"
+adb shell run-as "$PKG" mkdir -p files/rootfs/home/xuser-1/.wine/drive_c/users/xuser/Desktop
+adb shell -T "run-as $PKG sh -c 'cat > files/rootfs/home/xuser-1/.container'" <<'JSON'
+{"id":1,"name":"Container-1","screenSize":"1280x720"}
+JSON
+adb shell am start -n "$PKG/.MainActivity"
+sleep 3
+pid="$(adb shell pidof "$PKG" | tr -d '\r')"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
+grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml
+STEP="shot_containers"; shot "01_containers_home.png"
+
+STEP="container_menu"; tap_id "BTMenu"
+adb shell input keyevent KEYCODE_BACK
 STEP="nav_shortcuts"; tap_id "RailShortcuts"
 shot "02_navigation_shortcuts.png"
-
-# 3. Settings with the category rail (Mouse section).
+STEP="nav_controls"; tap_id "RailInputControls"
 STEP="nav_settings"; tap_id "RailSettings"
 shot "03_settings_mouse.png"
-
-# 4. Wallpaper category: preview + choose/restore + dim.
 STEP="nav_wallpaper"; tap_id "RailWallpaper"
 shot "04_settings_wallpaper.png"
+STEP="wallpaper_preview"; tap_id "BTWallpaperPreview"
+tap_id "BTDialogBack"
 
-# 5. About dialog (product page + open-source licenses button).
+# About -> Legal -> Back -> About -> Back must leave the same Wallpaper panel.
 STEP="nav_about"; tap_id "RailAbout"
 shot "05_about.png"
-
-# 6. Legal notices: upstream attribution + credits preserved.
 STEP="open_legal"; tap_id "BTOpenLicenses"
 shot "06_legal_notices.png"
+tap_id "BTDialogBack"
+tap_id "BTDialogBack"
+STEP="back_to_wallpaper"; tap_id "BTWallpaperPreview"
+tap_id "BTDialogBack"
 
+STEP="nav_diagnostics"; tap_id "RailDiagnostics"
+shot "07_diagnostics.png"
+tap_id "BTDialogBack"
+STEP="back_again"; tap_id "BTWallpaperPreview"
+tap_id "BTDialogBack"
+
+# Exercise another landscape viewport and a system cutout overlay when present.
+STEP="narrow_landscape"; adb shell wm size 1280x640
+sleep 3
+cutout=com.android.internal.display.cutout.emulation.tall
+if adb shell cmd overlay list | grep -q "$cutout"; then
+  adb shell cmd overlay enable "$cutout"
+  sleep 3
+fi
+tap_id "RailContainers"
+shot "08_landscape_cutout.png"
+adb shell cmd overlay disable "$cutout" >/dev/null 2>&1 || true
+STEP="no_launcher_crash"
+[ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$pid" ]
+if adb logcat -b crash -d | grep -F "Process: $PKG,"; then
+  echo "::error::App crash captured by Android"
+  exit 1
+fi
+# Run real launcher-only media tests after the existing same-PID checks.
+STEP="wallpaper_document_integration"
+python3 .github/scripts/test_launcher_wallpaper.py "$OUT"
 echo "Done:"
 ls -la "$OUT"

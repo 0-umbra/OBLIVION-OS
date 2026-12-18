@@ -85,13 +85,31 @@ public class XComposite extends Extension {
         Window window = xServer.windowManager.getWindow(windowId);
         if (window == null) throw new BadWindow(windowId);
 
-        Window oldParent = (Window)window.getTag("compositeRedirectParent");
-        if (oldParent == null) throw new BadValue(windowId);
-
-        window.removeTag("compositeRedirectParent");
+        if (!detachRedirect(window)) throw new BadValue(windowId);
         window.getContent().setOffscreenStorage(false);
-        oldParent.getContent().setChildDrawable(null);
         xServer.windowManager.triggerOnChangeWindowZOrder(window);
+    }
+
+    /** Retarget automatic compositing when ConfigureWindow replaces the child surface. */
+    public static void replaceRedirectedDrawable(Window window, Drawable oldDrawable) {
+        Window parent = (Window) window.getTag("compositeRedirectParent");
+        if (parent == null || parent.getContent() == null) return;
+        Drawable parentContent = parent.getContent();
+        ChildDrawable child = parentContent.getChildDrawable();
+        if (child != null && child.drawable == oldDrawable) {
+            parentContent.setChildDrawable(new ChildDrawable(window.getContent(), child.x, child.y));
+        }
+    }
+
+    /** The window and drawable locks must be held, including on client disconnect. */
+    public static boolean detachRedirect(Window window) {
+        Window oldParent = (Window) window.getTag("compositeRedirectParent");
+        if (oldParent == null) return false;
+        window.removeTag("compositeRedirectParent");
+        Drawable content = oldParent.getContent();
+        ChildDrawable child = content.getChildDrawable();
+        if (child != null && child.drawable == window.getContent()) content.setChildDrawable(null);
+        return true;
     }
 
     @Override

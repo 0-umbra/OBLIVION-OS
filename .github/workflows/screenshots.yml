@@ -1,6 +1,6 @@
 # Headless Android 13 (API 33) emulator that boots the debug APK and
 # captures the redesigned launcher screens (Containers home, nav rail,
-# Settings, Wallpaper section, About + Legal notices) for review against
+# Settings, Wallpaper, About, Legal notices, Diagnostics and a cutout) for review against
 # the reference screenshots.
 #
 # Builds a UI-only APK (-PuiScreenshotsBuild: no native libraries) so it
@@ -58,18 +58,20 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oblivion-os-screenshots
-          path: screenshots/*.png
+          path: ${{ runner.temp }}/oblivion-ui-captures/*.png
           if-no-files-found: warn
 
       # The sandbox downloading CI artifacts is blocked, so push any captures
       # back to the branch for in-repo review. [skip ci] prevents a loop.
       - name: Commit screenshots back to the branch
-        if: always()
+        if: success()
         run: |
-          if [ -z "$(ls screenshots/*.png 2>/dev/null)" ]; then
-            echo "no screenshots captured"
+          git fetch --depth=1 origin "$GITHUB_REF_NAME"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Branch advanced while capturing; keeping captures in the run artifact only."
             exit 0
           fi
+          cp "$RUNNER_TEMP"/oblivion-ui-captures/*.png screenshots/
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add screenshots/*.png
@@ -78,4 +80,4 @@ jobs:
             exit 0
           fi
           git commit -m "ci: update captured UI screenshots [skip ci]"
-          git push origin HEAD
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"

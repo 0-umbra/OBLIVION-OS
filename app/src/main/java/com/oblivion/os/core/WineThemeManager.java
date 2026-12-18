@@ -10,6 +10,8 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 
 import com.oblivion.os.win32.MSBitmap;
+import com.oblivion.os.container.Container;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
 import com.oblivion.os.xenvironment.RootFS;
 import com.oblivion.os.xserver.ScreenInfo;
 
@@ -17,6 +19,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
 
 public abstract class WineThemeManager {
     public enum Theme {LIGHT, DARK}
@@ -55,23 +58,35 @@ public abstract class WineThemeManager {
      * existing container to refresh after an app update without touching custom wallpapers or
      * container configuration.
      */
-    public static String getCacheKey(String desktopTheme, ScreenInfo screenInfo) {
+    public static String getCacheKey(Container container, ScreenInfo screenInfo) {
+        String desktopTheme = container.getDesktopTheme();
         ThemeInfo themeInfo = new ThemeInfo(desktopTheme);
-        String wallpaperRevision = themeInfo.backgroundType == BackgroundType.IMAGE &&
-            themeInfo.wallpaperId.equals(DEFAULT_WALLPAPER_ID)
-            ? DEFAULT_WALLPAPER_ASSET_VERSION : "custom";
-        return desktopTheme+","+screenInfo+","+wallpaperRevision;
+        String revision = "guest-wallpaper-v2";
+        if (themeInfo.backgroundType == BackgroundType.IMAGE) {
+            if (themeInfo.wallpaperId.equals("user-wallpaper")) {
+                File file = getUserWallpaperFile(container);
+                revision += ":" + file.lastModified() + ":" + file.length();
+            }
+            else if (themeInfo.wallpaperId.equals(DEFAULT_WALLPAPER_ID)) revision += ":" + DEFAULT_WALLPAPER_ASSET_VERSION;
+        }
+        return desktopTheme + "," + screenInfo + "," + revision;
     }
 
-    public static void apply(Context context, ThemeInfo themeInfo, ScreenInfo screenInfo) {
-        File rootDir = RootFS.find(context).getRootDir();
-        File userRegFile = new File(rootDir, RootFS.WINEPREFIX+"/user.reg");
+    public static boolean apply(Context context, Container container, ThemeInfo themeInfo, ScreenInfo screenInfo) {
+        File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
         String background = Color.red(themeInfo.backgroundColor)+" "+Color.green(themeInfo.backgroundColor)+" "+Color.blue(themeInfo.backgroundColor);
-
-        if (themeInfo.backgroundType == BackgroundType.IMAGE) createWallpaperBMPFile(context, themeInfo.wallpaperId, screenInfo);
+        boolean bitmapWritten = false;
+        if (themeInfo.backgroundType == BackgroundType.IMAGE) {
+            try {
+                bitmapWritten = createWallpaperBMPFile(context, container, themeInfo.wallpaperId, screenInfo);
+            }
+            catch (OutOfMemoryError pressure) {
+                DiagnosticLog.event(context, "GUEST WALLPAPER", "Memory pressure; using a solid guest desktop for container " + container.id);
+            }
+        }
 
         try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
-            if (themeInfo.backgroundType == BackgroundType.IMAGE) {
+            if (bitmapWritten) {
                 registryEditor.setStringValue("Control Panel\\Desktop", "Wallpaper", RootFS.getDosUserCachePath()+"\\wallpaper.bmp");
             }
             else registryEditor.removeValue("Control Panel\\Desktop", "Wallpaper");
@@ -141,89 +156,126 @@ public abstract class WineThemeManager {
                 registryEditor.setStringValue("Control Panel\\Colors", "WindowText", "255 255 255");
             }
         }
+        return themeInfo.backgroundType != BackgroundType.IMAGE || bitmapWritten;
     }
 
-    private static void createWallpaperBMPFile(Context context, String wallpaperId, ScreenInfo screenInfo) {
-        final int outputHeight = Math.min(Math.max(screenInfo.height, 480), 1080);
-        int outputWidth = (int)Math.ceil(((float)outputHeight / screenInfo.height) * screenInfo.width);
-
-        Bitmap outputBitmap = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Canvas canvas = new Canvas(outputBitmap);
-
-        File userWallpaperFile = getUserWallpaperFile(context);
-        if (wallpaperId.equals("user-wallpaper") && userWallpaperFile.isFile()) {
-            Bitmap image = BitmapFactory.decodeFile(userWallpaperFile.getPath());
-            Rect srcRect = new Rect(0, 0, image.getWidth(), image.getHeight());
-            Rect dstRect = new Rect(0, 0, outputWidth, outputHeight);
-            canvas.drawBitmap(image, srcRect, dstRect, paint);
+    private static boolean createWallpaperBMPFile(Context context, Container container, String wallpaperId, ScreenInfo screenInfo) {
+        float factor = Math.min(1920f / screenInfo.width, Math.min(1080f, Math.max(480f, screenInfo.height)) / screenInfo.height);
+        int outputWidth = Math.max(1, (int)(screenInfo.width * factor));
+        int outputHeight = Math.max(1, (int)(screenInfo.height * factor));
+        Bitmap custom = null;
+        if (wallpaperId.equals("user-wallpaper")) {
+            custom = decodeUserWallpaper(getUserWallpaperFile(container), 1280);
+            if (custom == null) {
+                DiagnosticLog.event(context, "GUEST WALLPAPER", "Custom image unavailable for container " + container.id + "; using packaged artwork");
+                wallpaperId = DEFAULT_WALLPAPER_ID;
+            }
         }
-        else if (wallpaperId.startsWith("wallpaper-")) {
-            String wallpaperDir = "wallpapers/"+wallpaperId;
-            JSONObject config;
-            try {
-                config = new JSONObject(FileUtils.readString(context, wallpaperDir+"/config.json"));
+        Bitmap outputBitmap = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888);
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        Canvas canvas = new Canvas(outputBitmap);
+        try {
+            if (custom != null) {
+                canvas.drawBitmap(custom, null, new Rect(0, 0, outputWidth, outputHeight), paint);
             }
-            catch (JSONException e) {
-                return;
-            }
+            else if (wallpaperId.startsWith("wallpaper-")) {
+                String wallpaperDir = "wallpapers/"+wallpaperId;
+                JSONObject config;
+                try {
+                    config = new JSONObject(FileUtils.readString(context, wallpaperDir+"/config.json"));
+                }
+                catch (JSONException e) {
+                    return false;
+                }
 
-            int primaryColor = Color.parseColor(config.optString("primaryColor", "#ffffff"));
-            int secondaryColor = Color.parseColor(config.optString("secondaryColor", "#ffffff"));
-            String orientation = config.optString("orientation", "none");
-            String mode = config.optString("mode", "legacy");
-            float scale = (float)config.optDouble("scale", 1.0);
-            Bitmap wallpaperBitmap = ImageUtils.getBitmapFromAsset(context, wallpaperDir+"/image.png",
-                Math.min(Math.max(outputWidth, outputHeight), 1920));
-            if (wallpaperBitmap == null) return;
-            paint.setStyle(Paint.Style.FILL);
+                int primaryColor = Color.parseColor(config.optString("primaryColor", "#ffffff"));
+                int secondaryColor = Color.parseColor(config.optString("secondaryColor", "#ffffff"));
+                String orientation = config.optString("orientation", "none");
+                String mode = config.optString("mode", "legacy");
+                float scale = (float)config.optDouble("scale", 1.0);
+                Bitmap wallpaperBitmap = ImageUtils.getBitmapFromAsset(context, wallpaperDir+"/image.png",
+                    Math.min(Math.max(outputWidth, outputHeight), 1920));
+                if (wallpaperBitmap == null) return false;
+                paint.setStyle(Paint.Style.FILL);
 
-            if (orientation.equals("horizontal")) {
-                paint.setColor(primaryColor);
-                canvas.drawRect(0, 0, outputWidth * 0.5f, outputHeight, paint);
-                paint.setColor(secondaryColor);
-                canvas.drawRect(outputWidth * 0.5f, 0, outputWidth, outputHeight, paint);
-            }
-            else if (orientation.equals("vertical")) {
-                paint.setColor(primaryColor);
-                canvas.drawRect(0, 0, outputWidth, outputHeight * 0.5f, paint);
-                paint.setColor(secondaryColor);
-                canvas.drawRect(0, outputHeight * 0.5f, outputWidth, outputHeight, paint);
-            }
+                if (orientation.equals("horizontal")) {
+                    paint.setColor(primaryColor);
+                    canvas.drawRect(0, 0, outputWidth * 0.5f, outputHeight, paint);
+                    paint.setColor(secondaryColor);
+                    canvas.drawRect(outputWidth * 0.5f, 0, outputWidth, outputHeight, paint);
+                }
+                else if (orientation.equals("vertical")) {
+                    paint.setColor(primaryColor);
+                    canvas.drawRect(0, 0, outputWidth, outputHeight * 0.5f, paint);
+                    paint.setColor(secondaryColor);
+                    canvas.drawRect(0, outputHeight * 0.5f, outputWidth, outputHeight, paint);
+                }
 
-            if (mode.equals("cover")) {
-                float sourceRatio = (float)wallpaperBitmap.getWidth() / wallpaperBitmap.getHeight();
-                float targetRatio = (float)outputWidth / outputHeight;
-                Rect srcRect;
-                if (sourceRatio > targetRatio) {
-                    int cropWidth = Math.round(wallpaperBitmap.getHeight() * targetRatio);
-                    int left = (wallpaperBitmap.getWidth() - cropWidth) / 2;
-                    srcRect = new Rect(left, 0, left + cropWidth, wallpaperBitmap.getHeight());
+                if (mode.equals("cover")) {
+                    float sourceRatio = (float)wallpaperBitmap.getWidth() / wallpaperBitmap.getHeight();
+                    float targetRatio = (float)outputWidth / outputHeight;
+                    Rect srcRect;
+                    if (sourceRatio > targetRatio) {
+                        int cropWidth = Math.round(wallpaperBitmap.getHeight() * targetRatio);
+                        int left = (wallpaperBitmap.getWidth() - cropWidth) / 2;
+                        srcRect = new Rect(left, 0, left + cropWidth, wallpaperBitmap.getHeight());
+                    }
+                    else {
+                        int cropHeight = Math.round(wallpaperBitmap.getWidth() / targetRatio);
+                        int top = (wallpaperBitmap.getHeight() - cropHeight) / 2;
+                        srcRect = new Rect(0, top, wallpaperBitmap.getWidth(), top + cropHeight);
+                    }
+                    canvas.drawBitmap(wallpaperBitmap, srcRect, new Rect(0, 0, outputWidth, outputHeight), paint);
                 }
                 else {
-                    int cropHeight = Math.round(wallpaperBitmap.getWidth() / targetRatio);
-                    int top = (wallpaperBitmap.getHeight() - cropHeight) / 2;
-                    srcRect = new Rect(0, top, wallpaperBitmap.getWidth(), top + cropHeight);
+                    float targetSize = outputHeight * scale;
+                    float centerX = (outputWidth - targetSize) * 0.5f;
+                    float centerY = (outputHeight - targetSize) * 0.5f;
+                    Rect srcRect = new Rect(0, 0, wallpaperBitmap.getWidth(), wallpaperBitmap.getHeight());
+                    RectF dstRect = new RectF(centerX, centerY, centerX + targetSize, centerY + targetSize);
+                    canvas.drawBitmap(wallpaperBitmap, srcRect, dstRect, paint);
                 }
-                canvas.drawBitmap(wallpaperBitmap, srcRect, new Rect(0, 0, outputWidth, outputHeight), paint);
+                wallpaperBitmap.recycle();
             }
-            else {
-                float targetSize = outputHeight * scale;
-                float centerX = (outputWidth - targetSize) * 0.5f;
-                float centerY = (outputHeight - targetSize) * 0.5f;
-                Rect srcRect = new Rect(0, 0, wallpaperBitmap.getWidth(), wallpaperBitmap.getHeight());
-                RectF dstRect = new RectF(centerX, centerY, centerX + targetSize, centerY + targetSize);
-                canvas.drawBitmap(wallpaperBitmap, srcRect, dstRect, paint);
-            }
-            wallpaperBitmap.recycle();
-        }
 
-        RootFS rootFS = RootFS.find(context);
-        MSBitmap.create(outputBitmap, new File(rootFS.getRootDir(), RootFS.USER_CACHE_PATH +"/wallpaper.bmp"));
-        outputBitmap.recycle();
+            File output = new File(container.getRootDir(), ".cache/wallpaper.bmp");
+            File dir = output.getParentFile();
+            if (!dir.isDirectory() && !dir.mkdirs()) return false;
+            return MSBitmap.create(outputBitmap, output);
+        }
+        finally {
+            if (custom != null) custom.recycle();
+            outputBitmap.recycle();
+        }
     }
 
-    public static File getUserWallpaperFile(Context context) {
-        return new File(RootFS.find(context).getRootDir(), RootFS.USER_CONFIG_PATH +"/user-wallpaper.png");
+    public static File getUserWallpaperFile(Container container) {
+        return new File(container.getRootDir(), ".config/user-wallpaper.png");
+    }
+
+    public static Bitmap decodeUserWallpaper(File file, int maxEdge) {
+        if (file == null || !file.isFile()) return null;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getPath(), options);
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null;
+        options.inSampleSize = WallpaperSizing.sampleSize(options.outWidth, options.outHeight, maxEdge);
+        options.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(file.getPath(), options);
+    }
+
+    /** Commit an already validated cache image without following the active xuser link. */
+    public static boolean installUserWallpaper(File staged, Container container) {
+        File target = getUserWallpaperFile(container);
+        File dir = target.getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) return false;
+        try {
+            // Both paths are app-private on the same volume. The picker already decoded and synced
+            // the PNG off the UI thread; Save needs only a rename, not another bitmap or disk copy.
+            java.nio.file.Files.move(staged.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        }
+        catch (IOException | SecurityException e) { return false; }
     }
 }

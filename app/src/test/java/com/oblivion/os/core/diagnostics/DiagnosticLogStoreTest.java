@@ -45,6 +45,21 @@ public class DiagnosticLogStoreTest {
     }
 
     @Test
+    public void recentViewIsBoundedAndDoesNotChangeWhatGetsExported() throws Exception {
+        DiagnosticLogStore store = new DiagnosticLogStore(temporaryFolder.newFolder(), 110, 3);
+        store.append("session", "initialized Wine desktop");
+        store.append("session", "Explorer window closed");
+        store.append("session", "teardown ended");
+
+        String recent = store.readRecent(120);
+        assertTrue(recent.getBytes(StandardCharsets.UTF_8).length <= 120);
+        assertTrue(recent.contains("Explorer window closed"));
+        assertTrue(recent.endsWith("teardown ended\n"));
+        assertFalse(recent.contains("initialized Wine desktop"));
+        assertTrue(store.readAll().contains("initialized Wine desktop"));
+    }
+
+    @Test
     public void redactRemovesCommonSecretFormsWithoutRemovingCommand() {
         String source = "/bin/wine app.exe --password hunter2 --token=abc123 "
                 + "API_KEY='key-value' Authorization: Bearer bearer-value "

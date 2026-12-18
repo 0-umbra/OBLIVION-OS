@@ -74,6 +74,7 @@ public class XClient extends ConnectedClient implements XResourceManager.OnResou
 
     public void freeResources() {
         try (XLock lock = xServer.lockAll()) {
+            if (xServer.grabManager.getClient() == this) xServer.grabManager.deactivatePointerGrab();
             while (!resources.isEmpty()) {
                 XResource resource = resources.remove(resources.size()-1);
                 if (resource instanceof Window) {

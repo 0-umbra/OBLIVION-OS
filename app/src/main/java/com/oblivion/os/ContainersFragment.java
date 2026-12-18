@@ -36,6 +36,8 @@ public class ContainersFragment extends Fragment {
     private RecyclerView recyclerView;
     private View emptyState;
     private View selectedPanel;
+    private View listPanel;
+    private int selectedContainerId;
     private TextView selectedName;
     private TextView selectedInfo;
     private TextView selectedState;
@@ -46,7 +48,14 @@ public class ContainersFragment extends Fragment {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(true);
+        if (savedInstanceState != null) selectedContainerId = savedInstanceState.getInt("selected_container_id");
         preloaderDialog = new PreloaderDialog(getActivity());
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle state) {
+        state.putInt("selected_container_id", selectedContainerId);
+        super.onSaveInstanceState(state);
     }
 
     @Override
@@ -65,6 +74,7 @@ public class ContainersFragment extends Fragment {
         recyclerView = view.findViewById(R.id.RecyclerView);
         emptyState = view.findViewById(R.id.EmptyState);
         selectedPanel = view.findViewById(R.id.SelectedPanel);
+        listPanel = view.findViewById(R.id.ContainerListPanel);
         selectedName = view.findViewById(R.id.TVSelectedName);
         selectedInfo = view.findViewById(R.id.TVSelectedInfo);
         selectedState = view.findViewById(R.id.TVSelectedState);
@@ -93,7 +103,7 @@ public class ContainersFragment extends Fragment {
         recyclerView.setAdapter(adapter);
         boolean isEmpty = containers.isEmpty();
         emptyState.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
-        recyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        listPanel.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
         if (selectedPanel != null) selectedPanel.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
         updateSelectedPanel(adapter);
     }
@@ -175,6 +185,11 @@ public class ContainersFragment extends Fragment {
 
         public ContainersAdapter(List<Container> data) {
             this.data = data;
+            setHasStableIds(true);
+            for (int i = 0; i < data.size(); i++) {
+                if (data.get(i).id == selectedContainerId) { selectedPosition = i; break; }
+            }
+            if (!data.isEmpty()) selectedContainerId = data.get(selectedPosition).id;
         }
 
         @Override
@@ -196,6 +211,7 @@ public class ContainersFragment extends Fragment {
                 if (rowPosition == selectedPosition) return;
                 int previous = selectedPosition;
                 selectedPosition = rowPosition;
+                selectedContainerId = item.id;
                 notifyItemChanged(previous);
                 notifyItemChanged(selectedPosition);
                 updateSelectedPanel(this);
@@ -204,6 +220,9 @@ public class ContainersFragment extends Fragment {
             // every row keeps its management overflow.
             holder.menuButton.setOnClickListener((view) -> showListItemMenu(view, item));
         }
+
+        @Override
+        public long getItemId(int position) { return data.get(position).id; }
 
         @Override
         public final int getItemCount() {

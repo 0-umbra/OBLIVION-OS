@@ -2,6 +2,7 @@ package com.oblivion.os.core;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.TextView;
@@ -11,6 +12,9 @@ import com.oblivion.os.R;
 public class PreloaderDialog {
     private final Activity activity;
     private Dialog dialog;
+    private Runnable onBack;
+
+    public void setOnBack(Runnable onBack) { this.onBack = onBack; }
 
     public PreloaderDialog(Activity activity) {
         this.activity = activity;
@@ -22,6 +26,11 @@ public class PreloaderDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnKeyListener((d, key, event) -> {
+            if (key != KeyEvent.KEYCODE_BACK || onBack == null) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) onBack.run();
+            return true;
+        });
         dialog.setContentView(R.layout.preloader_dialog);
 
         Window window = dialog.getWindow();

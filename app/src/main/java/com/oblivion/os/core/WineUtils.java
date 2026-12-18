@@ -179,13 +179,14 @@ public abstract class WineUtils {
         }
     }
 
-    public static void updateWineprefix(Context context, final Callback<Integer> terminationCallback) {
-        RootFS rootFS = RootFS.find(context);
+    public static XEnvironment createWineprefixUpdate(Context context, RootFS rootFS, final Callback<Integer> terminationCallback) {
         final File rootDir = rootFS.getRootDir();
         File tmpDir = rootFS.getTmpDir();
         if (!tmpDir.isDirectory()) tmpDir.mkdir();
 
-        FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "0\n");
+        if (!FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "0\n")) {
+            throw new IllegalStateException("Could not prepare the Wine prefix update marker");
+        }
 
         EnvVars envVars = new EnvVars();
         envVars.put("WINEPREFIX", rootDir+RootFS.WINEPREFIX);
@@ -195,12 +196,13 @@ public abstract class WineUtils {
         GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setGuestExecutable("wine wineboot -u");
-        guestProgramLauncherComponent.setTerminationCallback((status) -> {
-            FileUtils.writeString(new File(rootDir, RootFS.WINEPREFIX+"/.update-timestamp"), "disable\n");
-            if (terminationCallback != null) terminationCallback.call(status);
-        });
+        guestProgramLauncherComponent.setTerminationCallback(terminationCallback);
         environment.addComponent(guestProgramLauncherComponent);
-        environment.startEnvironmentComponents();
+        return environment;
+    }
+
+    public static boolean markWineprefixUpdated(File prefix) {
+        return FileUtils.writeString(new File(prefix, ".update-timestamp"), "disable\n");
     }
 
     public static boolean isWineprefixWasUpdated(Container container) {
@@ -216,6 +218,21 @@ public abstract class WineUtils {
             catch (NumberFormatException e) {}
         }
         return false;
+    }
+
+    /** Enable the real Explorer taskbar for OBLIVION's named desktop only. */
+    public static void enableDesktopShell(Container container) {
+        File userReg = new File(container.getRootDir(), ".wine/user.reg");
+        if (!userReg.isFile()) return;
+        final String desktop = "Software\\Wine\\Explorer\\Desktops\\shell";
+        try (WineRegistryEditor editor = new WineRegistryEditor(userReg)) {
+            // A missing value already defaults to enabled for the special name 'shell'.
+            // Do not touch guest wallpaper, other desktop names or tray preferences.
+            int enabled;
+            try { enabled = editor.getDwordValue(desktop, "EnableShell", 1); }
+            catch (IllegalArgumentException | IndexOutOfBoundsException e) { enabled = 1; }
+            if (enabled == 0) editor.setDwordValue(desktop, "EnableShell", 1);
+        }
     }
 
     public static void changeServicesStatus(Container container, byte startupSelection) {

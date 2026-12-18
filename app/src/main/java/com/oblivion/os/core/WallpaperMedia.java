@@ -1,0 +1,329 @@
+package com.oblivion.os.core;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.AssetFileDescriptor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
+import android.media.MediaCodecList;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.os.Build;
+
+import androidx.preference.PreferenceManager;
+
+import com.oblivion.os.R;
+import com.oblivion.os.core.diagnostics.DiagnosticLog;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
+
+/** Launcher media transactions use private files. Guest wallpaper storage stays independent. */
+public final class WallpaperMedia {
+    public static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-render-io"));
+    public static final ExecutorService IMPORT = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-import"));
+    public static final int MAX_IMAGE_EDGE = 1440;
+    private static final int LOW_MEMORY_IMAGE_EDGE = 800;
+    private static final int MAX_VIDEO_POSTER_EDGE = 720;
+    private static final long MAX_VIDEO_BYTES = 128L * 1024 * 1024;
+    private static final long MAX_DRAFT_AGE = 24L * 60 * 60 * 1000;
+    private static final String ASSET_SCHEME = "oblivion-wallpaper";
+    private static final String ASSET_PREFIX = "import-";
+    private static final Pattern ASSET_NAME = Pattern.compile("import-[0-9]+\\.(image|video)");
+    private static final String DEFAULT_ART = "wallpapers/" + WineThemeManager.DEFAULT_WALLPAPER_ID + "/image.png";
+
+    private static final class MediaFailure extends IOException {
+        final int message;
+        MediaFailure(int message) { this(message, null); }
+        MediaFailure(int message, Throwable cause) { super(cause); this.message = message; }
+    }
+
+    private WallpaperMedia() {}
+
+    public static boolean isLowRam(Context context) {
+        ActivityManager manager = (ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+        return manager != null && manager.isLowRamDevice();
+    }
+
+    private static File directory(Context context) { return new File(context.getFilesDir(), "launcher-wallpapers"); }
+
+    private static File localFile(Context context, Uri uri) {
+        if (uri == null || !ASSET_SCHEME.equals(uri.getScheme())) return null;
+        String name = uri.getSchemeSpecificPart();
+        return name != null && ASSET_NAME.matcher(name).matches() ? new File(directory(context), name) : null;
+    }
+
+    private static File posterFile(File video) { return new File(video.getParentFile(), video.getName() + ".poster"); }
+
+    /** Images are sampled before pixels are allocated; never decode a 4K Java bitmap for a phone-sized view. */
+    public static Bitmap decodeImage(Context context, Uri uri, int maxEdge) throws IOException {
+        File local = localFile(context, uri);
+        if (uri != null && Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.Source source = local != null ? ImageDecoder.createSource(local)
+                    : ImageDecoder.createSource(context.getContentResolver(), uri);
+            return ImageDecoder.decodeBitmap(source, (decoder, info, ignored) -> {
+                int[] size = WallpaperSizing.fitInside(info.getSize().getWidth(), info.getSize().getHeight(), maxEdge);
+                decoder.setTargetSize(size[0], size[1]);
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
+            });
+        }
+        return decodeSampledImage(() -> local != null ? new FileInputStream(local) : openImage(context, uri), maxEdge);
+    }
+
+    private interface ImageInput { InputStream open() throws IOException; }
+
+    private static Bitmap decodeSampledImage(ImageInput source, int maxEdge) throws IOException {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        try (InputStream input = source.open()) { BitmapFactory.decodeStream(input, null, options); }
+        if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("Image bounds not readable");
+        options.inSampleSize = WallpaperSizing.sampleSize(options.outWidth, options.outHeight, maxEdge);
+        options.inJustDecodeBounds = false;
+        // This is a preference, not a requirement: decoders can still return ARGB_8888 for alpha.
+        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        try (InputStream input = source.open()) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null) throw new IOException("Image decode failed");
+            return bitmap;
+        }
+    }
+
+    private static InputStream openImage(Context context, Uri uri) throws IOException {
+        return uri == null ? context.getAssets().open(DEFAULT_ART) : openDocument(context, uri);
+    }
+
+    private static InputStream openDocument(Context context, Uri uri) throws IOException {
+        if (!"content".equals(uri.getScheme())) throw new MediaFailure(R.string.wallpaper_read_error);
+        InputStream stream;
+        try { stream = context.getContentResolver().openInputStream(uri); }
+        catch (FileNotFoundException | SecurityException e) { throw new MediaFailure(R.string.wallpaper_read_error, e); }
+        if (stream == null) throw new MediaFailure(R.string.wallpaper_read_error);
+        return stream;
+    }
+
+    /** New videos have one stored poster, so blur, redraw, and resume do not seek the decoder. */
+    public static Bitmap decodeVideoPoster(Context context, Uri uri, int maxEdge) throws IOException {
+        File local = localFile(context, uri);
+        if (local != null) {
+            if (local.length() == 0) throw new MediaFailure(R.string.wallpaper_read_error);
+            return decodeSampledImage(() -> new FileInputStream(posterFile(local)), maxEdge);
+        }
+        return extractVideoPoster(context, uri, null, maxEdge); // Existing persisted SAF selections.
+    }
+
+    private static Bitmap extractVideoPoster(Context context, Uri uri, File file, int maxEdge) throws IOException {
+        if (Build.VERSION.SDK_INT < 27) throw new MediaFailure(R.string.wallpaper_video_android_version);
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            if (file != null) retriever.setDataSource(file.getPath());
+            else retriever.setDataSource(context, uri);
+            int w = metadataInt(retriever, MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            int h = metadataInt(retriever, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            int rotation = metadataInt(retriever, MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            if (w <= 0 || h <= 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
+            int[] size = rotation == 90 || rotation == 270 ? WallpaperSizing.fitInside(h, w, maxEdge)
+                    : WallpaperSizing.fitInside(w, h, maxEdge);
+            Bitmap frame = retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size[0], size[1]);
+            if (frame == null) throw new MediaFailure(R.string.wallpaper_video_decode_error);
+            return frame;
+        }
+        catch (IllegalArgumentException | IllegalStateException e) {
+            throw new MediaFailure(R.string.wallpaper_video_decode_error, e);
+        }
+        finally { retriever.release(); }
+    }
+
+    private static int metadataInt(MediaMetadataRetriever retriever, int key) {
+        String value = retriever.extractMetadata(key);
+        return value != null ? Integer.parseInt(value) : 0;
+    }
+
+    private static boolean advertisesVideoDecoder(File file) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(file.getPath());
+            MediaCodecList decoders = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            for (int index = 0; index < extractor.getTrackCount(); index++) {
+                MediaFormat format = extractor.getTrackFormat(index);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                // Source dimensions, profile, and rate must be decodable. Scaling a Surface
+                // cannot compensate for a decoder that cannot read the encoded frames.
+                if (mime != null && mime.startsWith("video/") &&
+                        format.getInteger(MediaFormat.KEY_WIDTH) > 0 && format.getInteger(MediaFormat.KEY_HEIGHT) > 0 &&
+                        decoders.findDecoderForFormat(format) != null) return true;
+            }
+            return false;
+        }
+        catch (IOException | IllegalArgumentException | IllegalStateException e) {
+            throw new MediaFailure(R.string.wallpaper_video_decode_error, e);
+        }
+        finally { extractor.release(); }
+    }
+
+    public static void openVideo(Context context, MediaPlayer player, Uri uri) throws IOException {
+        File local = localFile(context, uri);
+        if (local != null) {
+            try (FileInputStream file = new FileInputStream(local)) { player.setDataSource(file.getFD()); }
+        }
+        else {
+            // Legacy persisted grants still work; new imports have seekable app-private backing.
+            if (!"content".equals(uri.getScheme())) throw new FileNotFoundException("Invalid video source");
+            try (AssetFileDescriptor file = context.getContentResolver().openAssetFileDescriptor(uri, "r")) {
+                if (file == null) throw new FileNotFoundException("Video unavailable");
+                if (file.getDeclaredLength() < 0) player.setDataSource(file.getFileDescriptor());
+                else player.setDataSource(file.getFileDescriptor(), file.getStartOffset(), file.getDeclaredLength());
+            }
+        }
+    }
+
+    /** Stage an owned, verified source while the picker read grant is still usable. */
+    public static Uri importDocument(Context context, Uri picked, int type) throws IOException {
+        if (picked == null || !"content".equals(picked.getScheme())) throw new MediaFailure(R.string.wallpaper_read_error);
+        File dir = directory(context);
+        if ((!dir.isDirectory() && !dir.mkdirs()) || !dir.isDirectory()) throw new MediaFailure(R.string.wallpaper_storage_error);
+        if (type != HomeWallpaperStore.TYPE_IMAGE && type != HomeWallpaperStore.TYPE_VIDEO) throw new MediaFailure(R.string.wallpaper_read_error);
+        final boolean video = type == HomeWallpaperStore.TYPE_VIDEO;
+        File asset = File.createTempFile(ASSET_PREFIX, video ? ".video" : ".image", dir);
+        boolean complete = false;
+        try {
+            if (video) {
+                if (Build.VERSION.SDK_INT < 27) throw new MediaFailure(R.string.wallpaper_video_android_version);
+                try (InputStream source = openDocument(context, picked); FileOutputStream out = new FileOutputStream(asset)) {
+                    if (WallpaperCopy.copy(source, out, MAX_VIDEO_BYTES) == 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
+                    out.getFD().sync();
+                }
+                catch (WallpaperCopy.TooLarge e) { throw new MediaFailure(R.string.wallpaper_size_error); }
+                boolean advertised = advertisesVideoDecoder(asset);
+                WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(asset);
+                if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
+                if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
+                if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertised
+                        ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
+                int posterLimit = isLowRam(context) ? 480 : MAX_VIDEO_POSTER_EDGE;
+                Bitmap poster = extractVideoPoster(context, null, asset, posterLimit);
+                writeBitmap(poster, posterFile(asset));
+            }
+            else {
+                Bitmap image;
+                try { image = decodeImage(context, picked, isLowRam(context) ? LOW_MEMORY_IMAGE_EDGE : MAX_IMAGE_EDGE); }
+                catch (FileNotFoundException | MediaFailure e) { throw e; }
+                catch (IOException | IllegalArgumentException e) {
+                    int reason = Build.VERSION.SDK_INT >= 28 && e instanceof ImageDecoder.DecodeException &&
+                            ((ImageDecoder.DecodeException)e).getError() == ImageDecoder.DecodeException.SOURCE_EXCEPTION
+                            ? R.string.wallpaper_read_error : R.string.wallpaper_image_decode_error;
+                    throw new MediaFailure(reason, e);
+                }
+                writeBitmap(image, asset);
+            }
+            complete = true;
+            return Uri.fromParts(ASSET_SCHEME, asset.getName(), null);
+        }
+        finally {
+            if (!complete) deleteAsset(asset);
+        }
+    }
+
+    private static void writeBitmap(Bitmap bitmap, File file) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            Bitmap.CompressFormat format = bitmap.hasAlpha() ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
+            if (!bitmap.compress(format, 94, out)) throw new IOException("Wallpaper asset write failed");
+            out.getFD().sync();
+        }
+        catch (IOException e) { throw new MediaFailure(R.string.wallpaper_storage_error, e); }
+        finally { bitmap.recycle(); } // This temporary bitmap was not handed to any view.
+    }
+
+    private static void deleteAsset(File asset) {
+        asset.delete();
+        posterFile(asset).delete();
+    }
+
+    public static void discardDraft(Context context, Uri uri) {
+        File candidate = localFile(context, uri);
+        if (candidate == null) return;
+        String applied = PreferenceManager.getDefaultSharedPreferences(context).getString(HomeWallpaperStore.KEY_URI, "");
+        if (!uri.toString().equals(applied)) deleteAsset(candidate);
+    }
+
+    public static void pruneDrafts(Context context, Uri currentDraft) {
+        File draft = localFile(context, currentDraft);
+        File applied = localFile(context, Uri.parse(PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(HomeWallpaperStore.KEY_URI, "")));
+        File[] files = directory(context).listFiles();
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - MAX_DRAFT_AGE;
+        for (File file : files) {
+            if (ASSET_NAME.matcher(file.getName()).matches() && file.lastModified() < cutoff &&
+                    !file.equals(applied) && !file.equals(draft)) deleteAsset(file);
+        }
+    }
+
+    /** Only publish a selection after its backing asset and its preference commit both succeeded. */
+    public static Uri apply(Context context, Uri uri, int type, int dim, int blur) throws IOException {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        String oldUri = prefs.getString(HomeWallpaperStore.KEY_URI, "");
+        int oldType = prefs.getInt(HomeWallpaperStore.KEY_TYPE, HomeWallpaperStore.TYPE_DEFAULT);
+        int oldDim = prefs.getInt(HomeWallpaperStore.KEY_DIM, HomeWallpaperStore.DEFAULT_DIM);
+        int oldBlur = prefs.getInt(HomeWallpaperStore.KEY_BLUR, HomeWallpaperStore.DEFAULT_BLUR);
+        Uri durable = uri;
+        if (uri != null && localFile(context, uri) == null) durable = importDocument(context, uri, type);
+        boolean committed = false;
+        try {
+            if (durable != null) {
+                File file = localFile(context, durable);
+                if (file == null || file.length() == 0 || (type == HomeWallpaperStore.TYPE_VIDEO && posterFile(file).length() == 0)) {
+                    throw new MediaFailure(R.string.wallpaper_read_error);
+                }
+            }
+            String applied = durable != null ? durable.toString() : "";
+            committed = edit(prefs, applied, durable == null ? HomeWallpaperStore.TYPE_DEFAULT : type,
+                    HomeWallpaperStore.clampDim(dim), HomeWallpaperStore.clampBlur(blur)).commit();
+            if (!committed) {
+                // commit() updates the in-memory map even when the disk write fails.
+                edit(prefs, oldUri, oldType, oldDim, oldBlur).apply();
+                throw new MediaFailure(R.string.wallpaper_save_error);
+            }
+            if (!Objects.equals(applied, oldUri)) {
+                Uri previous = Uri.parse(oldUri);
+                discardDraft(context, previous);
+                if ("content".equals(previous.getScheme())) {
+                    try { context.getContentResolver().releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                    catch (SecurityException ignored) { /* Old persisted permission may already be gone. */ }
+                }
+            }
+            return durable;
+        }
+        finally {
+            if (!committed && !Objects.equals(uri, durable)) discardDraft(context, durable);
+        }
+    }
+
+    private static SharedPreferences.Editor edit(SharedPreferences prefs, String uri, int type, int dim, int blur) {
+        return prefs.edit().putString(HomeWallpaperStore.KEY_URI, uri).putInt(HomeWallpaperStore.KEY_TYPE, type)
+                .putInt(HomeWallpaperStore.KEY_DIM, dim).putInt(HomeWallpaperStore.KEY_BLUR, blur);
+    }
+
+    public static int reportFailure(Context context, String stage, Throwable error) {
+        int message = error instanceof MediaFailure ? ((MediaFailure)error).message
+                : error instanceof OutOfMemoryError ? R.string.wallpaper_memory_error
+                : error instanceof SecurityException || error instanceof FileNotFoundException ? R.string.wallpaper_read_error
+                : R.string.wallpaper_storage_error;
+        DiagnosticLog.event(context, "WALLPAPER", stage + ": " + context.getString(message));
+        return message;
+    }
+}

@@ -127,61 +127,35 @@ public abstract class MSBitmap {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
 
-        int[] pixels = new int[width * height];
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
-
-        int extraBytes = width % 4;
-        int imageSize = height * (3 * width + extraBytes);
-        int infoHeaderSize = 40;
-        int dataOffset = 54;
-        int bitCount = 24;
-        int planes = 1;
-        int compression = 0;
-        int hr = 0;
-        int vr = 0;
-        int colorsUsed = 0;
-        int colorsImportant = 0;
-        
-        ByteBuffer buffer = ByteBuffer.allocate(dataOffset + imageSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buffer.putShort((short)0x4d42); // "BM"
-        buffer.putInt(dataOffset + imageSize);
-        buffer.putInt(0);
-        buffer.putInt(dataOffset);
-
-        buffer.putInt(infoHeaderSize);
-        buffer.putInt(width);
-        buffer.putInt(height);
-        buffer.putShort((short)planes);
-        buffer.putShort((short)bitCount);
-        buffer.putInt(compression);
-        buffer.putInt(imageSize);
-        buffer.putInt(hr);
-        buffer.putInt(vr);
-        buffer.putInt(colorsUsed);
-        buffer.putInt(colorsImportant);
-
-        int rowBytes = 3 * width + extraBytes;
-        for (int y = height - 1, i = 0, j; y >= 0; y--) {
-            for (int x = 0; x < width; x++) {
-                j = dataOffset + y * rowBytes + x * 3;
-                int pixel = pixels[i++];
-                buffer.put(j+0, (byte)Color.blue(pixel));
-                buffer.put(j+1, (byte)Color.green(pixel));
-                buffer.put(j+2, (byte)Color.red(pixel));
+        int stride = (3 * width + 3) & ~3;
+        int imageSize = height * stride;
+        ByteBuffer header = ByteBuffer.allocate(54).order(ByteOrder.LITTLE_ENDIAN);
+        header.putShort((short)0x4d42);
+        header.putInt(54 + imageSize).putInt(0).putInt(54);
+        header.putInt(40).putInt(width).putInt(height).putShort((short)1).putShort((short)24);
+        header.putInt(0).putInt(imageSize);
+        android.util.AtomicFile output = new android.util.AtomicFile(outputFile);
+        FileOutputStream stream = null;
+        try {
+            stream = output.startWrite();
+            stream.write(header.array());
+            int[] pixels = new int[width];
+            byte[] row = new byte[stride];
+            for (int y = height - 1; y >= 0; y--) {
+                bitmap.getPixels(pixels, 0, width, 0, y, width, 1);
+                for (int x = 0, b = 0; x < width; x++) {
+                    int pixel = pixels[x];
+                    row[b++] = (byte)Color.blue(pixel);
+                    row[b++] = (byte)Color.green(pixel);
+                    row[b++] = (byte)Color.red(pixel);
+                }
+                stream.write(row);
             }
-
-            if (extraBytes > 0) {
-                int fillOffset = dataOffset + y * rowBytes + width * 3;
-                for (j = fillOffset; j < fillOffset + extraBytes; j++) buffer.put(j, (byte)255);
-            }
-        }
-
-        try (FileOutputStream fos = new FileOutputStream(outputFile)) {
-            fos.write(buffer.array());
+            output.finishWrite(stream);
             return true;
         }
         catch (IOException e) {
+            output.failWrite(stream);
             return false;
         }
     }

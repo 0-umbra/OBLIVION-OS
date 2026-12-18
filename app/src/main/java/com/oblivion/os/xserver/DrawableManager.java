@@ -32,11 +32,13 @@ public class DrawableManager extends XResourceManager implements XResourceManage
 
     public void removeDrawable(int id) {
         Drawable drawable = drawables.get(id);
-
+        if (drawable == null) return;
+        // A queued scene refresh may still hold the old drawable for one frame.
+        drawable.retire();
         final Texture texture = drawable.getTexture();
-        if (texture != null) {
-            if (texture.getOwner() == drawable) texture.setOwner(null);
-            xServer.getRenderer().xServerView.queueEvent(texture::destroy);
+        if (texture != null && texture.getOwner() == drawable) {
+            texture.setOwner(null);
+            if (xServer.getRenderer() != null) xServer.getRenderer().xServerView.queueEvent(texture::destroy);
         }
 
         Callback<Drawable> onDestroyListener = drawable.getOnDestroyListener();

@@ -36,6 +36,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -51,9 +52,10 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     public final ViewTransformation viewTransformation = new ViewTransformation();
     private final Drawable rootCursorDrawable;
     private final ArrayList<RenderableWindow> renderableWindows = new ArrayList<>();
+    private final AtomicBoolean sceneDirty = new AtomicBoolean(true);
     private boolean forceWindowsFullscreen;
-    private boolean fullscreen = false;
-    private boolean toggleFullscreen = false;
+    private volatile boolean fullscreen;
+    private volatile float drawnPanX, drawnPanY, drawnZoom = 1f;
     protected boolean viewportNeedsUpdate = true;
     private boolean cursorVisible = true;
     private float cursorScale = 1.0f;
@@ -108,12 +110,7 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     @Override
     public void onDrawFrame(GL10 gl) {
-        if (toggleFullscreen) {
-            fullscreen = !fullscreen;
-            toggleFullscreen = false;
-            viewportNeedsUpdate = true;
-        }
-
+        if (sceneDirty.getAndSet(false)) updateScene();
         if (effectComposer.hasEffects()) {
             effectComposer.render();
         }
@@ -145,6 +142,9 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
             pointerY = Mathf.clamp(xServer.pointer.getY() * magnifierZoom - offsetY, 0, xServer.screenInfo.height * scaleY);
         }
 
+        drawnPanX = pointerX;
+        drawnPanY = pointerY;
+        drawnZoom = magnifierZoom;
         XForm.makeTransform(tmpXForm2, -pointerX, -pointerY, magnifierZoom, magnifierZoom, 0);
 
         renderWindows();
@@ -153,20 +153,17 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     @Override
     public void onMapWindow(Window window) {
-        xServerView.queueEvent(this::updateScene);
-        xServerView.requestRender();
+        invalidateScene();
     }
 
     @Override
     public void onUnmapWindow(Window window) {
-        xServerView.queueEvent(this::updateScene);
-        xServerView.requestRender();
+        invalidateScene();
     }
 
     @Override
     public void onChangeWindowZOrder(Window window) {
-        xServerView.queueEvent(this::updateScene);
-        xServerView.requestRender();
+        invalidateScene();
     }
 
     @Override
@@ -175,11 +172,14 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     }
 
     @Override
-    public void onUpdateWindowGeometry(final Window window, boolean resized) {
-        if (resized) {
-            xServerView.queueEvent(this::updateScene);
-        }
-        else xServerView.queueEvent(() -> updateWindowPosition(window));
+    public void onUpdateWindowGeometry(Window window, boolean resized) {
+        // A parent move also changes every child's root position. Rebuild one
+        // coherent snapshot per frame rather than moving only the parent quad.
+        invalidateScene();
+    }
+
+    private void invalidateScene() {
+        sceneDirty.set(true);
         xServerView.requestRender();
     }
 
@@ -214,6 +214,7 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     }
 
     private void renderWindowDrawable(Drawable drawable, int x, int y, boolean transparent, FullscreenTransformation fullscreenTransformation) {
+        if (drawable.isRetired()) return;
         synchronized (drawable.renderLock) {
             Texture texture = drawable.getTexture();
             texture.updateFromDrawable();
@@ -278,9 +279,15 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     }
 
     public void toggleFullscreen() {
-        toggleFullscreen = true;
+        xServerView.queueEvent(() -> {
+            fullscreen = !fullscreen;
+            viewportNeedsUpdate = true;
+        });
         xServerView.requestRender();
     }
+
+    public float unprojectPointerX(float sceneX) { return (sceneX + drawnPanX) / drawnZoom; }
+    public float unprojectPointerY(float sceneY) { return (sceneY + drawnPanY) / drawnZoom; }
 
     private Drawable createRootCursorDrawable() {
         Context context = xServerView.getContext();
@@ -339,16 +346,6 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
         for (int i = 0; i < renderableWindows.size(); i++) {
             if (renderableWindows.get(i).content == window.getContent()) {
                 renderableWindows.remove(i);
-                break;
-            }
-        }
-    }
-
-    private void updateWindowPosition(Window window) {
-        for (RenderableWindow renderableWindow : renderableWindows) {
-            if (renderableWindow.content == window.getContent()) {
-                renderableWindow.rootX = window.getRootX();
-                renderableWindow.rootY = window.getRootY();
                 break;
             }
         }
