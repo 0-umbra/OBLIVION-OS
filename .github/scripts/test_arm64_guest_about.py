@@ -88,6 +88,8 @@ def test():
     adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
     adb("shell", "settings", "put", "system", "user_rotation", "1")
+    # Match Android's saved acknowledgement on this disposable emulator.
+    adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
 
     def installation_complete():
@@ -100,7 +102,7 @@ def test():
     def open_editor():
         # Android's one-time immersive help is modal on this image. Tap only
         # its explicit acknowledgement; never click through arbitrary dialogs.
-        acknowledgement = ui_target("com.android.systemui:id/immersive_cling_ok")
+        acknowledgement = ui_target(text="GOT IT") if ui_target(text="Viewing full screen") else None
         if acknowledgement is not None:
             tap(acknowledgement)
             return None

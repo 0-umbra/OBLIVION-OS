@@ -35,6 +35,7 @@ jobs:
           image=redroid/redroid:13.0.0_64only-latest
           docker pull --platform linux/arm64 "$image"
           image_id=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          echo "::notice::Native ARM64 Android image: $image_id"
           printf 'Android image: %s\nHost architecture: %s\n' "$image_id" "$(uname -m)" | tee "$RUNNER_TEMP/arm64-evidence/host.txt"
           docker run -d --name oblivion-android --privileged --platform linux/arm64 \
             -p 127.0.0.1:5555:5555 "$image_id" androidboot.use_memfd=1 \
