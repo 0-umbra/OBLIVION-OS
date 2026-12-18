@@ -78,6 +78,16 @@ jobs:
             exit 1
           fi
           test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = arm64-v8a
+          # Root adb is scoped to this fresh, loopback-only Android host. It
+          # permits the harness to launch the private guest activity without
+          # exporting that production activity or changing the signed APK.
+          adb root
+          for attempt in $(seq 1 15); do
+            adb connect "$ANDROID_SERIAL" || true
+            if [ "$(timeout 3 adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ]; then break; fi
+            sleep 1
+          done
+          test "$(timeout 5 adb shell id -u | tr -d '\r')" = 0
       - name: Launch the real Android container and verify its Windows dialog
         run: |
           apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)

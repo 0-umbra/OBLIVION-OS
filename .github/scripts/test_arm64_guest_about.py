@@ -105,7 +105,7 @@ def test():
     windows = f"{home}/files/rootfs/home/xuser-1/.wine/drive_c/windows"
     adb("push", sys.argv[2], "/data/local/tmp/oblivion-check-about.exe")
     adb("shell", "run-as", PKG, "cp", "/data/local/tmp/oblivion-check-about.exe", f"{windows}/check-about.exe")
-    launch = adb("shell", "run-as", PKG, "am", "start", "-n", f"{PKG}/.XServerDisplayActivity",
+    launch = adb("shell", "am", "start", "-n", f"{PKG}/.XServerDisplayActivity",
                  "--ei", "container_id", "1", "--es", "exec_path", f"{windows}/check-about.exe").decode().strip()
     print(launch, flush=True)
     if "Error" in launch or "Exception" in launch:
