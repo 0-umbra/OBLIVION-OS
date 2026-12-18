@@ -119,25 +119,41 @@ def apply(kind, blur=0):
     return "files/launcher-wallpapers/" + uri.split(":", 1)[1] if uri else None
 
 
+def blur_state(tree):
+    slider = node(tree, "SBWallpaperBlur")
+    value = node(tree, "TVWallpaperBlurValue")
+    if slider is not None and slider.get("enabled") == "true" and value is not None:
+        return slider, int(value.get("text").rstrip("%"))
+    return None
+
+
 def set_blur(target):
-    tree = ui()
-    if node(tree, "TVWallpaperBlurValue", text=f"{target}%") is not None:
+    slider, actual = wait_for(blur_state, "blur slider and value")
+    if actual == target:
         return
-    n = wait_for(lambda tree: node(tree, "SBWallpaperBlur"), "blur slider")
-    if n.get("focused") != "true":
-        x1, y1, x2, y2 = bounds(n)
+    if slider.get("focused") != "true":
+        x1, y1, x2, y2 = bounds(slider)
         y = str((y1 + y2) // 2)
+        left, right = x1 + (x2 - x1) // 4, x1 + 3 * (x2 - x1) // 4
+        start, end = (left, right) if actual <= 50 else (right, left)
         # Drag (rather than tap the track inside a ScrollView) and verify pointer input before keyboard steps.
-        adb("shell", "input", "swipe", str(x1 + (x2 - x1) // 4), y, str(x1 + 3 * (x2 - x1) // 4), y, "360")
-        after = wait_for(lambda tree: node(tree, "TVWallpaperBlurValue"), "blur after dragging")
-        actual = int(after.get("text").rstrip("%"))
-        assert 0 < actual < 100, f"Drag did not adjust blur: {actual}%, bounds {n.get('bounds')}"
-    # Arrow keys provide exact checkpoints independently of screen density and thumb geometry.
-    adb("shell", "input", "keyevent", *(["KEYCODE_DPAD_LEFT"] * 20))
-    text_is("TVWallpaperBlurValue", "0%")
-    if target:
-        adb("shell", "input", "keyevent", *(["KEYCODE_DPAD_RIGHT"] * (target // 5)))
-        text_is("TVWallpaperBlurValue", f"{target}%")
+        adb("shell", "input", "swipe", str(start), y, str(end), y, "360")
+        slider, dragged = wait_for(blur_state, "blur after dragging")
+        assert 0 < dragged < 100 and dragged != actual, f"Drag did not adjust blur: {actual}% → {dragged}%"
+        actual = dragged
+    for _ in range(4):
+        if actual == target:
+            return
+        assert slider.get("focused") == "true", f"Blur slider lost focus at {actual}% (target {target}%)"
+        # A drag may land between the 5-point keyboard steps. Snap via an endpoint,
+        # but never send an extra key at a bound: Android uses it to move focus.
+        endpoint = 100 if actual > 50 else 0
+        destination = endpoint if actual % 5 and 0 < target < 100 else target
+        delta = destination - actual
+        key = "KEYCODE_DPAD_RIGHT" if delta > 0 else "KEYCODE_DPAD_LEFT"
+        adb("shell", "input", "keyevent", *([key] * ((abs(delta) + 4) // 5)))
+        slider, actual = wait_for(blur_state, "blur after keyboard adjustment")
+    assert actual == target, f"Could not set blur to {target}%; last value was {actual}%"
 
 
 def screenshot(filename):
@@ -197,7 +213,6 @@ def test(files):
     text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
     for value in (0, 25, 50, 75, 100, 50):
         set_blur(value)
-        text_is("TVWallpaperBlurValue", f"{value}%")
     tap_id("BTWallpaperPreview")
     tap_id("BTDialogBack")
     stored = apply(1, 50)
