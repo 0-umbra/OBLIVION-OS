@@ -96,7 +96,17 @@ def choose(id, name):
         # Tap the text in the drawer, not the Downloads label in the toolbar.
         tap(wait_for(lambda tree: next((n for n in tree.iter("node") if n.get("text") == "Downloads" and
                                        n.get("resource-id", "").endswith(":id/title")), None), "Downloads root"))
-        entry = wait_for(document, name)
+
+        def document_or_list_toggle(tree):
+            return next((n for n in (document(tree), node(tree, desc="List view"), node(tree, text="List view"))
+                         if n is not None), None)
+
+        entry = wait_for(document_or_list_toggle, f"{name} or List view in Downloads")
+        if not is_document(entry):
+            # Some video grids expose the separate preview button but no filename on the card.
+            # List view exposes a filename title that opens the document itself.
+            tap(entry)
+            entry = wait_for(document, name)
     tap(entry)
 
 
