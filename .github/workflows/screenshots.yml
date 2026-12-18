@@ -15,7 +15,12 @@ permissions:
   contents: write
 jobs:
   screenshots:
+    name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [launcher, editor]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -61,20 +66,20 @@ jobs:
           target: google_apis
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: bash .github/scripts/capture_screenshots.sh
+          script: bash .github/scripts/capture_screenshots.sh ${{ matrix.suite }}
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: oblivion-os-screenshots
-          path: ${{ runner.temp }}/oblivion-ui-captures/**/*.png
+          name: oblivion-${{ matrix.suite }}-evidence
+          path: ${{ runner.temp }}/oblivion-ui-captures/
           if-no-files-found: warn
 
       # The sandbox downloading CI artifacts is blocked, so push any captures
       # back to the branch for in-repo review. [skip ci] prevents a loop.
       - name: Commit screenshots back to the branch
-        if: success()
+        if: success() && matrix.suite == 'launcher'
         run: |
           git fetch --depth=1 origin "$GITHUB_REF_NAME"
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then

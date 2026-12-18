@@ -204,9 +204,9 @@ sleep 3
 
 STEP="shot_empty"; shot "00_empty_workspace.png"
 
-# Only the real launcher UI is exercised on x86_64. Creating/editing a prefix
-# through the container editor loads the ARM64 WineRegistryEditor and GPU JNI.
-# Seed app-private presentation data on this disposable emulator instead.
+# Seed the first launcher row on this disposable emulator. The editor test
+# creates and edits real prefixes using the x86_64 registry/GPU JNI bridge;
+# it never runs those prefixes or launches an ARM64 guest.
 STEP="seed_container_fixture"
 adb shell am force-stop "$PKG"
 adb shell run-as "$PKG" mkdir -p files/rootfs/home/xuser-1/.wine/drive_c/users/xuser/Desktop
@@ -219,6 +219,11 @@ pid="$(adb shell pidof "$PKG" | tr -d '\r')"
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null
 adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
 grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml
+if [ "${1:-}" = "editor" ]; then
+  STEP="container_editor_integration"
+  python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --editor-only
+  exit 0
+fi
 STEP="shot_containers"; shot "01_containers_home.png"
 
 STEP="container_menu"; tap_id "BTMenu"

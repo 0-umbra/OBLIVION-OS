@@ -312,23 +312,38 @@ def verify_android_about():
 
 
 def verify_editor():
+    # wm user-rotation writes WindowManager's display policy directly. Writing
+    # Settings.System.USER_ROTATION can leave the emulator's existing lock in effect.
+    adb("shell", "wm", "set-ignore-orientation-request", "false")
+    adb("shell", "wm", "fixed-to-user-rotation", "disabled")
+    adb("shell", "wm", "size", "720x1600")
     try:
         for orientation, rotation in (("landscape", "1"), ("portrait", "0")):
-            adb("shell", "settings", "put", "system", "user_rotation", rotation)
-            adb("shell", "wm", "size", "720x1600")
+            adb("shell", "wm", "user-rotation", "lock", rotation)
             time.sleep(1)
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 tap_id(entry)
+                # Let the production editor enter its own rotation policy first.
                 text_is("TVFormTitle", title)
+                adb("shell", "wm", "user-rotation", "lock", rotation)
                 for _ in range(16):
                     _, screen = capture()
                     if (screen.width > screen.height) == (orientation == "landscape"):
                         break
                     time.sleep(.25)
                 else:
-                    raise AssertionError(f"Editor did not rotate to {orientation}: {screen.size}")
-                name_field = wait_for(lambda tree: node(tree, "ETName"), "Essentials name field")
+                    window_state = adb("shell", "dumpsys", "window", "displays").decode(errors="replace")
+                    (OUT / f"editor_{operation}_{orientation}_window.txt").write_text(window_state)
+                    rotation_state = adb("shell", "wm", "user-rotation").decode().strip()
+                    raise AssertionError(f"Editor did not rotate to {orientation}: {screen.size}; WindowManager: {rotation_state}")
+                tree = wait_for(lambda t: t if node(t, "ETName") is not None and node(t, "BTConfirm") is not None else None,
+                                "Essentials name field and action dock")
+                name_field = node(tree, "ETName")
+                x1, y1, x2, y2 = bounds(node(tree, "ContainerEditor"))
+                assert x2 - x1 >= screen.width * (.9 if orientation == "portrait" else .75), (screen.size, (x1,y1,x2,y2))
+                assert y2 - y1 >= screen.height * .75, (screen.size, (x1,y1,x2,y2))
+                (OUT / f"editor_{operation}_{orientation}.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
                 if operation == "create":
                     created = name_field.get("text")
                     identifier = int(created.rsplit("-", 1)[1])
@@ -358,7 +373,7 @@ def verify_editor():
                     text_is("TVSelectedName", created)
             print(f"::notice::Create and Edit persisted from the pinned action dock in {orientation}", flush=True)
     finally:
-        adb("shell", "settings", "put", "system", "user_rotation", "1")
+        adb("shell", "wm", "user-rotation", "lock", "1")
         adb("shell", "wm", "size", "1600x720")
 
 
@@ -451,8 +466,18 @@ def test(files):
     assert b"Process: " + PKG.encode() + b"," not in adb("logcat", "-b", "crash", "-d")
     print("Missing private video and default reset passed", flush=True)
     verify_android_about()
-    tap_id("RailContainers")
-    verify_editor()
+
+
+if "--editor-only" in sys.argv[2:]:
+    try:
+        verify_editor()
+    except Exception as error:
+        print(f"::error::Container editor verification failed: {error}", flush=True)
+        screenshot("99_editor_test_failure.png")
+        raise
+    finally:
+        adb("shell", "rm", "-f", REMOTE_XML)
+    sys.exit(0)
 
 
 with tempfile.TemporaryDirectory(prefix="oblivion-wallpaper-fixtures-") as directory:
