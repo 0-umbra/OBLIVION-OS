@@ -83,16 +83,25 @@ def menu(point, command, label):
 
 
 def back_to(parent):
-    # Breadcrumb text also occurs in the title, tree or search field. The last
-    # label above the list header in the address bar is the clickable crumb.
-    name = locate("Name")
-    tap(locate(parent, label="breadcrumb-" + parent, last=True,
-               region=lambda p: 0 < name[1] - p[1] < 45 and p[0] < name[0] + 260))
+    tap(locate("Up", label="up-to-" + parent))
 
 
 def folder(name):
-    point = locate(name, label="folder-" + name, last=True)
-    menu(point, "Open", "open-" + name)
+    name_header = locate("Name")
+    point = locate(name, label="folder-" + name, last=True,
+                   region=lambda p: p[1] > name_header[1] and p[0] >= name_header[0] - 20)
+    double_tap(point)
+
+
+def enter_fixture():
+    # OCR of short drive labels depends on device DPI and often mistakes the
+    # drive icon plus C: for letters. Drive the normal address edit instead.
+    _, top = locate("Name")
+    crumb = locate("Computer", label="computer-address", last=True,
+                   region=lambda p: 0 < top - p[1] < 55)
+    tap((crumb[0] + 100, crumb[1]))
+    adb("shell", "input", "text", r"'C:\TouchFixture\Source'")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
 
 
 def verify(path, data):
@@ -126,7 +135,7 @@ def test_virtual_cursor():
     # Move the virtual cursor to the file without clicking. After toggling
     # relative input, a touch far from the file must click at the cursor,
     # not at the finger. The selected-count label proves where it landed.
-    x, y = locate("Renamed.txt", label="virtual-cursor-target")
+    x, y = locate("Bravo.txt", label="virtual-cursor-target")
     adb("shell", "input", "touchscreen", "swipe", str(x + 65), str(y + 32), str(x), str(y), "350")
     relative_mode(True)
     tap((x + 90, y + 95))
@@ -150,11 +159,7 @@ def main():
     wait_for("guest desktop", foreground_guest, 80)
     time.sleep(8)
     open_drawer_wfm()
-    # WFM initially lists drives at Computer; C: is a real folder in this guest.
-    drive = locate("C:", label="guest-drives", last=True)
-    double_tap(drive)
-    folder(LABEL)
-    folder("Source")
+    enter_fixture()
 
     point = locate("Alpha.txt", label="touch-source")
     hold(point)
@@ -199,7 +204,6 @@ def main():
     screenshot("touch-renamed.png")
     notice("Touch selected Rename; fixture bytes and its .txt extension were preserved")
 
-    test_virtual_cursor()
     menu(locate("Renamed.txt"), "Delete", "touch-delete-menu")
     locate("Confirm deletion", label="touch-delete-confirmation")
     verify(moved + "/Renamed.txt", FIRST)
@@ -210,6 +214,9 @@ def main():
     assert foreground_guest(), "guest stopped during touch operations"
     screenshot("touch-after-delete.png")
     notice("Touch confirmed deletion; only the intended guest file was removed")
+    back_to(LABEL)
+    folder("Copied")
+    test_virtual_cursor()
     exit_guest()
     screenshot("touch-android-exit.png")
     notice("Android Exit returned the touch test to the same launcher")
