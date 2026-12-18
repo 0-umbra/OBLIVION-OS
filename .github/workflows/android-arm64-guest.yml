@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/android-arm64-guest.yml'
       - '.github/scripts/test_arm64_guest_about.py'
+      - '.github/scripts/check_file_explorer_about.c'
+      - '.github/scripts/win_dialog_evidence.h'
       - 'tools/capture_arm64_file_manager_about.py'
   workflow_dispatch:
 permissions:
@@ -15,8 +17,23 @@ concurrency:
 jobs:
   apk:
     uses: ./.github/workflows/android.yml
+  guest-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the disposable Windows About probe
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -DOBLIVION_ANDROID_GUEST \
+            .github/scripts/check_file_explorer_about.c -o "$RUNNER_TEMP/check-about.exe" -lgdi32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wfm-win32-probe
+          path: ${{ runner.temp }}/check-about.exe
+          if-no-files-found: error
   guest-about:
-    needs: apk
+    needs: [apk, guest-probe]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     steps:
@@ -25,6 +42,10 @@ jobs:
         with:
           name: oblivion-os-debug
           path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: wfm-win32-probe
+          path: ${{ runner.temp }}/probe
       - name: Prepare the disposable native ARM64 Android host
         run: |
           test "$(uname -m)" = aarch64
@@ -61,7 +82,7 @@ jobs:
         run: |
           apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
           adb install -g "$apk"
-          python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence"
+          python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/probe/check-about.exe"
       - name: Collect runtime diagnostics
         if: always()
         run: |

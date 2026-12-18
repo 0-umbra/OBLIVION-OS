@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
 """Drive the real File Manager on a disposable ADB-connected ARM64 Android host."""
-import csv
-from io import BytesIO, StringIO
 from pathlib import Path
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
-
-from PIL import Image
 
 PKG = "com.oblivion.os"
 REMOTE = "/sdcard/oblivion-guest-ui.xml"
@@ -61,41 +57,6 @@ def screenshot(name):
     return png
 
 
-def ocr_target(word, name, *, below=None):
-    with Image.open(BytesIO(screenshot(name))) as source:
-        resized = source.resize((source.width * 2, source.height * 2), Image.Resampling.LANCZOS)
-        image = BytesIO()
-        resized.save(image, format="PNG")
-    tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"],
-                                  input=image.getvalue(), stderr=subprocess.DEVNULL, timeout=15)
-    words = []
-    for row in csv.DictReader(StringIO(tsv.decode(errors="replace")), delimiter="\t"):
-        text = row["text"].strip(".&…")
-        if text:
-            coords = tuple(int(row[key]) / 2 for key in ("left", "top", "width", "height"))
-            words.append((text, *coords))
-    for text, left, top, width, height in words:
-        if text.casefold() != word.casefold():
-            continue
-        x, y = int(left + width / 2), int(top + height / 2)
-        if below is not None:
-            anchor_x, anchor_y = below
-            if not (anchor_y + 4 < y < anchor_y + 60 and anchor_x - 30 < x < anchor_x + 100):
-                continue
-            # Distinguish the WFM item from Wine's "About Wine" item even
-            # when sparse OCR emits each word as its own text block.
-            if any(other.casefold() == "wine" and abs(other_y + other_h / 2 - y) <= height * .7
-                   and left + width <= other_x < left + width + 36
-                   for other, other_x, other_y, _, other_h in words):
-                continue
-        return x, y
-    if below is not None:
-        menu = [f"{text}@{int(x)},{int(y)}" for text, x, y, _, _ in words
-                if below[0] - 35 <= x <= below[0] + 140 and below[1] - 15 <= y <= below[1] + 90]
-        (OUT / "guest-help-region-ocr.txt").write_text("\n".join(menu), encoding="utf-8")
-    return None
-
-
 def foreground_guest():
     out = adb("shell", "dumpsys", "activity", "activities").decode(errors="replace")
     return True if any("ResumedActivity" in row and f"{PKG}/.XServerDisplayActivity" in row
@@ -136,28 +97,33 @@ def test():
         return None
 
     tap(wait_for("Create confirmation after RootFS installation", open_editor, 35))
-    tap(wait_for("Launch on the newly created container", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"), 100))
+    wait_for("the newly created container", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"), 100)
+    # Launch the probe through the same private app activity used for guest
+    # shortcuts. It opens the real WFM process and invokes its About command.
+    # This avoids accidentally selecting the unrelated Wine desktop About.
+    home = adb("shell", "run-as", PKG, "pwd").decode().strip()
+    windows = f"{home}/files/rootfs/home/xuser-1/.wine/drive_c/windows"
+    adb("push", sys.argv[2], "/data/local/tmp/oblivion-check-about.exe")
+    adb("shell", "run-as", PKG, "cp", "/data/local/tmp/oblivion-check-about.exe", f"{windows}/check-about.exe")
+    launch = adb("shell", "run-as", PKG, "am", "start", "-n", f"{PKG}/.XServerDisplayActivity",
+                 "--ei", "container_id", "1", "--es", "exec_path", f"{windows}/check-about.exe").decode().strip()
+    print(launch, flush=True)
+    if "Error" in launch or "Exception" in launch:
+        raise RuntimeError(f"Could not launch the guest test program: {launch}")
     wait_for("the ARM64 guest display activity", foreground_guest, 90)
-    # The full desktop starts WFM itself. The session drawer offers an alternate
-    # launch if the desktop appears without its initial File Manager window.
-    help_menu = ocr_target("Help", "guest-desktop.png")
-    if help_menu is None:
-        time.sleep(12)
-        help_menu = ocr_target("Help", "guest-desktop.png")
-    if help_menu is None:
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        tap(wait_for("Open OBLIVION OS File Manager in the live session menu",
-                     lambda: ui_target(text="Open OBLIVION OS File Manager"), 45))
-        help_menu = wait_for("WFM Help menu", lambda: ocr_target("Help", "guest-file-manager.png"), 40)
-    tap(help_menu)
-    time.sleep(.6)
-    about = ocr_target("About", "guest-file-manager-menu.png", below=help_menu)
-    if about is None:
-        region = OUT / "guest-help-region-ocr.txt"
-        print("::notice::WFM Help region: " + " ".join(region.read_text().split())[:600], flush=True)
-        raise RuntimeError("A standalone File Manager About item was not found below WFM Help")
-    tap(about)
-    time.sleep(1)
+
+    def verified_controls():
+        visible = adb("exec-out", "run-as", PKG, "cat", f"{windows}/wfm-about-controls.txt").decode()
+        if all(line in visible for line in ("Visible About control 109: OBLIVION OS File Manager",
+                                            "Visible About control 110: Version 1.0",
+                                            "Visible About control 111: OBLIVION OS integration by 0_umbra")):
+            return visible
+        return None
+
+    visible = wait_for("all three visible Win32 controls in the guest WFM dialog", verified_controls, 80)
+    (OUT / "wfm-about-controls.txt").write_text(visible, encoding="utf-8")
+    for line in visible.splitlines():
+        print("::notice::" + line, flush=True)
     capture = subprocess.run([sys.executable, "tools/capture_arm64_file_manager_about.py", str(OUT)],
                              text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(capture.stdout, end="", flush=True)

@@ -1,4 +1,4 @@
-/* Exercise the bundled WFM's real Help > About dialog under Wine. */
+/* Exercise the bundled WFM's actual About dialog under desktop or Android-hosted Wine. */
 #define UNICODE
 #define _UNICODE
 #include "win_dialog_evidence.h"
@@ -50,6 +50,9 @@ int main(void) {
                 window ? "present" : "missing", status);
     }
     else {
+#ifdef OBLIVION_ANDROID_GUEST
+        FILE *evidence = fopen("C:\\windows\\wfm-about-controls.txt", "wb");
+#endif
         const WCHAR *expected[] = {L"OBLIVION OS File Manager", L"Version 1.0", L"OBLIVION OS integration by 0_umbra"};
         result = 0;
         for (int i = 0; i < 3; ++i) {
@@ -59,13 +62,25 @@ int main(void) {
             if (length <= 0 || wcscmp(actual, expected[i]) || !IsWindowVisible(control)) {
                 fprintf(stderr, "Unexpected About control %d: %ls\n", 109 + i, actual);
                 result = 1;
-            } else printf("Visible About control %d: %ls\n", 109 + i, actual);
+            } else {
+                printf("Visible About control %d: %ls\n", 109 + i, actual);
+#ifdef OBLIVION_ANDROID_GUEST
+                if (evidence) fprintf(evidence, "Visible About control %d: %ls\n", 109 + i, actual);
+#endif
+            }
         }
+#ifdef OBLIVION_ANDROID_GUEST
+        if (!evidence || fclose(evidence) != 0) result = 1;
+        // Leave the actual WFM dialog open for Android screencap. No other
+        // Windows app or resource mock is used to draw the dialog.
+        if (!result) WaitForSingleObject(explorer.hProcess, 90000);
+#else
         Sleep(200);
         if (!save_dialog(dialog, "file-manager-about-desktop-wine.bmp")) {
             fputs("Could not capture the actual About window\n", stderr);
             result = 1;
         }
+#endif
         PostMessageW(dialog, WM_COMMAND, IDOK, 0);
     }
     TerminateProcess(explorer.hProcess, 0);

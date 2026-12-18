@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static BOOL save_dialog(HWND window, const char *path) {
+static inline BOOL save_dialog(HWND window, const char *path) {
     RECT rect;
     if (!GetWindowRect(window, &rect)) return FALSE;
     int width = rect.right - rect.left, height = rect.bottom - rect.top;
