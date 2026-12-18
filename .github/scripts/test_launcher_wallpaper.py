@@ -609,6 +609,10 @@ if "--native-launcher" in sys.argv[2:]:
         native_launcher()
     except Exception as error:
         print(f"::error::Native launcher verification failed: {error}", flush=True)
+        crash = adb("logcat", "-b", "crash", "-d").decode(errors="replace")
+        (OUT / "native_launcher_crash.log").write_text(crash)
+        for line in [row for row in crash.splitlines() if re.search(r"Exception:|Fatal signal|SettingsFragment|MainActivity", row)][-5:]:
+            print("::notice::" + line.replace("%", "%25"), flush=True)
         screenshot("native_launcher_failure.png")
         raise
     sys.exit(0)

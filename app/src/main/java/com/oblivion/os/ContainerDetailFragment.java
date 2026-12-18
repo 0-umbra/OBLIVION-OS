@@ -176,6 +176,7 @@ public class ContainerDetailFragment extends Fragment {
                     bottomPad + Math.max(0, Math.max(nav.bottom, gesture.bottom) - cutout.bottom));
             return insets;
         });
+        actions.post(() -> ViewCompat.requestApplyInsets(actions));
         View header = view.findViewById(R.id.ContainerEditorHeader);
         view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             // Compact split-screen windows still need room for the form and action dock.

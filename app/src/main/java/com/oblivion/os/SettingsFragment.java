@@ -103,7 +103,8 @@ public class SettingsFragment extends Fragment {
             });
     private PreloaderDialog preloaderDialog;
     private SharedPreferences preferences;
-    private boolean midiDeviceCallbackRegistered = false;
+    private MidiManager midiManager;
+    private MidiManager.DeviceCallback midiDeviceCallback;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -156,6 +157,9 @@ public class SettingsFragment extends Fragment {
         wallpaperMessage = 0;
         if (isRemoving() || (getActivity() != null && getActivity().isFinishing())) discardWallpaperDraft(wallpaperUri);
         wallpaperPreview = null;
+        if (midiManager != null && midiDeviceCallback != null) midiManager.unregisterDeviceCallback(midiDeviceCallback);
+        midiManager = null;
+        midiDeviceCallback = null;
         selectWineFileCallback = null;
         if (previewDialog != null) previewDialog.dismiss();
         if (preloaderDialog != null) preloaderDialog.close();
@@ -312,8 +316,10 @@ public class SettingsFragment extends Fragment {
             boolean restartApp = oldLCIndex != newLCIndex || oldAppThemeId != newAppThemeId;
 
             int midiInputDevicePosition = sMIDIInputDevice.getSelectedItemPosition();
-            editor.putString("midi_input_device", midiInputDevicePosition == 0 ? "none" :
-                                                 (midiInputDevicePosition == 1 ? "auto" : sMIDIInputDevice.getSelectedItem().toString()));
+            if (sMIDIInputDevice.isEnabled()) {
+                editor.putString("midi_input_device", midiInputDevicePosition == 0 ? "none" :
+                        (midiInputDevicePosition == 1 ? "auto" : sMIDIInputDevice.getSelectedItem().toString()));
+            }
 
             String logPath = etLogFile.getText().toString().trim();
             if (!logPath.equals(defaultLogPath) && !logPath.isEmpty()) {
@@ -668,23 +674,27 @@ public class SettingsFragment extends Fragment {
     }
 
     private void loadMIDIInputDeviceSpinner(final Spinner sMIDIInputDevice, final String selectedValue) {
-        Context context = getContext();
+        Context context = sMIDIInputDevice.getContext();
         MidiManager mm = (MidiManager)context.getSystemService(Context.MIDI_SERVICE);
-        MidiDeviceInfo[] infos = mm.getDevices();
+        MidiDeviceInfo[] infos = mm == null ? new MidiDeviceInfo[0] : mm.getDevices();
 
-        if (!midiDeviceCallbackRegistered) {
-            midiDeviceCallbackRegistered = true;
-            mm.registerDeviceCallback(new MidiManager.DeviceCallback() {
+        // Some Android images/devices do not expose the optional MIDI service.
+        // They can still use the rest of Settings without changing saved MIDI preferences.
+        sMIDIInputDevice.setEnabled(mm != null);
+        if (mm != null && midiDeviceCallback == null) {
+            midiManager = mm;
+            midiDeviceCallback = new MidiManager.DeviceCallback() {
                 @Override
                 public void onDeviceAdded(MidiDeviceInfo device) {
-                    loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
+                    if (midiDeviceCallback == this) loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
                 }
 
                 @Override
                 public void onDeviceRemoved(MidiDeviceInfo device) {
-                    loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
+                    if (midiDeviceCallback == this) loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
                 }
-            }, new Handler(Looper.getMainLooper()));
+            };
+            mm.registerDeviceCallback(midiDeviceCallback, new Handler(Looper.getMainLooper()));
         }
 
         ArrayList<String> items = new ArrayList<>();
