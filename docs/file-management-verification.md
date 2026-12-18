@@ -28,3 +28,15 @@ Use the normal ARM64 APK from Android CI, not the x86 launcher-only artifact. Do
 3. Open an actual text document and the original PDF that showed the issue. If the PDF has no handler, record the warning and confirm the desktop survives. With a Windows PDF reader installed and associated, confirm that its window renders the PDF rather than only opening an installer or viewer shell. Record reader version, Wine and Box64 preset, Android build and the APK commit.
 4. Right-click with a mouse or virtual cursor and use touch hold. Test Copy/Cut/Paste and multi-selection across folders, conflicts, cancellation, immutable source data, invalid descendant moves, rename with extension retained, and confirmed deletion. Test mapped storage and a large file if available.
 5. If a failure occurs, export Diagnostics before exiting or restarting. Record the file extension, whether the Open action came from the Android browser or Windows WFM, the active reader and any `OBLIVION-Startup` / `SESSION` log entries. Avoid sharing private file paths or documents unless needed.
+
+## Native ARM64 document comparison
+
+[The side-by-side run](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50278055779) booted separate disposable ARM64 Android/redroid instances. Both launched the guest through the Android file browser's activity and intent extras. It used the pre-change APK from run `50266032728` and the fixed APK at `f7b166d`.
+
+| Case | Observed result |
+| --- | --- |
+| Pre-change APK, representative real PDF | Returned to the Android launcher without choosing Exit. Diagnostics record `Guest launcher exited; exitCode=0` and `Closing container: Wine session wait exitCode=0`. This reproduces the unexpected session close, not a native crash or the exact Moto E13 report. [Screen and diagnostics](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50278055779/artifacts/17218593211) |
+| Fixed APK, same PDF | The guest reported that no Windows app was associated, remained open, and returned to the launcher only after the test chose Exit. PDF bytes were unchanged. No PDF rendering was verified. [Screens and diagnostics](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50278055779/artifacts/17217278540) |
+| Fixed APK, actual TXT | The associated Windows app displayed the fixture text; the test verified the on-screen contents, not just process launch. Android Exit returned to the launcher. [Same evidence bundle](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50278055779/artifacts/17217278540) |
+
+The [normal ARM64 artifact build](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50278357318) passed debug assembly, JVM tests, package ID `com.oblivion.os`, ABI `arm64-v8a`, signature verification and ZIP alignment. CI used its configured fallback debug-keystore cache; this is not a release-signed build.

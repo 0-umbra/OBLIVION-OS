@@ -62,8 +62,10 @@ jobs:
           cat "$log"
           { echo '### Windows File Manager About (desktop Wine)'; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
-            tail -15 "$log" | while IFS= read -r line; do
-              echo "::error::${line//%/%25}"
+            failure=$(grep -E '^(FAIL line|wine:|[[:xdigit:]]+:err:)' "$log" | tail -5 || true)
+            for part in "$failure" "$(tail -8 "$log")"; do
+              part=${part//%/%25}
+              echo "::error::${part//$'\n'/%0A}"
             done
           fi
           grep '^PASS:' "$log" | while IFS= read -r line; do echo "::notice::$line"; done || true
