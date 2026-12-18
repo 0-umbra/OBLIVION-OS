@@ -151,7 +151,11 @@ def test_virtual_cursor():
     # Move the virtual cursor to the file without clicking. After toggling
     # relative input, a touch far from the file must click at the cursor,
     # not at the finger. The selected-count label proves where it landed.
-    x, y = locate("Bravo.txt", label="virtual-cursor-target")
+    # Copied now contains only Bravo.txt, verified on disk below. Its only
+    # file row can be located by the Type cell even when OCR omits its name.
+    name_x, heading_y = locate("Name")
+    _, y = locate("TXT File", label="virtual-cursor-target", region=lambda p: p[1] > heading_y)
+    x = name_x + 18
     adb("shell", "input", "touchscreen", "swipe", str(x + 65), str(y + 32), str(x), str(y), "350")
     relative_mode(True)
     tap((x + 90, y + 95))
@@ -235,10 +239,16 @@ def main():
     notice("Touch confirmed deletion; only the intended guest file was removed")
     back_to(LABEL)
     folder("Copied")
-    test_virtual_cursor()
-    exit_guest()
-    screenshot("touch-android-exit.png")
-    notice("Android Exit returned the touch test to the same launcher")
+    verify(copied + "/Bravo.txt", SECOND)
+    try:
+        test_virtual_cursor()
+    except Exception:
+        scan("virtual-cursor-failure")
+        raise
+    finally:
+        exit_guest()
+        screenshot("touch-android-exit.png")
+        notice("Android Exit returned the touch test to the same launcher")
 
 
 if __name__ == "__main__":
