@@ -11,12 +11,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: arm64-file-manager-about-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  apk:
-    uses: ./.github/workflows/android.yml
   guest-probe:
     runs-on: ubuntu-latest
     steps:
@@ -33,14 +32,20 @@ jobs:
           path: ${{ runner.temp }}/check-about.exe
           if-no-files-found: error
   guest-about:
-    needs: [apk, guest-probe]
+    needs: guest-probe
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Confirm the previously built APK has the same source
+        run: git diff --exit-code 3326cab25901f64b599e6daed1056f1c6e18033d HEAD -- . ':(exclude).github/workflows/android-arm64-guest.yml'
       - uses: actions/download-artifact@v4
         with:
           name: oblivion-os-debug
+          run-id: 50264993802
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/apk
       - uses: actions/download-artifact@v4
         with:
