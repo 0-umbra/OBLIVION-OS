@@ -320,6 +320,19 @@ def ensure_landscape(label):
     return frame
 
 
+def is_branded_start_frame(frame):
+    w, h = frame.size
+    # The real starting window is flat void with a bright central lockup.
+    # Ignore system bars and don't mistake the home task or a black flash for it.
+    edge_points = [(w // 8, h // 4), (w * 7 // 8, h // 4),
+                   (w // 8, h * 3 // 4), (w * 7 // 8, h * 3 // 4)]
+    void = (14, 13, 20)
+    if not all(max(abs(a - b) for a, b in zip(frame.getpixel(p), void)) <= 5 for p in edge_points):
+        return False
+    center = frame.crop((w // 3, h // 4, w * 2 // 3, h * 3 // 4)).resize((120, 120))
+    return sum(min(r, g, b) > 150 for r, g, b in center.getdata()) >= 38
+
+
 def launch_and_sample(label):
     directory = OUT / "startup"
     directory.mkdir(exist_ok=True)
@@ -330,13 +343,20 @@ def launch_and_sample(label):
             adb("shell", "input", "keyevent", "KEYCODE_HOME")
         def launch():
             return adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+        branded = False
         with ThreadPoolExecutor(max_workers=1) as executor:
             start = executor.submit(launch)
             for index in range(10):
                 if index >= 4 and start.done():
                     break
-                (directory / f"{label}-{mode}-{index}.png").write_bytes(capture()[0])
+                data, frame = capture()
+                (directory / f"{label}-{mode}-{index}.png").write_bytes(data)
+                if not branded and is_branded_start_frame(frame):
+                    branded = True
+                    (directory / f"{label}-{mode}-system-lockup.png").write_bytes(data)
             (directory / f"{label}-{mode}-am.txt").write_bytes(start.result())
+        if mode == "cold":
+            print(f"::notice::{label} cold-start platform lockup sampled: {branded}", flush=True)
         wait_for(lambda t: node(t, "RailContainers"), "ready launcher after " + mode + " start")
         ensure_landscape(f"startup-{label}-{mode}")
 
@@ -515,6 +535,55 @@ def test(files):
     assert b"Process: " + PKG.encode() + b"," not in adb("logcat", "-b", "crash", "-d")
     print("Missing private video and default reset passed", flush=True)
     verify_android_about()
+
+
+def native_launcher():
+    # Run on the freshly provisioned signed ARM64 APK, not the UI-only x86 build.
+    from test_arm64_guest_about import create_container
+    create_container()
+    verify_editor()
+    with tempfile.TemporaryDirectory(prefix="native-wallpaper-") as directory:
+        photo = Path(directory) / NAMES[1]
+        clip = Path(__file__).resolve().parents[1] / "fixtures/launcher-wallpaper.mp4"
+        image(photo, 1920, 1080, [(15, 49, 78), (32, 131, 138), (234, 173, 69)])
+        adb("shell", "mkdir", "-p", "/sdcard/Download")
+        publish_fixture(photo, NAMES[1])
+        open_wallpaper()
+        choose("BTWallpaperImage", NAMES[1])
+        text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
+        path = apply(1)
+        assert adb("exec-out", "run-as", PKG, "cat", path) == photo.read_bytes()
+        tap_id("RailContainers")
+        ensure_landscape("native-home-applied-image")
+        publish_fixture(clip, NAMES[3])
+        open_wallpaper()
+        choose("BTWallpaperVideo", NAMES[3])
+        text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
+        tap_id("BTWallpaperPreview")
+        video_changes("native-preview")
+        tap_id("BTDialogBack")
+        path = apply(2)
+        assert adb("exec-out", "run-as", PKG, "cat", path) == clip.read_bytes()
+        tap_id("RailContainers")
+        video_changes("native-home-after-apply")
+        pid = adb("shell", "pidof", PKG).strip()
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        time.sleep(2)
+        adb("shell", "am", "start", "-W", "-f", "0x10020000", "-n", f"{PKG}/.MainActivity")
+        assert adb("shell", "pidof", PKG).strip() == pid
+        video_changes("native-home-after-resume")
+        restart_at_home()
+        video_changes("native-home-after-restart")
+
+
+if "--native-launcher" in sys.argv[2:]:
+    try:
+        native_launcher()
+    except Exception as error:
+        print(f"::error::Native launcher verification failed: {error}", flush=True)
+        screenshot("native_launcher_failure.png")
+        raise
+    sys.exit(0)
 
 
 if "--editor-only" in sys.argv[2:]:
