@@ -14,7 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from PIL import Image
-from test_arm64_guest_about import PKG, OUT, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, wait_for
+from test_arm64_guest_about import PKG, OUT, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, ui_tree, wait_for
 
 FIRST = b"alpha\r\nunchanged\x00bytes\xff"
 SECOND = b"bravo\nother bytes\x01"
@@ -66,6 +66,11 @@ def locate(text, *, label="current", region=lambda p: True, last=False, timeout=
     return point
 
 
+def double_tap(point):
+    x, y = point
+    adb("shell", f"input touchscreen tap {x} {y}; input touchscreen tap {x} {y}")
+
+
 def hold(point):
     x, y = map(str, point)
     adb("shell", "input", "touchscreen", "swipe", x, y, x, y, "1400")
@@ -104,6 +109,32 @@ def open_drawer_wfm():
     locate("Name", label="drawer-wfm", timeout=45)
 
 
+def relative_mode(on):
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(wait_for("Input Controls drawer action", lambda: ui_target(f"{PKG}:id/menu_item_input_controls")))
+    control = f"{PKG}:id/CBRelativeMouseMovement"
+    checkbox = wait_for("Relative Mouse Movement checkbox", lambda: ui_target(control))
+    node = next(node for node in ui_tree().iter("node") if node.get("resource-id") == control)
+    if (node.get("checked") == "true") != on:
+        tap(checkbox)
+    screenshot("relative-dialog-" + str(on).lower() + ".png")
+    tap(wait_for("Input Controls confirm", lambda: ui_target(f"{PKG}:id/BTConfirm")))
+    time.sleep(.6)
+
+
+def test_virtual_cursor():
+    # Move the virtual cursor to the file without clicking. After toggling
+    # relative input, a touch far from the file must click at the cursor,
+    # not at the finger. The selected-count label proves where it landed.
+    x, y = locate("Renamed.txt", label="virtual-cursor-target")
+    adb("shell", "input", "touchscreen", "swipe", str(x + 65), str(y + 32), str(x), str(y), "350")
+    relative_mode(True)
+    tap((x + 90, y + 95))
+    locate("1 selected", label="virtual-cursor-selection")
+    notice("Relative virtual cursor selected the guest file when tapped away from its screen position")
+    relative_mode(False)
+
+
 def main():
     base = create_container() + "/" + LABEL
     source, copied, moved = (base + "/" + part for part in ("Source", "Copied", "Moved"))
@@ -121,7 +152,7 @@ def main():
     open_drawer_wfm()
     # WFM initially lists drives at Computer; C: is a real folder in this guest.
     drive = locate("C:", label="guest-drives", last=True)
-    menu(drive, "Open", "open-c-drive")
+    double_tap(drive)
     folder(LABEL)
     folder("Source")
 
@@ -168,6 +199,7 @@ def main():
     screenshot("touch-renamed.png")
     notice("Touch selected Rename; fixture bytes and its .txt extension were preserved")
 
+    test_virtual_cursor()
     menu(locate("Renamed.txt"), "Delete", "touch-delete-menu")
     locate("Confirm deletion", label="touch-delete-confirmation")
     verify(moved + "/Renamed.txt", FIRST)
@@ -187,7 +219,9 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        screenshot("touch-failure.png")
+        lines = scan("touch-failure")
+        words = " | ".join(" ".join(cell[0] for cell in line) for line in lines)
+        print("::notice::Failure screenshot OCR: " + words[:1450].replace("%", "%25"), flush=True)
         print(f"::error::Touch verification: {error}", flush=True)
         raise
     finally:
