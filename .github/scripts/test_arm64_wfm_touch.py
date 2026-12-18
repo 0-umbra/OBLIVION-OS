@@ -224,7 +224,7 @@ def main():
     notice("Touch selected Rename; fixture bytes and its .txt extension were preserved")
 
     menu(locate("Renamed.txt"), "Delete", "touch-delete-menu")
-    locate("Confirm deletion", label="touch-delete-confirmation")
+    locate("Permanently delete", label="touch-delete-confirmation")
     verify(moved + "/Renamed.txt", FIRST)
     tap(locate("Yes", label="touch-delete-confirmation"))
     verify(moved + "/Renamed.txt", None)
