@@ -229,6 +229,13 @@ LRESULT CALLBACK SearchEditWrapperWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
 
 LRESULT CALLBACK AddrEditWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
+        case WM_KEYDOWN:
+            if (wParam == VK_RETURN) {
+                SendMessage(hwndNavbar, WM_COMMAND, IDC_PATH_GO, (LPARAM)hwndGoButton);
+                return 0;
+            }
+            if (wParam == VK_ESCAPE) { SetFocus(hwndContentView); return 0; }
+            break;
         case WM_KILLFOCUS: {
             if ((HWND)wParam != hwndGoButton) setEditMode(false);
             break;
@@ -347,7 +354,7 @@ void updateAddrButtons() {
 
 static void createNavButtons() {
     hwndGoButton = CreateWindowEx(0, WC_BUTTON, NULL, WS_VISIBLE | WS_CHILD | BS_ICON,
-                                  0, 0, buttonSize, buttonSize, hwndNavbar, NULL, globalHInstance, NULL);
+                                  0, 0, buttonSize, buttonSize, hwndNavbar, (HMENU)(INT_PTR)IDC_PATH_GO, globalHInstance, NULL);
     HICON hiGo = (HICON)LoadImage(globalHInstance, MAKEINTRESOURCE(IDI_GO), IMAGE_ICON, 16, 16, 0);
     SendMessage(hwndGoButton, BM_SETIMAGE, IMAGE_ICON, (LPARAM)hiGo);
     SetWindowPos(hwndGoButton, NULL, 0, 0, buttonSize, buttonSize, SWP_NOZORDER | SWP_NOMOVE);
@@ -367,15 +374,15 @@ static void createNavButtons() {
 
 void createNavbar() {
     hwndNavbar = CreateWindowEx(0, WC_STATIC, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_BORDER,
-                                0, 0, 0, 0, hwndMain, (HMENU)NULL, globalHInstance, NULL);
+                                0, 0, 0, 0, hwndMain, (HMENU)(INT_PTR)IDC_PATH_NAVBAR, globalHInstance, NULL);
 
     OrigWndProc = (WNDPROC)SetWindowLongPtr(hwndNavbar, GWLP_WNDPROC, (LONG_PTR)NavbarWndProc);
 
     hwndAddrEditWrapper = CreateWindowEx(0, WC_STATIC, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER,
-                                         0, 0, 0, 0, hwndNavbar, (HMENU)NULL, globalHInstance, NULL);
+                                         0, 0, 0, 0, hwndNavbar, (HMENU)(INT_PTR)IDC_PATH_WRAPPER, globalHInstance, NULL);
 
     hwndAddrEdit = CreateWindowEx(0, WC_EDIT, NULL, WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL | ES_LEFT,
-                                  0, 0, 0, 0, hwndAddrEditWrapper, (HMENU)NULL, globalHInstance, NULL);
+                                  0, 0, 0, 0, hwndAddrEditWrapper, (HMENU)(INT_PTR)IDC_PATH_EDIT, globalHInstance, NULL);
     SendMessage(hwndAddrEdit, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), 0);
     AddrEditOrigWndProc = (WNDPROC)SetWindowLongPtr(hwndAddrEdit, GWLP_WNDPROC, (LONG_PTR)AddrEditWndProc);
 

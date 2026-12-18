@@ -163,6 +163,79 @@ static bool has_open_warning(HWND dialog) {
     return false;
 }
 
+static bool navigate(HWND manager, const wchar_t *location, const wchar_t *title) {
+    HWND bar = GetDlgItem(manager, IDC_PATH_NAVBAR);
+    HWND edit = GetDlgItem(GetDlgItem(bar, IDC_PATH_WRAPPER), IDC_PATH_EDIT);
+    CHECK(bar && edit);
+    CHECK(SendMessageW(edit, WM_SETTEXT, 0, (LPARAM)location));
+    SendMessageW(edit, WM_KEYDOWN, VK_RETURN, 0);
+    wchar_t actual[250];
+    GetWindowTextW(manager, actual, 250);
+    CHECK(wcsstr(actual, title));
+    return true;
+}
+
+static bool wait_idle(HWND hwnd) {
+    for (int i = 0; i < 120; ++i) {
+        if (IsWindowEnabled(hwnd)) return true;
+        Sleep(100);
+    }
+    return false;
+}
+
+static bool batch_ui(const wchar_t *exe) {
+    wchar_t first[MAX_PATH], second[MAX_PATH], third[MAX_PATH], leaf[MAX_PATH], nest[MAX_PATH];
+    path(first, root, L"batch-source");
+    path(second, root, L"batch-copy");
+    path(third, root, L"batch-move");
+    CHECK(CreateDirectoryW(first, NULL) && CreateDirectoryW(second, NULL) && CreateDirectoryW(third, NULL));
+    path(leaf, first, L"batch.txt");
+    CHECK(write_text(leaf, "batch text"));
+    path(nest, first, L"folder");
+    CHECK(CreateDirectoryW(nest, NULL));
+    path(leaf, nest, L"nested.txt");
+    CHECK(write_text(leaf, "nested data"));
+    PROCESS_INFORMATION process;
+    CHECK(launch(exe, L"", first, &process));
+    HWND frame = wait_window(L"WFM-MainWnd", L"batch-source", process.dwProcessId);
+    CHECK(frame);
+    HWND list = FindWindowExW(frame, NULL, WC_LISTVIEWW, NULL);
+    CHECK(list && SendMessageW(list, LVM_GETITEMCOUNT, 0, 0) == 2);
+    SendMessageW(frame, WM_COMMAND, ID_EDIT_SELECT_ALL, 0);
+    SendMessageW(frame, WM_COMMAND, ID_EDIT_COPY, 0);
+    CHECK(navigate(frame, second, L"batch-copy"));
+    SendMessageW(frame, WM_COMMAND, ID_EDIT_PASTE, 0);
+    CHECK(wait_idle(frame));
+    path(leaf, second, L"batch.txt");
+    CHECK(equals(leaf, "batch text"));
+    path(nest, second, L"folder");
+    path(leaf, nest, L"nested.txt");
+    CHECK(equals(leaf, "nested data"));
+    path(leaf, first, L"batch.txt");
+    CHECK(equals(leaf, "batch text"));
+    CHECK(navigate(frame, first, L"batch-source"));
+    SendMessageW(frame, WM_COMMAND, ID_EDIT_SELECT_ALL, 0);
+    SendMessageW(frame, WM_COMMAND, ID_EDIT_CUT, 0);
+    CHECK(equals(leaf, "batch text"));
+    CHECK(navigate(frame, third, L"batch-move"));
+    SendMessageW(frame, WM_COMMAND, ID_EDIT_PASTE, 0);
+    CHECK(wait_idle(frame));
+    CHECK(!exists(leaf));
+    path(leaf, third, L"batch.txt");
+    CHECK(equals(leaf, "batch text"));
+    path(nest, third, L"folder");
+    path(leaf, nest, L"nested.txt");
+    CHECK(equals(leaf, "nested data"));
+    Sleep(250);
+    CHECK(save_dialog(frame, "wfm-batch-move.bmp"));
+    PostMessageW(frame, WM_CLOSE, 0, 0);
+    CHECK(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    note("PASS: UI batch copy and cut/paste moved a file and folder between guest directories");
+    return true;
+}
+
 static bool exercise_windows(void) {
     const wchar_t *exe = L"oblivion-wfm.exe";
     wchar_t pdf[MAX_PATH], text[MAX_PATH], unknown[MAX_PATH];
@@ -194,11 +267,16 @@ static bool exercise_windows(void) {
     CHECK(menu);
     Sleep(250);
     CHECK(save_dialog(menu, "wfm-file-context.bmp"));
-    PostMessageW(menu, WM_KEYDOWN, VK_ESCAPE, 0);
-    Sleep(300);
+    note("Captured the real File Manager context menu");
+    keybd_event(VK_ESCAPE, 0, 0, 0);
+    keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
+    PostMessageW(a, WM_CANCELMODE, 0, 0);
+    for (int i = 0; i < 20 && IsWindowVisible(menu); ++i) Sleep(100);
+    CHECK(!IsWindowVisible(menu));
 
+    note("Opening the text fixture through the installed shell association");
     CHECK(launch(exe, L"--open", text, &opener));
-    HWND notepad = wait_window(NULL, L"oblivion-known-good", 0);
+    HWND notepad = wait_window(L"Notepad", L"oblivion-known-good", 0);
     CHECK(notepad);
     CHECK(WaitForSingleObject(opener.hProcess, 4000) == WAIT_OBJECT_0);
     DWORD status;
@@ -207,6 +285,7 @@ static bool exercise_windows(void) {
     CloseHandle(opener.hProcess);
     note("PASS: an actual text document opened in a Windows app");
     CHECK(open_guest_document(unknown) == ERROR_NO_ASSOCIATION);
+    note("Opening the PDF fixture without a Windows PDF reader");
     CHECK(launch(exe, L"--open", pdf, &opener));
     HWND dialog = wait_window(L"#32770", L"OBLIVION OS File Manager", opener.dwProcessId);
     CHECK(dialog && has_open_warning(dialog));
@@ -254,7 +333,7 @@ int main(void) {
     if (!report) return 2;
 #endif
     HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    bool success = create_fixture() && file_ops() && exercise_windows();
+    bool success = create_fixture() && file_ops() && exercise_windows() && batch_ui(L"oblivion-wfm.exe");
     if (success) note("PASS: guest file management suite complete");
     if (report) fclose(report);
     if (SUCCEEDED(com)) CoUninitialize();

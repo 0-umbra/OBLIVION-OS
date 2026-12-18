@@ -95,7 +95,7 @@ def file_operations(windows):
         return None
 
     def collect():
-        for name in ("wfm-file-context", "wfm-pdf-no-handler", "wfm-after-reopen"):
+        for name in ("wfm-file-context", "wfm-pdf-no-handler", "wfm-after-reopen", "wfm-batch-move"):
             try:
                 pixels = adb("exec-out", "run-as", PKG, "cat", f"{windows}/{name}.bmp")
                 with Image.open(BytesIO(pixels)) as image:
