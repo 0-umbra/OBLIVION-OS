@@ -4,6 +4,7 @@ import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.util.Log;
 import android.view.Surface;
 
 import java.io.File;
@@ -54,6 +55,7 @@ final class WallpaperVideoProbe {
             player.setDataSource(input.getFD());
             player.setSurface(surface);
             player.setOnErrorListener((p, what, extra) -> {
+                Log.w("OBLIVION-Wallpaper", "Import first-frame decoder error " + what + "/" + extra);
                 handler.post(() -> finish(Result.DECODER_FAILURE));
                 return true;
             });

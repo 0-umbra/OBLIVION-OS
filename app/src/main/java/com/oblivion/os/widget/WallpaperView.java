@@ -467,6 +467,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (level >= TRIM_MEMORY_UI_HIDDEN) return;
         if (!staticFallback) {
             staticFallback = true;
+            if (type == HomeWallpaperStore.TYPE_VIDEO) Log.d("OBLIVION-Wallpaper", "Using a still after Android trim level " + level);
             boolean hadVideo = video != null;
             stopVideo();
             clearPoster();

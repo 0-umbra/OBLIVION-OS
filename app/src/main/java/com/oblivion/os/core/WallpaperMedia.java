@@ -280,7 +280,13 @@ public final class WallpaperMedia {
                     if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
                     if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertised
                             ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
-                    poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE);
+                    try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
+                    catch (IOException | RuntimeException | OutOfMemoryError failure) {
+                        // MediaPlayer already produced a frame. A separate retriever
+                        // failure must not reject a playable video or change its bytes.
+                        reportFailure(context, "Video poster unavailable; using default artwork", failure);
+                        poster = decodeImage(context, null, 480);
+                    }
                 }
                 writeBitmap(poster, posterFile(asset));
             }

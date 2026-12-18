@@ -279,9 +279,15 @@ def compare_sharp_image(original):
     print(f"::notice::Sharp 0% blur render matched original PNG stripe colors (2-channel-value tolerance): {counts}", flush=True)
 
 
+def foreground_launcher():
+    # Match a launcher-icon launch so Android brings the existing task forward.
+    return adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c",
+               "android.intent.category.LAUNCHER", "-f", "0x10200000", "-n", f"{PKG}/.MainActivity")
+
+
 def restart_at_home():
     adb("shell", "am", "force-stop", PKG)
-    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+    foreground_launcher()
     wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "launcher after restart")
 
 
@@ -341,11 +347,9 @@ def launch_and_sample(label):
             adb("shell", "am", "force-stop", PKG)
         else:
             adb("shell", "input", "keyevent", "KEYCODE_HOME")
-        def launch():
-            return adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
         branded = False
         with ThreadPoolExecutor(max_workers=1) as executor:
-            start = executor.submit(launch)
+            start = executor.submit(foreground_launcher)
             for index in range(10):
                 if index >= 4 and start.done():
                     break
@@ -375,6 +379,7 @@ def verify_editor():
             ensure_landscape(f"launcher-{orientation}")
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
+                print(f"Checking {operation} with {orientation} rotation", flush=True)
                 tap_id(entry)
                 text_is("TVFormTitle", title)
                 screen = ensure_landscape(f"editor-{operation}-{orientation}")
@@ -427,6 +432,7 @@ def verify_editor():
             # Probe system gestures in a separate, unsaved editor. On gesture
             # navigation this may legitimately send the task Home; it must
             # not contaminate the Create/Save assertions above.
+            print(f"Checking the bottom system gesture with {orientation} rotation", flush=True)
             tap_id("BTSelectedEdit")
             text_is("TVFormTitle", "Refine this space")
             _, editor = capture()
@@ -435,8 +441,11 @@ def verify_editor():
                 + adb("shell", "dumpsys", "window", "displays"))
             x = str(editor.width // 2)
             adb("shell", "input", "swipe", x, str(editor.height - 1), x, str(editor.height - 90), "270")
+            # Give Android's gesture/Recents transition time to settle before
+            # bringing the task forward, otherwise Home can win the race.
+            time.sleep(1)
             (OUT / f"editor_navigation_{orientation}.png").write_bytes(capture()[0])
-            adb("shell", "am", "start", "-W", "-f", "0x10020000", "-n", f"{PKG}/.MainActivity")
+            (OUT / f"editor_navigation_resume_{orientation}.txt").write_bytes(foreground_launcher())
             text_is("TVFormTitle", "Refine this space")
             ensure_landscape(f"editor-after-system-edge-gesture-{orientation}")
             tap_id("BTCancel")
@@ -508,7 +517,7 @@ def test(files):
     pid = adb("shell", "pidof", PKG).strip()
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
-    adb("shell", "am", "start", "-W", "-f", "0x10020000", "-n", f"{PKG}/.MainActivity")
+    foreground_launcher()
     assert adb("shell", "pidof", PKG).strip() == pid, "Expected a same-process resume"
     wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "Containers after resume")
     video_changes("home-after-background-resume")
@@ -543,6 +552,10 @@ def test(files):
     set_blur(0)
     apply(2)
 
+    # Test a fresh playback interval. The preceding image/video and UI-dump
+    # workload can trigger its own genuine low-memory notification in CI.
+    restart_at_home()
+    open_wallpaper()
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")
     adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL")
@@ -572,7 +585,9 @@ def native_launcher():
     verify_editor()
     with tempfile.TemporaryDirectory(prefix="native-wallpaper-") as directory:
         photo = Path(directory) / NAMES[1]
-        clip = Path(__file__).resolve().parents[1] / "fixtures/launcher-wallpaper.mp4"
+        # Separate lightweight software-codec fixture for native redroid. The
+        # Android 13 emulator suite still tests the original 1080p AVC clip.
+        clip = Path(__file__).resolve().parents[1] / "fixtures/launcher-wallpaper-native.webm"
         image(photo, 1920, 1080, [(15, 49, 78), (32, 131, 138), (234, 173, 69)])
         adb("shell", "mkdir", "-p", "/sdcard/Download")
         publish_fixture(photo, NAMES[1])
@@ -583,9 +598,9 @@ def native_launcher():
         assert adb("exec-out", "run-as", PKG, "cat", path) == photo.read_bytes()
         tap_id("RailContainers")
         ensure_landscape("native-home-applied-image")
-        publish_fixture(clip, NAMES[3])
+        publish_fixture(clip, clip.name)
         open_wallpaper()
-        choose("BTWallpaperVideo", NAMES[3])
+        choose("BTWallpaperVideo", clip.name)
         text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
         tap_id("BTWallpaperPreview")
         video_changes("native-preview")
@@ -597,7 +612,7 @@ def native_launcher():
         pid = adb("shell", "pidof", PKG).strip()
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
         time.sleep(2)
-        adb("shell", "am", "start", "-W", "-f", "0x10020000", "-n", f"{PKG}/.MainActivity")
+        foreground_launcher()
         assert adb("shell", "pidof", PKG).strip() == pid
         video_changes("native-home-after-resume")
         restart_at_home()
@@ -611,7 +626,10 @@ if "--native-launcher" in sys.argv[2:]:
         print(f"::error::Native launcher verification failed: {error}", flush=True)
         crash = adb("logcat", "-b", "crash", "-d").decode(errors="replace")
         (OUT / "native_launcher_crash.log").write_text(crash)
-        for line in [row for row in crash.splitlines() if re.search(r"Exception:|Fatal signal|SettingsFragment|MainActivity", row)][-5:]:
+        playback = adb("logcat", "-d", "-s", "OBLIVION-Wallpaper", "MediaPlayer").decode(errors="replace")
+        (OUT / "native_launcher_playback.log").write_text(playback)
+        for line in [row for row in (crash + playback).splitlines()
+                     if re.search(r"Exception:|Fatal signal|SettingsFragment|MainActivity|OBLIVION-Wallpaper", row)][-8:]:
             print("::notice::" + line.replace("%", "%25"), flush=True)
         screenshot("native_launcher_failure.png")
         raise
@@ -623,6 +641,8 @@ if "--editor-only" in sys.argv[2:]:
         verify_editor()
     except Exception as error:
         print(f"::error::Container editor verification failed: {error}", flush=True)
+        (OUT / "editor_crash.log").write_bytes(adb("logcat", "-b", "crash", "-d"))
+        (OUT / "editor_activity.txt").write_bytes(adb("shell", "dumpsys", "activity", "activities"))
         screenshot("99_editor_test_failure.png")
         raise
     finally:
@@ -650,6 +670,7 @@ with tempfile.TemporaryDirectory(prefix="oblivion-wallpaper-fixtures-") as direc
         message = f"{type(error).__name__} in {trace.tb_frame.f_code.co_name}: {error} {details or ''}"
         print(f"::error file=.github/scripts/test_launcher_wallpaper.py,line={trace.tb_lineno}::" +
               message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"), flush=True)
+        (OUT / "wallpaper_logcat.txt").write_bytes(adb("logcat", "-d", "-s", "OBLIVION-Wallpaper", "AndroidRuntime", "MediaPlayer", "ActivityManager"))
         screenshot("99_wallpaper_test_failure.png")
         raise
     finally:
