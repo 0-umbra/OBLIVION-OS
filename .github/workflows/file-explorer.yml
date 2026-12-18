@@ -52,20 +52,19 @@ jobs:
             cp app/src/main/assets/file-explorer/oblivion-wfm.exe "$guest/"
             make -C guest/wfm OUT="$guest" "$guest/test-file-ops.exe"
             cd "$guest"
-            desktop_checks() {
-              set -e
-              wineboot --init
-              # Desktop Wine may delegate text to a Linux application. This
-              # disposable prefix tests a registered Windows application instead.
-              wine reg add 'HKCU\Software\Classes\.txt' /ve /d OblivionTest.Text /f
-              wine reg add 'HKCU\Software\Classes\OblivionTest.Text\shell\open\command' /ve \
-                /d '"C:\windows\system32\notepad.exe" "%1"' /f
-              wine ./check-about.exe
-              wine ./check-addon.exe "$addon_args"
-              wine ./test-file-ops.exe
-            }
-            export -f desktop_checks
-            timeout 150s xvfb-run -a -e /dev/stderr bash -e -c desktop_checks
+            cat > "$guest/check-desktop-wine.sh" <<'SCRIPT'
+          set -e
+          wineboot --init
+          # Desktop Wine may delegate text to a Linux application. This
+          # disposable prefix tests a registered Windows application instead.
+          wine reg add 'HKCU\Software\Classes\.txt' /ve /d OblivionTest.Text /f
+          wine reg add 'HKCU\Software\Classes\OblivionTest.Text\shell\open\command' /ve \
+            /d '"C:\windows\system32\notepad.exe" "%1"' /f
+          wine ./check-about.exe
+          wine ./check-addon.exe "$addon_args"
+          wine ./test-file-ops.exe
+          SCRIPT
+            timeout 150s xvfb-run -a -e /dev/stderr bash "$guest/check-desktop-wine.sh"
           )
           # Expose both success and failure evidence in the job summary.
           export -f verify
