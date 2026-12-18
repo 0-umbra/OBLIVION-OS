@@ -36,7 +36,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private final int[] locationInWindow = new int[2];
     private final ViewTransformation viewport = new ViewTransformation();
     private final boolean captureExternalMouse;
-    private boolean multiFingerGesture;
+    private int maxGestureFingers;
     private boolean longPressDragEnabled;
     private float mouseScrollY;
     private float sensitivity = 1.0f;
@@ -53,7 +53,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private final Runnable releaseLeft = () -> releaseFingerButton(true);
     private final Runnable releaseRight = () -> releaseFingerButton(false);
     private final Runnable beginDrag = () -> {
-        if (!isEnabled() || !useAbsoluteTouch() || fingers.size() != 1 || multiFingerGesture) return;
+        if (!isEnabled() || !useAbsoluteTouch() || fingers.size() != 1 || maxGestureFingers != 1 || !hasWindowFocus()) return;
         Finger finger = fingers.valueAt(0);
         if (finger.travelDistance() >= MAX_TAP_TRAVEL_DISTANCE) return;
         moveAbsolute(finger.viewX, finger.viewY);
@@ -181,8 +181,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 fingers.put(id, new Finger(event.getX(index), event.getY(index)));
                 scrollAccumY = 0;
                 scrolling = false;
+                maxGestureFingers = Math.max(maxGestureFingers, fingers.size());
                 if (fingers.size() > 1) {
-                    multiFingerGesture = true;
                     removeCallbacks(beginDrag);
                 }
                 else if (longPressDragEnabled && useAbsoluteTouch()) postDelayed(beginDrag, ViewConfiguration.getLongPressTimeout());
@@ -220,11 +220,15 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     }
 
     private void handleFingerUp(Finger finger, int countBeforeUp) {
-        if (countBeforeUp == 1 && !multiFingerGesture && finger.isTap()) {
-            if (useAbsoluteTouch()) moveAbsolute(finger.viewX, finger.viewY);
+        if (finger == fingerPointerButtonLeft && useAbsoluteTouch()) moveAbsolute(finger.viewX, finger.viewY);
+        if (countBeforeUp == 1 && maxGestureFingers == 1 && (finger.isTap() ||
+                (useAbsoluteTouch() && finger.travelDistance() < MAX_TAP_TRAVEL_DISTANCE))) {
+            if (useAbsoluteTouch() && finger != fingerPointerButtonLeft) moveAbsolute(finger.viewX, finger.viewY);
             pressPointerButtonLeft(finger);
         }
-        else if (countBeforeUp == 2 && !scrolling && finger.isTap() && fingerPointerButtonLeft == null) {
+        else if (countBeforeUp == 2 && maxGestureFingers == 2 && !scrolling && finger.isTap() &&
+                fingers.valueAt(0).isTap() && fingerPointerButtonLeft == null) {
+            if (useAbsoluteTouch()) moveAbsolute(fingers.valueAt(0).viewX, fingers.valueAt(0).viewY);
             pressPointerButtonRight(finger);
         }
         else if (countBeforeUp == MAX_FINGERS && fourFingersTapCallback != null && finger.isTap()) {
@@ -248,17 +252,20 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             if (currDistance < MAX_TWO_FINGERS_SCROLL_DISTANCE) {
                 scrollAccumY += ((finger1.y + finger2.y) * 0.5f) - (finger1.lastY + finger2.lastY) * 0.5f;
 
-                if (scrollAccumY < -100) {
+                if (Math.abs(scrollAccumY) > 36 && !scrolling) {
+                    if (useAbsoluteTouch()) moveAbsolute(finger1.viewX, finger1.viewY);
+                    scrolling = true;
+                }
+                if (scrollAccumY < -72) {
                     xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_DOWN);
                     xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_DOWN);
                     scrollAccumY = 0;
                 }
-                else if (scrollAccumY > 100) {
+                else if (scrollAccumY > 72) {
                     xServer.injectPointerButtonPress(Pointer.Button.BUTTON_SCROLL_UP);
                     xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_SCROLL_UP);
                     scrollAccumY = 0;
                 }
-                scrolling = true;
             }
             else if (currDistance >= MAX_TWO_FINGERS_SCROLL_DISTANCE && !xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT) &&
                      finger2.travelDistance() < MAX_TAP_TRAVEL_DISTANCE) {
@@ -267,7 +274,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             }
         }
 
-        if (!scrolling && fingers.size() <= 2 && !skipPointerMove) {
+        if (!scrolling && fingers.size() <= 2 && !skipPointerMove && (!useAbsoluteTouch() || fingers.size() != 2 ||
+                fingerPointerButtonLeft != null)) {
             if (useAbsoluteTouch() && fingers.size() == 1) {
                 moveAbsolute(finger1.viewX, finger1.viewY);
             }
@@ -275,11 +283,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 int dx = finger1.deltaX();
                 int dy = finger1.deltaY();
 
-                WinHandler winHandler = xServer.getWinHandler();
-                if (xServer.isRelativeMouseMovement()) {
-                    winHandler.mouseEvent(MouseEventFlags.MOVE, dx, dy, 0);
-                }
-                else xServer.injectPointerMoveDelta(dx, dy);
+                moveRelative(dx, dy);
             }
         }
     }
@@ -346,7 +350,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         releaseFingerButton(false);
         fingers.clear();
         mouseMoveFinger = null;
-        multiFingerGesture = false;
+        maxGestureFingers = 0;
         scrollAccumY = 0;
         scrolling = false;
     }
@@ -403,11 +407,21 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         return handleMouse(event, event.getX() - locationInWindow[0], event.getY() - locationInWindow[1], false);
     }
 
+    private void moveRelative(int dx, int dy) {
+        if (dx == 0 && dy == 0) return;
+        WinHandler winHandler = xServer.getWinHandler();
+        if (xServer.isRelativeMouseMovement() && winHandler != null) winHandler.mouseEvent(MouseEventFlags.MOVE, dx, dy, 0);
+        else xServer.injectPointerMoveDelta(dx, dy);
+    }
+
     private boolean handleMouse(MotionEvent event, float x, float y, boolean relative) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (!relative) moveAbsolute(x, y);
-                setMouseButton(MotionEvent.BUTTON_PRIMARY, (event.getButtonState() & MotionEvent.BUTTON_PRIMARY) != 0);
+                // Some mice only send DOWN/UP for primary; secondary/middle use the button actions.
+                if (event.getButtonState() == 0 || (event.getButtonState() & MotionEvent.BUTTON_PRIMARY) != 0) {
+                    setMouseButton(MotionEvent.BUTTON_PRIMARY, true);
+                }
                 return true;
             case MotionEvent.ACTION_UP:
                 if (!relative) moveAbsolute(x, y);
@@ -428,7 +442,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                     float dy = y * sensitivity;
                     if (Math.abs(dx) > CURSOR_ACCELERATION_THRESHOLD) dx *= CURSOR_ACCELERATION;
                     if (Math.abs(dy) > CURSOR_ACCELERATION_THRESHOLD) dy *= CURSOR_ACCELERATION;
-                    xServer.injectPointerMoveDelta(Mathf.roundPoint(dx), Mathf.roundPoint(dy));
+                    moveRelative(Mathf.roundPoint(dx), Mathf.roundPoint(dy));
                 }
                 else moveAbsolute(x, y);
                 return true;
@@ -475,6 +489,11 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     @Override
     public boolean onCapturedPointer(View view, MotionEvent event) {
         return isEnabled() && hasWindowFocus() && handleMouse(event, event.getX(), event.getY(), true);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelPointerGestures();
+        super.onDetachedFromWindow();
     }
 
     @Override public void onPointerCaptureChange(boolean hasCapture) {

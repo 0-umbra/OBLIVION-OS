@@ -50,6 +50,7 @@ public class GrabManager implements WindowManager.OnWindowModificationListener {
             eventListener = null;
             releaseWithButtons = false;
             ownerEvents = false;
+            xServer.inputDeviceManager.updatePointWindow();
             xServer.inputDeviceManager.sendEnterLeaveNotify(old, xServer.inputDeviceManager.getPointWindow(), PointerWindowEvent.Mode.UNGRAB);
         }
     }

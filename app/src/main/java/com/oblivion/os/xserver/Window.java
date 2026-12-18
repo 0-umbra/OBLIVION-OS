@@ -383,7 +383,7 @@ public class Window extends XResource implements PointerRouting.Target<Window, X
         short[] localPoint = rootPointToLocal(rootX, rootY, useFullscreenTransformation);
         short width = fullscreenTransformation != null && useFullscreenTransformation ? fullscreenTransformation.width : this.width;
         short height = fullscreenTransformation != null && useFullscreenTransformation ? fullscreenTransformation.height : this.height;
-        return localPoint[0] >= 0 && localPoint[1] >= 0 && localPoint[0] <= width && localPoint[1] <= height;
+        return localPoint[0] >= 0 && localPoint[1] >= 0 && localPoint[0] < width && localPoint[1] < height;
     }
 
     public short[] rootPointToLocal(short x, short y) {

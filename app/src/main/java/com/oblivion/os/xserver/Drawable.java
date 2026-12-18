@@ -210,7 +210,7 @@ public class Drawable extends XResource {
     }
 
     public void forceUpdate() {
-        if (!offscreenStorage || useSharedData) {
+        if (!isRetired() && (!isOffscreenStorage() || useSharedData)) {
             texture.setNeedsUpdate(true);
             if (onDrawListener != null) onDrawListener.run();
         }
