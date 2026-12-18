@@ -178,7 +178,10 @@ def main():
     menu(locate("Alpha.txt"), "Select", "touch-select")
     tap(locate("Bravo.txt", label="touch-add-selection"))
     locate("2 selected", label="touch-two-selected")
-    menu(locate("Alpha.txt"), "Copy", "touch-multi-copy")
+    notice("Touch multi-selection selected both guest items")
+    # The selected-row accent can make file labels unreadable to OCR. The
+    # item layout did not move, so use the already observed Alpha hit-test.
+    menu(point, "Copy", "touch-multi-copy")
     back_to(LABEL)
     folder("Copied")
     heading = locate("Name")
