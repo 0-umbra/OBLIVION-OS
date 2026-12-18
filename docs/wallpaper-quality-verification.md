@@ -8,7 +8,7 @@ The **UI Screenshots** workflow starts an Android 13 x86_64 emulator with the re
 - Checks blur at 0/25/50/75/100%, corrupt-input rollback, deletion of the picked source, process restart, missing-private-media fallback and default reset.
 - Imports a synthetic two-second 1080p H.264 clip. It reads four alternating blue/yellow states in **composited screen pixels** for the modal preview, on the home screen after Apply, after Home/background and same-process foregrounding, and after a force-stop/relaunch. Screenshot evidence goes into the artifact's `motion/` directory. It separately checks the low-memory poster.
 - Checks the Android About display (name, existing description, version and repository), absence of the upstream brand there, and access to the preserved LGPL notices.
-- Opens the real Create/Edit editor in landscape and a portrait emulator window; checks the pinned section controls and verifies saved names in container JSON after both operations. Normal launcher orientation policy is unchanged.
+- Opens the real Create/Edit editor in landscape and a portrait emulator window; checks the pinned section controls and verifies saved names in container JSON after both operations. The launcher remains landscape; the editor uses the system rotation so portrait windows are not letterboxed into the landscape workspace.
 
 ## Windows File Manager
 

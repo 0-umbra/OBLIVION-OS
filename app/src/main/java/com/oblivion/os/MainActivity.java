@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.content.pm.ActivityInfo;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -345,6 +346,11 @@ public class MainActivity extends AppCompatActivity {
     private void syncChrome() {
         currentFragment = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
         if (currentFragment == null) return;
+        // Let the editor use the user's rotation instead of being letterboxed
+        // into the launcher's landscape-only workspace on portrait displays.
+        int orientation = currentFragment instanceof ContainerDetailFragment
+                ? ActivityInfo.SCREEN_ORIENTATION_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        if (getRequestedOrientation() != orientation) setRequestedOrientation(orientation);
         updateEditorWidth(getResources().getConfiguration());
         updateRailSelection(rootDestination);
         wallpaperView.setPlaybackAllowed(currentFragment instanceof ContainersFragment || currentFragment instanceof ShortcutsFragment);

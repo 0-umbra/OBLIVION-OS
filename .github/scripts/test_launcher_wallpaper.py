@@ -312,22 +312,17 @@ def verify_android_about():
 
 
 def verify_editor():
-    adb("shell", "wm", "set-ignore-orientation-request", "true")
     try:
-        for orientation, size, rotation in (("landscape", "1600x720", "1"), ("portrait", "720x1600", "0")):
+        for orientation, rotation in (("landscape", "1"), ("portrait", "0")):
             adb("shell", "settings", "put", "system", "user_rotation", rotation)
-            adb("shell", "wm", "size", size)
+            adb("shell", "wm", "size", "720x1600")
             time.sleep(1)
-            _, screen = capture()
-            if (screen.width > screen.height) != (orientation == "landscape"):
-                adb("shell", "settings", "put", "system", "user_rotation", str(1 - int(rotation)))
-                time.sleep(1)
-                _, screen = capture()
-            assert (screen.width > screen.height) == (orientation == "landscape"), screen.size
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 tap_id(entry)
                 text_is("TVFormTitle", title)
+                _, screen = capture()
+                assert (screen.width > screen.height) == (orientation == "landscape"), (orientation, screen.size)
                 name_field = wait_for(lambda tree: node(tree, "ETName"), "Essentials name field")
                 if operation == "create":
                     created = name_field.get("text")
@@ -360,7 +355,6 @@ def verify_editor():
     finally:
         adb("shell", "settings", "put", "system", "user_rotation", "1")
         adb("shell", "wm", "size", "1600x720")
-        adb("shell", "wm", "set-ignore-orientation-request", "false")
 
 
 def test(files):

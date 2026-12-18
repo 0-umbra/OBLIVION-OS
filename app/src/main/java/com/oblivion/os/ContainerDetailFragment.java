@@ -159,6 +159,12 @@ public class ContainerDetailFragment extends Fragment {
         final Context context = getContext();
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         final View view = inflater.inflate(R.layout.container_detail_fragment, root, false);
+        View header = view.findViewById(R.id.ContainerEditorHeader);
+        view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            // Compact split-screen windows still need room for the form and action dock.
+            int visibility = bottom - top < 220 * view.getResources().getDisplayMetrics().density ? View.GONE : View.VISIBLE;
+            if (header.getVisibility() != visibility) header.setVisibility(visibility);
+        });
         manager = new ContainerManager(context);
         container = containerId > 0 ? manager.getContainerById(containerId) : null;
 
