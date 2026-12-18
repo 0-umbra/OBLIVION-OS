@@ -119,7 +119,7 @@ def file_operations(windows):
     print("::notice::Android Exit returned to the launcher after the ARM64 guest file-operation checks", flush=True)
 
 
-def test():
+def create_container():
     assert adb("shell", "getprop", "ro.product.cpu.abi").strip() == b"arm64-v8a"
     assert adb("shell", "uname", "-m").strip() == b"aarch64"
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
@@ -154,11 +154,12 @@ def test():
 
     tap(wait_for("Create confirmation after RootFS installation", open_editor, 35))
     wait_for("the newly created container", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"), 100)
-    # Launch the probe through the same private app activity used for guest
-    # shortcuts. It opens the real WFM process and invokes its About command.
-    # This avoids accidentally selecting the unrelated Wine desktop About.
-    home = adb("shell", "run-as", PKG, "pwd").decode().strip()
-    windows = f"{home}/files/rootfs/home/xuser-1/.wine/drive_c/windows"
+    return adb("shell", "run-as", PKG, "pwd").decode().strip() + "/files/rootfs/home/xuser-1/.wine/drive_c"
+
+
+def test():
+    # Launch the probe through the same private app activity used for guest shortcuts.
+    windows = create_container() + "/windows"
     adb("push", sys.argv[2], "/data/local/tmp/oblivion-check-about.exe")
     adb("shell", "run-as", PKG, "cp", "/data/local/tmp/oblivion-check-about.exe", f"{windows}/check-about.exe")
     launch = adb("shell", "am", "start", "-n", f"{PKG}/.XServerDisplayActivity",
@@ -194,22 +195,23 @@ def test():
         file_operations(windows)
 
 
-try:
-    test()
-except Exception as error:
-    print(f"::error::Native ARM64 Android guest verification: {error}", flush=True)
+if __name__ == "__main__":
     try:
-        screenshot("guest-test-failure.png")
-    except (subprocess.SubprocessError, OSError):
-        pass
-    try:
-        tree = ui_tree()
-        (OUT / "guest-test-failure.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
-        labels = [n.get("text") or n.get("resource-id").split("/")[-1]
-                  for n in tree.iter("node") if n.get("text") or n.get("resource-id")]
-        print("::notice::Visible Android controls: " + ", ".join(dict.fromkeys(labels))[:550], flush=True)
-        for row in adb("shell", "logcat", "-d", "-s", "OBLIVION-Startup:V").decode(errors="replace").splitlines()[-10:]:
-            print("::notice::" + row.replace("%", "%25"), flush=True)
-    except (subprocess.SubprocessError, OSError, ET.ParseError):
-        pass
-    raise
+        test()
+    except Exception as error:
+        print(f"::error::Native ARM64 Android guest verification: {error}", flush=True)
+        try:
+            screenshot("guest-test-failure.png")
+        except (subprocess.SubprocessError, OSError):
+            pass
+        try:
+            tree = ui_tree()
+            (OUT / "guest-test-failure.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
+            labels = [n.get("text") or n.get("resource-id").split("/")[-1]
+                      for n in tree.iter("node") if n.get("text") or n.get("resource-id")]
+            print("::notice::Visible Android controls: " + ", ".join(dict.fromkeys(labels))[:550], flush=True)
+            for row in adb("shell", "logcat", "-d", "-s", "OBLIVION-Startup:V").decode(errors="replace").splitlines()[-10:]:
+                print("::notice::" + row.replace("%", "%25"), flush=True)
+        except (subprocess.SubprocessError, OSError, ET.ParseError):
+            pass
+        raise

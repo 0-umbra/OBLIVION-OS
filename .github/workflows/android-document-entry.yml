@@ -1,0 +1,59 @@
+name: Android ARM64 document entry comparison
+on:
+  push:
+    branches: ['arena/**']
+    paths:
+      - '.github/workflows/android-document-entry.yml'
+      - '.github/scripts/test_arm64_document_entry.py'
+  workflow_dispatch:
+    inputs:
+      baseline_run:
+        description: Android CI run ID for the pre-fix ARM64 APK (omit to test only the current APK)
+        required: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  apk:
+    uses: ./.github/workflows/android.yml
+  comparison:
+    needs: apk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [current, baseline]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'current'
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'baseline' && (inputs.baseline_run != '' || github.event_name == 'push')
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+          run-id: ${{ inputs.baseline_run || '50266032728' }}
+          github-token: ${{ github.token }}
+      - name: Exercise the Android file-opening entry point
+        run: |
+          if ! test -d "$RUNNER_TEMP/apk"; then
+            echo 'No baseline APK selected; baseline mode skipped.'
+            exit 0
+          fi
+          bash .github/scripts/prepare_arm64_android.sh
+          export ANDROID_SERIAL=127.0.0.1:5555
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          adb install -g "$apk"
+          python3 .github/scripts/test_arm64_document_entry.py "$RUNNER_TEMP/arm64-evidence" "${{ matrix.mode }}"
+      - name: Stop the disposable Android host
+        if: always()
+        run: docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-document-entry-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence/
