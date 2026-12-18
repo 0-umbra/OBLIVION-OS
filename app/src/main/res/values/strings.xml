@@ -36,6 +36,9 @@
     <string name="diagnostics_export_action">Export logs</string>
     <string name="diagnostics_recent_note">Recent activity · export for the full log</string>
     <string name="go_back">Back</string>
+    <string name="file_manager_guest_open_failed">File Manager did not open a window. The container is still running. Try again or check Diagnostics.</string>
+    <string name="file_manager_document_open_failed">Could not open this file in Windows. Check that it is in a mapped drive and that File Manager is available.</string>
+    <string name="container_session_monitor_failed">Could not check the Wine session. You can still use Exit to stop the container.</string>
     <string name="open_file_explorer">Open OBLIVION OS File Manager</string>
     <string name="container_startup_failed">Container startup failed: %1$s</string>
     <string name="container_startup_timeout">Container startup timed out: no window was mapped. Check the logs for details.</string>

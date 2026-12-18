@@ -1,0 +1,15 @@
+#ifndef FILE_ACTIONS_H
+#define FILE_ACTIONS_H
+
+bool fileActionBusy(void);
+bool hasFilesOnClipboard(void);
+void deleteFiles(struct FileNode** nodes, int count);
+void clearClipboard();
+void copyFiles(struct FileNode** nodes, int count);
+void cutFiles(struct FileNode** nodes, int count);
+void pasteFiles(wchar_t* dstDir);
+void pasteShortcuts(wchar_t* dstDir);
+void createDesktopShortcuts(struct FileNode** nodes, int count);
+void extractFilesFromISOImage(wchar_t* isoPath, wchar_t* dstPath);
+
+#endif

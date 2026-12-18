@@ -16,6 +16,9 @@ import java.security.NoSuchAlgorithmException;
 
 /** Apply the branding-only overlay to the stock guest executable, not user replacements. */
 public final class WineFileExplorer {
+    public static final String MANAGED_NAME = "oblivion-wfm.exe";
+    public static final String LEGACY_NAME = "wfm.exe";
+    private static final String MANAGED_SHA = "9974715d0c1f8ecf7497731130248c6be900673f35db31ed34ad66760ed8b538";
     private static final int STOCK_SIZE = 308736;
     private static final String STOCK_SHA = "334e8c401e361b57416b108426f355c0d17dd2fde04f0e4af25a0d4667d21eb2";
     private static final String BRANDED_SHA = "43fd0431ba4262f8450fd8801a62eb6011b8cf44234770137b4f10e16803eac2";
@@ -41,6 +44,37 @@ public final class WineFileExplorer {
         }
         catch (IOException | SecurityException e) {
             DiagnosticLog.event(context, "FILE EXPLORER", "Could not install branding; keeping the original executable");
+        }
+        finally { if (staged != null) staged.delete(); }
+    }
+
+    /** Install a side-by-side version. Never overwrite a user file at the reserved path. */
+    public static String installManaged(Context context, Container container) {
+        File windows = new File(container.getRootDir(), ".wine/drive_c/windows");
+        File target = new File(windows, MANAGED_NAME);
+        File staged = null;
+        try {
+            if (Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isSymbolicLink(target.toPath()) && target.isFile() && MANAGED_SHA.equals(sha256(target))) {
+                    return MANAGED_NAME;
+                }
+                throw new IOException("Existing managed path contains a different file");
+            }
+            staged = File.createTempFile("oblivion-wfm-", ".tmp", windows);
+            try (InputStream in = context.getAssets().open("file-explorer/" + MANAGED_NAME);
+                 FileOutputStream out = new FileOutputStream(staged)) {
+                byte[] buffer = new byte[16384];
+                for (int count; (count = in.read(buffer)) != -1; ) out.write(buffer, 0, count);
+                out.getFD().sync();
+            }
+            if (!MANAGED_SHA.equals(sha256(staged))) throw new IOException("Managed File Manager checksum mismatch");
+            // A same-directory hard link publishes the complete file without replacing a raced-in file.
+            Files.createLink(target.toPath(), staged.toPath());
+            return MANAGED_NAME;
+        }
+        catch (IOException | SecurityException | UnsupportedOperationException error) {
+            DiagnosticLog.exception(context, "FILE EXPLORER", "Managed version unavailable; keeping legacy File Manager", error);
+            return LEGACY_NAME;
         }
         finally { if (staged != null) staged.delete(); }
     }

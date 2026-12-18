@@ -7,7 +7,8 @@ its window returns to the Windows desktop; use Exit in the Android session
 menu to end the container.
 
 LEGAL NOTICES
-The bundled file manager is based on WFM 1.6 (Winlator File Manager) by BrunoSX.
+The PC File Manager is based on the public WFM source by BrunoSX.
+The legacy WFM 1.6 executable remains available as a compatibility fallback.
 Version 1.0 identifies this integration, not the upstream WFM release.
 OBLIVION OS is an independent distribution based on Winlator. OBLIVION OS,
 Winlator and Wine are licensed under the GNU LGPL (see their sources).

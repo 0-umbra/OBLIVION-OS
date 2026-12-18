@@ -43,11 +43,11 @@
             },
             {
                 "name" : "Computer",
-                "path" : "C:/windows/wfm.exe"
+                "path" : "C:/windows/oblivion-wfm.exe"
             },
             {
                 "name" : "OBLIVION OS File Manager",
-                "path" : "C:/windows/wfm.exe"
+                "path" : "C:/windows/oblivion-wfm.exe"
             },
             {
                 "name" : "OBLIVION OS File Manager - About and Legal",

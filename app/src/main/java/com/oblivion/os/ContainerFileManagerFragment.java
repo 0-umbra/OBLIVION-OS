@@ -388,6 +388,10 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                 Intent intent = new Intent(activity, XServerDisplayActivity.class);
                 intent.putExtra("container_id", container.id);
                 intent.putExtra("exec_path", file.path);
+                String extension = FileUtils.getExtension(file.path).toLowerCase(java.util.Locale.ROOT);
+                intent.putExtra(XServerDisplayActivity.OPEN_GUEST_DOCUMENT,
+                        !extension.equals("exe") && !extension.equals("com") && !extension.equals("bat")
+                                && !extension.equals("cmd") && !extension.equals("lnk"));
                 activity.startActivity(intent);
             }
             else {
