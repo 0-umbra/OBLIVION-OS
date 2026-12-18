@@ -61,17 +61,38 @@ def screenshot(name):
     return png
 
 
-def ocr_target(word, name):
+def ocr_target(word, name, *, below=None):
     with Image.open(BytesIO(screenshot(name))) as source:
         resized = source.resize((source.width * 2, source.height * 2), Image.Resampling.LANCZOS)
         image = BytesIO()
         resized.save(image, format="PNG")
     tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"],
                                   input=image.getvalue(), stderr=subprocess.DEVNULL, timeout=15)
+    words = []
     for row in csv.DictReader(StringIO(tsv.decode(errors="replace")), delimiter="\t"):
-        if row["text"].strip(".&…").casefold() == word.casefold():
-            left, top, width, height = (int(row[key]) for key in ("left", "top", "width", "height"))
-            return (left + width // 2) // 2, (top + height // 2) // 2
+        text = row["text"].strip(".&…")
+        if text:
+            coords = tuple(int(row[key]) / 2 for key in ("left", "top", "width", "height"))
+            words.append((text, *coords))
+    for text, left, top, width, height in words:
+        if text.casefold() != word.casefold():
+            continue
+        x, y = int(left + width / 2), int(top + height / 2)
+        if below is not None:
+            anchor_x, anchor_y = below
+            if not (anchor_y + 4 < y < anchor_y + 60 and anchor_x - 30 < x < anchor_x + 100):
+                continue
+            # Distinguish the WFM item from Wine's "About Wine" item even
+            # when sparse OCR emits each word as its own text block.
+            if any(other.casefold() == "wine" and abs(other_y + other_h / 2 - y) <= height * .7
+                   and left + width <= other_x < left + width + 36
+                   for other, other_x, other_y, _, other_h in words):
+                continue
+        return x, y
+    if below is not None:
+        menu = [f"{text}@{int(x)},{int(y)}" for text, x, y, _, _ in words
+                if below[0] - 35 <= x <= below[0] + 140 and below[1] - 15 <= y <= below[1] + 90]
+        (OUT / "guest-help-region-ocr.txt").write_text("\n".join(menu), encoding="utf-8")
     return None
 
 
@@ -130,13 +151,11 @@ def test():
         help_menu = wait_for("WFM Help menu", lambda: ocr_target("Help", "guest-file-manager.png"), 40)
     tap(help_menu)
     time.sleep(.6)
-    about = ocr_target("About", "guest-file-manager-menu.png")
+    about = ocr_target("About", "guest-file-manager-menu.png", below=help_menu)
     if about is None:
-        # The bundled release also has About in its Windows window/system menu.
-        # Escape closes the Help menu without sending Android Back to the drawer.
-        adb("shell", "input", "keyevent", "KEYCODE_ESCAPE")
-        adb("shell", "input", "keycombination", "KEYCODE_ALT_LEFT", "KEYCODE_SPACE")
-        about = wait_for("WFM system-menu About", lambda: ocr_target("About", "guest-file-manager-menu.png"))
+        region = OUT / "guest-help-region-ocr.txt"
+        print("::notice::WFM Help region: " + " ".join(region.read_text().split())[:600], flush=True)
+        raise RuntimeError("A standalone File Manager About item was not found below WFM Help")
     tap(about)
     time.sleep(1)
     capture = subprocess.run([sys.executable, "tools/capture_arm64_file_manager_about.py", str(OUT)],
