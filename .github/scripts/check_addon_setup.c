@@ -1,5 +1,4 @@
 /* Open the optional upstream setup prompt and cancel without downloading. */
-#define UNICODE
 #define _UNICODE
 #include <wchar.h>
 #include "win_dialog_evidence.h"

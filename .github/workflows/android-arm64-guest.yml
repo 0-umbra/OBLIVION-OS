@@ -1,0 +1,75 @@
+name: File Manager About in ARM64 Android
+on:
+  push:
+    branches: ['arena/**']
+    paths:
+      - '.github/workflows/android-arm64-guest.yml'
+      - '.github/scripts/test_arm64_guest_about.py'
+      - 'tools/capture_arm64_file_manager_about.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    uses: ./.github/workflows/android.yml
+  guest-about:
+    needs: apk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+      - name: Prepare the disposable native ARM64 Android host
+        run: |
+          test "$(uname -m)" = aarch64
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends adb tesseract-ocr
+          python3 -m pip install --user Pillow
+          if ! grep -qw binder /proc/filesystems; then sudo modprobe binder_linux devices=binder,hwbinder,vndbinder; fi
+          grep -qw binder /proc/filesystems
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          # Keep adb on loopback. This is a fresh Android instance with no host data mounts.
+          image=redroid/redroid:13.0.0_64only-latest
+          docker pull --platform linux/arm64 "$image"
+          image_id=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          printf 'Android image: %s\nHost architecture: %s\n' "$image_id" "$(uname -m)" | tee "$RUNNER_TEMP/arm64-evidence/host.txt"
+          docker run -d --name oblivion-android --privileged --platform linux/arm64 \
+            -p 127.0.0.1:5555:5555 "$image_id" androidboot.use_memfd=1 \
+            androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=240 \
+            androidboot.redroid_gpu_mode=guest
+          export ANDROID_SERIAL=127.0.0.1:5555
+          echo "ANDROID_SERIAL=$ANDROID_SERIAL" >> "$GITHUB_ENV"
+          for attempt in $(seq 1 60); do
+            adb connect "$ANDROID_SERIAL" || true
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' oblivion-android)" != true ]; then break; fi
+            sleep 2
+          done
+          if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]; then
+            echo '::error::Native ARM64 Android did not boot; the File Manager dialog was not tested.'
+            exit 1
+          fi
+          test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = arm64-v8a
+      - name: Launch the real Android container and verify its Windows dialog
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          adb install -g "$apk"
+          python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence"
+          cat "$RUNNER_TEMP/arm64-evidence/file-manager-about-android-arm64.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect runtime diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          docker logs --tail 150 oblivion-android > "$RUNNER_TEMP/arm64-evidence/android-host.log" 2>&1 || true
+          if [ -n "${ANDROID_SERIAL:-}" ]; then
+            timeout 10 adb logcat -d -t 400 > "$RUNNER_TEMP/arm64-evidence/android-runtime.log" 2>&1 || true
+          fi
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: file-manager-android-arm64-evidence
+          path: ${{ runner.temp }}/arm64-evidence/
