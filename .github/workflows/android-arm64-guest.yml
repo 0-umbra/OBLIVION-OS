@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/android-arm64-guest.yml'
       - '.github/scripts/test_arm64_guest_about.py'
+      - 'guest/wfm/**'
+      - 'app/src/main/assets/file-explorer/**'
       - '.github/scripts/check_file_explorer_about.c'
       - '.github/scripts/win_dialog_evidence.h'
       - 'tools/capture_arm64_file_manager_about.py'
@@ -27,10 +29,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
           x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -DOBLIVION_ANDROID_GUEST \
             .github/scripts/check_file_explorer_about.c -o "$RUNNER_TEMP/check-about.exe" -lgdi32
+          x86_64-w64-mingw32-gcc -O2 -DUNICODE -D_UNICODE -DWINVER=0x0600 -DOBLIVION_ANDROID_GUEST \
+            -Iguest/wfm/include guest/wfm/tests/test_file_ops.c guest/wfm/src/safe_ops.c \
+            guest/wfm/src/open_document.c -o "$RUNNER_TEMP/test-file-ops.exe" -lshlwapi -lole32 -lgdi32
       - uses: actions/upload-artifact@v4
         with:
           name: wfm-win32-probe
-          path: ${{ runner.temp }}/check-about.exe
+          path: |
+            ${{ runner.temp }}/check-about.exe
+            ${{ runner.temp }}/test-file-ops.exe
           if-no-files-found: error
   guest-about:
     needs: [apk, guest-probe]
@@ -92,7 +99,7 @@ jobs:
         run: |
           apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
           adb install -g "$apk"
-          python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/probe/check-about.exe"
+          python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/probe/check-about.exe" "$RUNNER_TEMP/probe/test-file-ops.exe"
       - name: Collect runtime diagnostics
         if: always()
         run: |

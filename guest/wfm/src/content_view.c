@@ -617,11 +617,10 @@ static DWORD WINAPI searchTask(void* param) {
 }
 
 void searchFor(wchar_t* keyword) {
-    if (!*keyword || wcslen(keyword) >= MAX_PATH) { free(keyword); return; }
+    if (!*keyword || wcslen(keyword) >= MAX_PATH) return;
     if (searchData != NULL) {
         InterlockedExchange(&searchData->active, FALSE);
         searchData->canceled = true;
-        free(keyword);
         return;
     }
 
@@ -634,8 +633,13 @@ void searchFor(wchar_t* keyword) {
     ListView_InsertColumn(hwndContentView, COLUMN_PATH_IDX, &column);
     UpdateWindow(hwndContentView);
 
-    searchData = malloc(sizeof(struct SearchData));
-    searchData->keyword = keyword;
+    searchData = calloc(1, sizeof(*searchData));
+    if (!searchData || !(searchData->keyword = wcsdup(keyword))) {
+        free(searchData);
+        searchData = NULL;
+        refreshContentView();
+        return;
+    }
     searchData->active = true;
     searchData->canceled = false;
 

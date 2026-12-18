@@ -153,7 +153,9 @@ static inline void getFileInfo(wchar_t* path, enum FileType type, bool largeIcon
                 }
                 else {
                     wchar_t value[30] = {0};
-                    strToUpper(ext, value);
+                    size_t len = wcslen(ext);
+                    if (len >= sizeof(value) / sizeof(*value)) len = sizeof(value) / sizeof(*value) - 1;
+                    for (size_t i = 0; i < len; ++i) value[i] = towupper(ext[i]);
                     swprintf_s(result->typeName, 80, lc_str.fmt_file, value);
                 }
             }
@@ -167,17 +169,15 @@ static inline void makeDirs(wchar_t* path) {
     if (isPathExists(path)) return;
     wchar_t parentDir[MAX_PATH] = {0};
     getParentDirFromPath(path, parentDir);
+    if (!*parentDir || !wcscmp(path, parentDir)) return;
     if (!isPathExists(parentDir)) makeDirs(parentDir);
     CreateDirectory(path, NULL);
 }
 
 static inline void joinPaths(wchar_t* pathA, wchar_t* pathB, wchar_t* result) {
-    wmemset(result, L'\0', MAX_PATH);
-    int pathLen = wcslen(pathA);
-    wcscpy_s(result, MAX_PATH, pathA);
-
-    if (result[pathLen-1] != L'\\') result[pathLen++] = L'\\';
-    wcscpy_s(result + pathLen, MAX_PATH, pathB);
+    size_t length = wcslen(pathA);
+    if (FAILED(StringCchPrintfW(result, MAX_PATH, L"%ls%ls%ls", pathA,
+                                length && pathA[length - 1] == L'\\' ? L"" : L"\\", pathB))) result[0] = 0;
 }
 
 static inline void joinUnixPaths(char* pathA, char* pathB, char* result) {

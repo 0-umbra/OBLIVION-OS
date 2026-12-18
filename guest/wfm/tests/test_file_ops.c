@@ -1,0 +1,265 @@
+/* Integration tests: run only in a disposable Wine prefix. */
+#include <windows.h>
+#include <commctrl.h>
+#include <windowsx.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <wchar.h>
+#include "safe_ops.h"
+#include "open_document.h"
+#include "resource.h"
+#include "../../../.github/scripts/win_dialog_evidence.h"
+
+static FILE *report;
+static wchar_t root[MAX_PATH], src[MAX_PATH], dst[MAX_PATH];
+
+#define CHECK(condition) do { if (!(condition)) { \
+    fprintf(stderr, "FAIL line %d: %s (Windows error %lu)\n", __LINE__, #condition, GetLastError()); \
+    if (report) { fprintf(report, "FAIL line %d: %s\n", __LINE__, #condition); fflush(report); } \
+    return false; } } while (0)
+
+static void note(const char *line) {
+    puts(line);
+    fflush(stdout);
+    if (report) { fprintf(report, "%s\n", line); fflush(report); }
+}
+
+static void path(wchar_t *out, const wchar_t *base, const wchar_t *leaf) {
+    swprintf(out, MAX_PATH, L"%ls\\%ls", base, leaf);
+}
+
+static bool exists(const wchar_t *path) {
+    return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static bool write_text(const wchar_t *path, const char *text) {
+    FILE *file = _wfopen(path, L"wb");
+    if (!file) return false;
+    fputs(text, file);
+    return fclose(file) == 0;
+}
+
+static bool equals(const wchar_t *path, const char *expected) {
+    FILE *file = _wfopen(path, L"rb");
+    if (!file) return false;
+    char bytes[100] = {0};
+    size_t size = fread(bytes, 1, sizeof(bytes), file);
+    fclose(file);
+    return size == strlen(expected) && !memcmp(expected, bytes, size);
+}
+
+static bool create_fixture(void) {
+    wchar_t tmp[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH, tmp));
+    CHECK(GetTempFileNameW(tmp, L"owf", 0, root));
+    CHECK(DeleteFileW(root));
+    CHECK(CreateDirectoryW(root, NULL));
+    path(src, root, L"source");
+    path(dst, root, L"target");
+    CHECK(CreateDirectoryW(src, NULL) && CreateDirectoryW(dst, NULL));
+    return true;
+}
+
+static bool file_ops(void) {
+    wchar_t from[MAX_PATH], to[MAX_PATH], renamed[MAX_PATH], child[MAX_PATH], directory[MAX_PATH];
+    path(from, src, L"source text.txt");
+    path(to, dst, L"source text.txt");
+    CHECK(write_text(from, "new"));
+    CHECK(!transfer_item(from, to, false, false, NULL));
+    CHECK(equals(from, "new") && equals(to, "new"));
+    CHECK(write_text(to, "existing"));
+    CHECK(transfer_item(from, to, true, false, NULL) == ERROR_ALREADY_EXISTS);
+    CHECK(equals(from, "new") && equals(to, "existing"));
+    path(renamed, dst, L"source text (2).txt");
+    volatile LONG cancel = 1;
+    CHECK(transfer_item(from, renamed, true, false, &cancel) == ERROR_CANCELLED);
+    CHECK(exists(from) && !exists(renamed));
+    CHECK(!transfer_item(from, renamed, false, false, NULL));
+    CHECK(equals(renamed, "new") && equals(to, "existing"));
+    CHECK(!transfer_item(from, to, true, true, NULL));
+    CHECK(!exists(from) && equals(to, "new"));
+    note("PASS: file copy, cut/move, no silent overwrite, keep-both target, replace, cancellation");
+    CHECK(safe_leaf_name(L"good name.pdf") && !safe_leaf_name(L"..") && !safe_leaf_name(L"CON.txt") &&
+          !safe_leaf_name(L"../escape.txt") && !safe_leaf_name(L"bad:name.txt"));
+    path(directory, src, L"folder");
+    CHECK(CreateDirectoryW(directory, NULL));
+    path(child, directory, L"descendant");
+    CHECK(CreateDirectoryW(child, NULL));
+    path(renamed, child, L"invalid");
+    CHECK(transfer_item(directory, renamed, true, false, NULL) == ERROR_INVALID_PARAMETER);
+    CHECK(!exists(renamed) && exists(directory));
+    path(from, child, L"document.txt");
+    CHECK(write_text(from, "nested"));
+    path(to, dst, L"folder");
+    CHECK(!transfer_item(directory, to, false, false, NULL));
+    path(renamed, dst, L"folder moved");
+    CHECK(!transfer_item(directory, renamed, true, false, NULL));
+    CHECK(!exists(directory) && exists(renamed));
+    path(child, renamed, L"descendant");
+    path(from, child, L"document.txt");
+    CHECK(equals(from, "nested"));
+    path(to, child, L"renamed.txt");
+    CHECK(MoveFileW(from, to) && !exists(from) && equals(to, "nested"));
+    CHECK(!remove_item(renamed, NULL) && !exists(renamed));
+    note("PASS: nested directory copy and move, descendant rejection, rename, recursive delete");
+    return true;
+}
+
+static bool create_pdf(const wchar_t *name) {
+    FILE *file = _wfopen(name, L"wb");
+    if (!file) return false;
+    const char *objects[] = {
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>",
+        "<< /Length 0 >>\nstream\nendstream"
+    };
+    long offsets[4];
+    fputs("%PDF-1.4\n", file);
+    for (int i = 0; i < 4; i++) { offsets[i] = ftell(file); fprintf(file, "%d 0 obj\n%s\nendobj\n", i + 1, objects[i]); }
+    long start = ftell(file);
+    fprintf(file, "xref\n0 5\n0000000000 65535 f \n");
+    for (int i = 0; i < 4; i++) fprintf(file, "%010ld 00000 n \n", offsets[i]);
+    fprintf(file, "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", start);
+    return fclose(file) == 0;
+}
+
+struct Match { const wchar_t *className; const wchar_t *title; DWORD pid; HWND hwnd; };
+
+static BOOL CALLBACK find_window(HWND hwnd, LPARAM lParam) {
+    struct Match *m = (struct Match *)lParam;
+    DWORD pid = 0;
+    WCHAR name[100], title[250];
+    GetWindowThreadProcessId(hwnd, &pid);
+    if ((m->pid && m->pid != pid) || !IsWindowVisible(hwnd)) return TRUE;
+    GetClassNameW(hwnd, name, 100);
+    GetWindowTextW(hwnd, title, 250);
+    if ((m->className && wcscmp(name, m->className)) || (m->title && !wcsstr(title, m->title))) return TRUE;
+    m->hwnd = hwnd;
+    return FALSE;
+}
+
+static HWND wait_window(const wchar_t *className, const wchar_t *title, DWORD pid) {
+    struct Match m = {className, title, pid, NULL};
+    for (int i = 0; i < 160 && !m.hwnd; i++) { EnumWindows(find_window, (LPARAM)&m); if (!m.hwnd) Sleep(75); }
+    return m.hwnd;
+}
+
+static bool launch(const wchar_t *exe, const wchar_t *option, const wchar_t *value, PROCESS_INFORMATION *process) {
+    wchar_t command[2 * MAX_PATH + 32];
+    if (swprintf(command, sizeof(command)/sizeof(*command), L"\"%ls\" %ls \"%ls\"", exe, option, value) < 0) return false;
+    STARTUPINFOW startup = {.cb = sizeof(startup)};
+    return CreateProcessW(exe, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, process);
+}
+
+static bool has_open_warning(HWND dialog) {
+    HWND child = NULL;
+    wchar_t text[512];
+    while ((child = FindWindowExW(dialog, child, L"Static", NULL))) {
+        SendMessageW(child, WM_GETTEXT, 512, (LPARAM)text);
+        if (wcsstr(text, L"No Windows app is associated") && wcsstr(text, L"sample document.pdf")) return true;
+    }
+    return false;
+}
+
+static bool exercise_windows(void) {
+    const wchar_t *exe = L"oblivion-wfm.exe";
+    wchar_t pdf[MAX_PATH], text[MAX_PATH], unknown[MAX_PATH];
+    path(pdf, src, L"sample document.pdf");
+    path(text, src, L"oblivion-known-good.txt");
+    path(unknown, src, L"name.unknown-oblivion-test-extension-long-enough-to-exceed-the-original-fixed-buffer");
+    CHECK(create_pdf(pdf) && write_text(text, "OBLIVION OS text fixture") && write_text(unknown, "unknown"));
+    PROCESS_INFORMATION first, second, opener;
+    CHECK(launch(exe, L"", src, &first));
+    HWND a = wait_window(L"WFM-MainWnd", L"source", first.dwProcessId);
+    CHECK(a);
+    HWND list = FindWindowExW(a, NULL, WC_LISTVIEWW, NULL);
+    CHECK(list && SendMessageW(list, LVM_GETITEMCOUNT, 0, 0) == 3);
+    SendMessageW(a, WM_COMMAND, ID_EDIT_SELECT_ALL, 0);
+    CHECK(SendMessageW(list, LVM_GETSELECTEDCOUNT, 0, 0) == 3);
+    SendMessageW(list, WM_KEYDOWN, VK_ESCAPE, 0);
+    CHECK(SendMessageW(list, LVM_GETSELECTEDCOUNT, 0, 0) == 0);
+    note("PASS: File Manager navigation, long-extension listing, Select All and deselection");
+
+    SetForegroundWindow(a);
+    HWND header = (HWND)SendMessageW(list, LVM_GETHEADER, 0, 0);
+    RECT box, heading;
+    CHECK(GetWindowRect(list, &box) && GetWindowRect(header, &heading));
+    int y = heading.bottom - box.top + 8;
+    SetCursorPos(box.left + 45, box.top + y);
+    PostMessageW(list, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(45, y));
+    PostMessageW(list, WM_RBUTTONUP, 0, MAKELPARAM(45, y));
+    HWND menu = wait_window(L"#32768", NULL, first.dwProcessId);
+    CHECK(menu);
+    Sleep(250);
+    CHECK(save_dialog(menu, "wfm-file-context.bmp"));
+    PostMessageW(menu, WM_KEYDOWN, VK_ESCAPE, 0);
+    Sleep(300);
+
+    CHECK(launch(exe, L"--open", text, &opener));
+    HWND notepad = wait_window(NULL, L"oblivion-known-good", 0);
+    CHECK(notepad);
+    CHECK(WaitForSingleObject(opener.hProcess, 4000) == WAIT_OBJECT_0);
+    DWORD status;
+    CHECK(GetExitCodeProcess(opener.hProcess, &status) && status == 0);
+    CloseHandle(opener.hThread);
+    CloseHandle(opener.hProcess);
+    note("PASS: an actual text document opened in a Windows app");
+    CHECK(open_guest_document(unknown) == ERROR_NO_ASSOCIATION);
+    CHECK(launch(exe, L"--open", pdf, &opener));
+    HWND dialog = wait_window(L"#32770", L"OBLIVION OS File Manager", opener.dwProcessId);
+    CHECK(dialog && has_open_warning(dialog));
+    Sleep(200);
+    CHECK(save_dialog(dialog, "wfm-pdf-no-handler.bmp"));
+    PostMessageW(dialog, WM_COMMAND, IDOK, 0);
+    CHECK(WaitForSingleObject(opener.hProcess, 4000) == WAIT_OBJECT_0);
+    CHECK(GetExitCodeProcess(opener.hProcess, &status) && status == 1);
+    CloseHandle(opener.hThread);
+    CloseHandle(opener.hProcess);
+    CHECK(IsWindow(a) && IsWindow(notepad) && exists(pdf));
+    note("PASS: representative PDF and unknown type are unsupported; file and other Windows apps survived");
+
+    CHECK(launch(exe, L"", dst, &second));
+    HWND b = wait_window(L"WFM-MainWnd", L"target", second.dwProcessId);
+    CHECK(b && IsWindow(a));
+    PostMessageW(a, WM_CLOSE, 0, 0);
+    CHECK(WaitForSingleObject(first.hProcess, 5000) == WAIT_OBJECT_0 && IsWindow(b) && IsWindow(notepad));
+    CloseHandle(first.hThread);
+    CloseHandle(first.hProcess);
+    CHECK(launch(exe, L"", src, &first));
+    a = wait_window(L"WFM-MainWnd", L"source", first.dwProcessId);
+    CHECK(a && IsWindow(b));
+    PostMessageW(b, WM_CLOSE, 0, 0);
+    CHECK(WaitForSingleObject(second.hProcess, 5000) == WAIT_OBJECT_0 && IsWindow(a));
+    CloseHandle(second.hThread);
+    CloseHandle(second.hProcess);
+    SetForegroundWindow(a);
+    Sleep(250);
+    CHECK(save_dialog(a, "wfm-after-reopen.bmp"));
+    PostMessageW(a, WM_CLOSE, 0, 0);
+    CHECK(WaitForSingleObject(first.hProcess, 5000) == WAIT_OBJECT_0 && IsWindow(notepad));
+    CloseHandle(first.hThread);
+    CloseHandle(first.hProcess);
+    note("PASS: repeated Explorer launches, concurrent windows and Explorer close isolated from other Windows apps");
+#ifndef OBLIVION_ANDROID_GUEST
+    PostMessageW(notepad, WM_CLOSE, 0, 0);
+#endif
+    return true;
+}
+
+int main(void) {
+#ifdef OBLIVION_ANDROID_GUEST
+    report = fopen("C:\\windows\\wfm-ops-report.txt", "wb");
+    if (!report) return 2;
+#endif
+    HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    bool success = create_fixture() && file_ops() && exercise_windows();
+    if (success) note("PASS: guest file management suite complete");
+    if (report) fclose(report);
+    if (SUCCEEDED(com)) CoUninitialize();
+#ifdef OBLIVION_ANDROID_GUEST
+    if (success) Sleep(90000);
+#endif
+    return success ? 0 : 1;
+}

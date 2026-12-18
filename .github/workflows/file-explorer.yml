@@ -6,6 +6,8 @@ on:
       - 'app/src/main/assets/file-explorer/**'
       - 'app/src/main/assets/rootfs_patches.tzst'
       - 'tools/brand_file_explorer.py'
+      - 'tools/build_guest_wfm.py'
+      - 'guest/wfm/**'
       - 'app/src/main/assets/wine_startmenu.json'
       - '.github/scripts/check_file_explorer_about.c'
       - '.github/scripts/check_addon_setup.c'
@@ -23,7 +25,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
-          python3 -m pip install --user pefile zstandard Pillow
+          python3 -m pip install --user pefile zstandard Pillow ziglang==0.14.1
+      - name: Verify the shipped Windows executable against its source
+        run: python3 tools/build_guest_wfm.py --zig "$(python3 -c 'import ziglang; from pathlib import Path; print(Path(ziglang.__file__).parent / "zig")')"
       - name: Verify packaging and open the actual Windows About dialog
         env:
           WINEDEBUG: '-all,err+all'
@@ -41,8 +45,10 @@ jobs:
             # Use the arguments from the shipped Start Menu shortcut, not an invented invocation.
             addon_args=$(python3 -c 'import json; menu=json.load(open("app/src/main/assets/wine_startmenu.json")); print(next(i["cmdArgs"] for g in menu for s in g.get("children", []) for i in s.get("children", []) if i.get("path", "").endswith("/winaddons.exe")))')
             export addon_args
+            cp app/src/main/assets/file-explorer/oblivion-wfm.exe "$guest/"
+            make -C guest/wfm OUT="$guest" "$guest/test-file-ops.exe"
             cd "$guest"
-            timeout 90s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe && wine ./check-addon.exe "$addon_args"'
+            timeout 120s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe && wine ./check-addon.exe "$addon_args" && wine ./test-file-ops.exe'
           )
           # Expose both success and failure evidence in the job summary.
           export -f verify
@@ -56,6 +62,7 @@ jobs:
               echo "::error::${line//%/%25}"
             done
           fi
+          grep '^PASS:' "$log" | while IFS= read -r line; do echo "::notice::$line"; done || true
           exit "$status"
       - name: Package dialog screenshots
         if: always()

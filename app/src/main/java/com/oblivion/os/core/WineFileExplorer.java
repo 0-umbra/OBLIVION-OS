@@ -18,7 +18,8 @@ import java.security.NoSuchAlgorithmException;
 public final class WineFileExplorer {
     public static final String MANAGED_NAME = "oblivion-wfm.exe";
     public static final String LEGACY_NAME = "wfm.exe";
-    private static final String MANAGED_SHA = "9974715d0c1f8ecf7497731130248c6be900673f35db31ed34ad66760ed8b538";
+    private static final String MANAGED_SHA = "96bd48a47b705acabb1c035271767982e688cbd9c3e2d7d8a5f0f08ea144e352";
+    private static final String FIRST_MANAGED_SHA = "9974715d0c1f8ecf7497731130248c6be900673f35db31ed34ad66760ed8b538";
     private static final int STOCK_SIZE = 308736;
     private static final String STOCK_SHA = "334e8c401e361b57416b108426f355c0d17dd2fde04f0e4af25a0d4667d21eb2";
     private static final String BRANDED_SHA = "43fd0431ba4262f8450fd8801a62eb6011b8cf44234770137b4f10e16803eac2";
@@ -54,11 +55,14 @@ public final class WineFileExplorer {
         File target = new File(windows, MANAGED_NAME);
         File staged = null;
         try {
-            if (Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                if (!Files.isSymbolicLink(target.toPath()) && target.isFile() && MANAGED_SHA.equals(sha256(target))) {
-                    return MANAGED_NAME;
+            boolean update = Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (update) {
+                if (Files.isSymbolicLink(target.toPath()) || !target.isFile()) {
+                    throw new IOException("Existing managed path is not an app-installed executable");
                 }
-                throw new IOException("Existing managed path contains a different file");
+                String current = sha256(target);
+                if (MANAGED_SHA.equals(current)) return MANAGED_NAME;
+                if (!FIRST_MANAGED_SHA.equals(current)) throw new IOException("Existing managed path contains a different file");
             }
             staged = File.createTempFile("oblivion-wfm-", ".tmp", windows);
             try (InputStream in = context.getAssets().open("file-explorer/" + MANAGED_NAME);
@@ -69,7 +73,10 @@ public final class WineFileExplorer {
             }
             if (!MANAGED_SHA.equals(sha256(staged))) throw new IOException("Managed File Manager checksum mismatch");
             // A same-directory hard link publishes the complete file without replacing a raced-in file.
-            Files.createLink(target.toPath(), staged.toPath());
+            if (update) {
+                if (!FIRST_MANAGED_SHA.equals(sha256(target))) throw new IOException("Managed file changed while staging");
+                Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } else Files.createLink(target.toPath(), staged.toPath());
             return MANAGED_NAME;
         }
         catch (IOException | SecurityException | UnsupportedOperationException error) {

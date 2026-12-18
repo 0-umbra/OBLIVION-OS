@@ -63,6 +63,62 @@ def foreground_guest():
                        for row in out.splitlines()) else None
 
 
+def exit_guest():
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    def exit_action():
+        result = ui_target(f"{PKG}:id/menu_item_exit") or ui_target(text="Exit")
+        if result is None:
+            adb("shell", "input", "swipe", "110", "590", "110", "180", "250")
+        return result
+
+    tap(wait_for("Exit in the Android session menu", exit_action, 25))
+    tap(wait_for("the Android exit confirmation", lambda: ui_target(f"{PKG}:id/BTConfirm")))
+    wait_for("return to the same Android launcher", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"), 45)
+
+
+def file_operations(windows):
+    from PIL import Image
+    from io import BytesIO
+    exit_guest()
+    adb("push", sys.argv[3], "/data/local/tmp/oblivion-file-ops.exe")
+    target = f"{windows}/test-file-ops.exe"
+    adb("shell", "run-as", PKG, "cp", "/data/local/tmp/oblivion-file-ops.exe", target)
+    print(adb("shell", "am", "start", "-n", f"{PKG}/.XServerDisplayActivity",
+              "--ei", "container_id", "1", "--es", "exec_path", target).decode(), flush=True)
+    wait_for("the ARM64 file-operation guest", foreground_guest, 90)
+
+    def report():
+        contents = adb("exec-out", "run-as", PKG, "cat", f"{windows}/wfm-ops-report.txt").decode()
+        if "FAIL" in contents or "suite complete" in contents:
+            return contents
+        return None
+
+    def collect():
+        for name in ("wfm-file-context", "wfm-pdf-no-handler", "wfm-after-reopen"):
+            try:
+                pixels = adb("exec-out", "run-as", PKG, "cat", f"{windows}/{name}.bmp")
+                with Image.open(BytesIO(pixels)) as image:
+                    image.convert("RGB").save(OUT / f"{name}-arm64.png")
+            except (subprocess.SubprocessError, OSError):
+                pass
+        screenshot("arm64-guest-after-file-opening.png")
+
+    try:
+        results = wait_for("the Win32 file-operation results", report, 105)
+        (OUT / "wfm-ops-report.txt").write_text(results)
+        for line in results.splitlines():
+            kind = "notice" if line.startswith("PASS") else "error"
+            print(f"::{kind}::{line}", flush=True)
+        if "FAIL" in results:
+            raise RuntimeError("Win32 file-operation probe failed")
+        assert foreground_guest()
+    finally:
+        collect()
+    exit_guest()
+    print("::notice::Android Exit returned to the launcher after the ARM64 guest file-operation checks", flush=True)
+
+
 def test():
     assert adb("shell", "getprop", "ro.product.cpu.abi").strip() == b"arm64-v8a"
     assert adb("shell", "uname", "-m").strip() == b"aarch64"
@@ -134,6 +190,8 @@ def test():
             print("::notice::Screen OCR: " + lines[:900].replace("%", "%25"), flush=True)
         raise RuntimeError(capture.stdout.strip() or "ARM64 dialog capture did not verify")
     print("::notice::Verified the actual File Manager About inside OBLIVION OS on native ARM64 Android", flush=True)
+    if len(sys.argv) > 3:
+        file_operations(windows)
 
 
 try:

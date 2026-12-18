@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 
@@ -35,7 +36,10 @@ def main():
         run(compiler, "rc", "/Iinclude", "/Ires", f"/fo{out}/resource.o", "res/resource.rc", cwd=SOURCE)
         run("make", "-j2", f"OUT={out}", f"CDIO={out}/libcdio.a", f"CC={compiler} cc -target x86_64-windows-gnu",
             "LDFLAGS=-s", cwd=SOURCE)
-        binary = (out / "oblivion-wfm.exe").read_bytes()
+        binary = bytearray((out / "oblivion-wfm.exe").read_bytes())
+        pe = pefile.PE(data=bytes(binary), fast_load=True)
+        # LLD inserts the wall-clock COFF timestamp. Normalize just this metadata field.
+        struct.pack_into("<I", binary, pe.FILE_HEADER.get_field_absolute_offset("TimeDateStamp"), 0)
         if args.update:
             ASSET.write_bytes(binary)
         elif ASSET.read_bytes() != binary:

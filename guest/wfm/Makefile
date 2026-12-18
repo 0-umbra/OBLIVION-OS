@@ -24,6 +24,6 @@ $(OUT)/oblivion-wfm.exe: $(OBJS) $(OUT)/resource.o $(CDIO)
 	$(CC) $(LDFLAGS) -mwindows -o $@ $^ -lcomctl32 -lgdi32 -lole32 -luuid -lshlwapi
 
 $(OUT)/test-file-ops.exe: tests/test_file_ops.c $(OUT)/safe_ops.o $(OUT)/open_document.o | $(OUT)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lshlwapi -lole32
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $^ -lshlwapi -lole32 -lgdi32
 
 .PHONY: all
