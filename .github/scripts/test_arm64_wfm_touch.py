@@ -52,7 +52,13 @@ def options(lines, text):
         for i in range(len(line)):
             for j in range(i + 1, len(line) + 1):
                 cells = line[i:j]
-                if norm("".join(c[0] for c in cells)) == wanted:
+                observed = "".join(c[0] for c in cells)
+                # The short extension is sometimes rasterized as .tet or .t<t.
+                # The unique fixture basename locates the row; ADB checks the
+                # exact extension and bytes independently.
+                same_fixture = (text.endswith(".txt") and len(cells) == 1
+                                and norm(observed.split(".", 1)[0]) == norm(text[:-4]))
+                if norm(observed) == wanted or same_fixture:
                     _, x, y, _, h = cells[0]
                     yield (x + (cells[-1][1] + cells[-1][3] - x) // 2, y + h // 2)
 
@@ -79,7 +85,7 @@ def hold(point):
 def menu(point, command, label):
     hold(point)
     # For menus shown from a file pane use a menu label beneath the toolbar.
-    tap(locate(command, label=label, region=lambda p: p[1] >= min(point[1] - 110, 130)))
+    tap(locate(command, label=label, region=lambda p: p[1] >= point[1] - 8 and p[0] >= point[0] - 10))
 
 
 def back_to(parent):
@@ -163,7 +169,7 @@ def main():
 
     point = locate("Alpha.txt", label="touch-source")
     hold(point)
-    locate("Select", label="touch-long-press")
+    locate("Select", label="touch-long-press", region=lambda p: p[1] >= point[1] - 8)
     # Tap a blank part of the screen outside this popup, then re-open it.
     tap((point[0] - 65, point[1] + 165))
     time.sleep(.4)
