@@ -80,13 +80,17 @@ def text_is(id, text, timeout=28):
 def choose(id, name):
     print(f"::notice::Wallpaper test: choosing {name} through DocumentsUI", flush=True)
     tap_id(id)
+    def is_document(n):
+        # API 33 DocumentsUI grid rows put the filename, size and date in one description.
+        return n.get("text") in (name, Path(name).stem) or n.get("content-desc", "").startswith(name + ",")
+
     def document(tree):
-        match = node(tree, text=name)
-        return match if match is not None else node(tree, text=Path(name).stem)
+        return next((n for n in tree.iter("node") if is_document(n)), None)
+
     entry = wait_for(lambda tree: next((n for n in (document(tree), node(tree, desc="Show roots"),
                                                    node(tree, desc="Hide roots"), node(tree, text="Downloads"))
                                        if n is not None), None), "document picker")
-    if entry.get("text") not in (name, Path(name).stem):
+    if not is_document(entry):
         if entry.get("content-desc") == "Show roots":
             tap(entry)
         # Tap the text in the drawer, not the Downloads label in the toolbar.
