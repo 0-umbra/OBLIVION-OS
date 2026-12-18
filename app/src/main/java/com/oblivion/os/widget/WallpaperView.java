@@ -63,6 +63,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private boolean posterMatchesSource;
     private boolean videoFailed;
     private boolean videoShown;
+    private boolean videoStarted;
     private boolean registered;
     private int loadGeneration;
     private int videoGeneration;
@@ -302,6 +303,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                             p.setVolume(0f, 0f);
                             scaleVideo(p.getVideoWidth(), p.getVideoHeight());
                             p.start();
+                            videoStarted = true;
                         }
                         catch (RuntimeException failure) { onVideoError("Could not start video"); }
                     });
@@ -354,6 +356,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             surface = null;
         }
         videoShown = false;
+        videoStarted = false;
         poster.setVisibility(VISIBLE);
     }
 
@@ -374,7 +377,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         return true;
     }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
-        if (texture != decoderTexture || player == null || !canPlay()) return;
+        if (texture != decoderTexture || !videoStarted || !canPlay()) return;
         long timestamp = texture.getTimestamp();
         if (timestamp == lastFrameTimestamp) return;
         boolean advancing = lastFrameTimestamp != Long.MIN_VALUE;

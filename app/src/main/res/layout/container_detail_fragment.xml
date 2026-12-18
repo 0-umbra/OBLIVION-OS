@@ -125,80 +125,69 @@
                         android:id="@+id/ETName"
                         android:inputType="textCapSentences" />
 
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/screen_size" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:layout_width="match_parent"
+                        android:id="@+id/SScreenSize"
+                        android:entries="@array/screen_size_entries" />
+
                     <LinearLayout
+                        android:id="@+id/LLCustomScreenSize"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:visibility="gone">
 
                         <LinearLayout
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
                             android:layout_weight="1"
+                            android:layout_height="wrap_content"
                             android:orientation="vertical">
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/screen_size" />
+                                android:text="@string/width" />
 
-                            <Spinner
-                                style="@style/ComboBox"
+                            <EditText
+                                style="@style/EditText"
                                 android:layout_width="match_parent"
-                                android:id="@+id/SScreenSize"
-                                android:entries="@array/screen_size_entries" />
+                                android:id="@+id/ETScreenWidth"
+                                android:inputType="number" />
                         </LinearLayout>
 
-                        <LinearLayout
-                            android:id="@+id/LLCustomScreenSize"
+                        <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:visibility="gone">
+                            android:textStyle="bold"
+                            android:textSize="18sp"
+                            android:layout_gravity="bottom"
+                            android:layout_marginLeft="2dp"
+                            android:layout_marginRight="2dp"
+                            android:layout_marginBottom="4dp"
+                            android:text="x" />
 
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/width" />
-
-                                <EditText
-                                    style="@style/EditText"
-                                    android:layout_width="78dp"
-                                    android:id="@+id/ETScreenWidth"
-                                    android:inputType="number" />
-                            </LinearLayout>
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textStyle="bold"
-                                android:textSize="18dp"
-                                android:layout_gravity="bottom"
-                                android:layout_marginLeft="2dp"
-                                android:layout_marginRight="2dp"
-                                android:layout_marginBottom="4dp"
-                                android:text="x" />
+                                android:text="@string/height" />
 
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/height" />
-
-                                <EditText
-                                    style="@style/EditText"
-                                    android:layout_width="78dp"
-                                    android:id="@+id/ETScreenHeight"
-                                    android:inputType="number" />
-                            </LinearLayout>
+                            <EditText
+                                style="@style/EditText"
+                                android:layout_width="match_parent"
+                                android:id="@+id/ETScreenHeight"
+                                android:inputType="number" />
                         </LinearLayout>
                     </LinearLayout>
 

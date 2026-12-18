@@ -8,6 +8,8 @@ import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -93,7 +95,26 @@ public final class WallpaperMedia {
                 decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB));
             });
         }
-        return decodeSampledImage(input, maxEdge, width, height);
+        int orientation = ExifInterface.ORIENTATION_NORMAL;
+        try (InputStream stream = input.open()) {
+            orientation = new ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, orientation);
+        }
+        catch (IOException ignored) { /* Some supported formats have no EXIF. The decoder still validates the source. */ }
+        boolean swap = orientation >= ExifInterface.ORIENTATION_TRANSPOSE && orientation <= ExifInterface.ORIENTATION_ROTATE_270;
+        Bitmap bitmap = decodeSampledImage(input, maxEdge, swap ? height : width, swap ? width : height);
+        Matrix transform = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: transform.setScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: transform.setRotate(180); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL: transform.setScale(1, -1); break;
+            case ExifInterface.ORIENTATION_TRANSPOSE: transform.setRotate(90); transform.postScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_90: transform.setRotate(90); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE: transform.setRotate(90); transform.postScale(1, -1); break;
+            case ExifInterface.ORIENTATION_ROTATE_270: transform.setRotate(270); break;
+            default: return bitmap;
+        }
+        try { return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), transform, true); }
+        finally { bitmap.recycle(); }
     }
 
     private interface ImageInput { InputStream open() throws IOException; }

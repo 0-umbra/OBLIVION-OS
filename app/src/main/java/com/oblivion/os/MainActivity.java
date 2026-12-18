@@ -186,6 +186,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        updateEditorWidth(newConfig);
         if ((newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) && currentFragment instanceof BaseFileManagerFragment) {
             ((BaseFileManagerFragment)currentFragment).onOrientationChanged();
@@ -335,9 +336,16 @@ public class MainActivity extends AppCompatActivity {
         fragments.executePendingTransactions();
     }
 
+    private void updateEditorWidth(Configuration config) {
+        View rail = findViewById(R.id.LauncherNavRail);
+        if (rail != null) rail.setVisibility(currentFragment instanceof ContainerDetailFragment && config.screenWidthDp < 480
+                ? View.GONE : View.VISIBLE);
+    }
+
     private void syncChrome() {
         currentFragment = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
         if (currentFragment == null) return;
+        updateEditorWidth(getResources().getConfiguration());
         updateRailSelection(rootDestination);
         wallpaperView.setPlaybackAllowed(currentFragment instanceof ContainersFragment || currentFragment instanceof ShortcutsFragment);
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);

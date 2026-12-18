@@ -9,6 +9,7 @@ from statistics import median
 
 from PIL import Image
 
+import json
 import re
 import struct
 import subprocess
@@ -317,16 +318,33 @@ def verify_editor():
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 tap_id(entry)
                 text_is("TVFormTitle", title)
-                wait_for(lambda tree: node(tree, "ETName"), "Essentials name field")
+                name_field = wait_for(lambda tree: node(tree, "ETName"), "Essentials name field")
+                if operation == "create":
+                    created = name_field.get("text")
+                    identifier = int(created.rsplit("-", 1)[1])
+                    saved_name = created
+                else:
+                    assert name_field.get("text") == created, name_field.attrib
+                    tap(name_field)
+                    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+                    adb("shell", "input", "text", "-edited")
+                    saved_name = created + "-edited"
+                    text_is("ETName", saved_name)
+                    adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 screenshot(f"editor_{operation}_{orientation}.png")
                 wine = wait_for(lambda tree: node(tree, text="Wine Configuration"), "pinned Wine tab")
                 tap(wine)
                 tree = wait_for(lambda t: t if node(t, "ETName") is None and node(t, "BTConfirm") is not None else None,
                                 "Wine tab with persistent action dock")
                 assert node(tree, "BTCancel") is not None
-                tap_id("BTCancel")
-                wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "containers after cancel")
-            print(f"::notice::Create and Edit editor navigation/action dock passed in {orientation}", flush=True)
+                tap_id("BTConfirm")
+                row = text_is("TVTitle", saved_name, timeout=60)
+                data = adb("exec-out", "run-as", PKG, "cat", f"files/rootfs/home/xuser-{identifier}/.container")
+                assert json.loads(data)["name"] == saved_name, data
+                if operation == "create":
+                    tap(row)
+                    text_is("TVSelectedName", created)
+            print(f"::notice::Create and Edit persisted from the pinned action dock in {orientation}", flush=True)
     finally:
         adb("shell", "settings", "put", "system", "user_rotation", "1")
         adb("shell", "wm", "size", "1600x720")
@@ -335,8 +353,6 @@ def verify_editor():
 
 def test(files):
     adb("shell", "wm", "size", "1600x720")
-    verify_android_about()
-    verify_editor()
     adb("shell", "mkdir", "-p", "/sdcard/Download")
     for local, name in zip(files[:3], NAMES[:3]):
         publish_fixture(local, name)
@@ -421,6 +437,9 @@ def test(files):
     text_is("TVWallpaperBlurValue", "0%")
     assert b"Process: " + PKG.encode() + b"," not in adb("logcat", "-b", "crash", "-d")
     print("::notice::Missing private video and default reset passed", flush=True)
+    verify_android_about()
+    tap_id("RailContainers")
+    verify_editor()
 
 
 with tempfile.TemporaryDirectory(prefix="oblivion-wallpaper-fixtures-") as directory:

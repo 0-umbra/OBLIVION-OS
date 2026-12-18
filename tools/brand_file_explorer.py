@@ -52,7 +52,7 @@ def brand(source):
                      section.Misc_VirtualSize + len(payload))
 
     # Redirect only the RIP-relative LEAs initializing the display name and the
-    # English/Portuguese/Russian About credits. Do not touch registry keys or behavior.
+    # English/Portuguese/Russian About version and integration credits. Do not touch registry keys or behavior.
     for opcode, old, new in [(0x206F, 0xF5F8, strings), (0x1D39, 0xEF94, strings + len(name)),
                              (0x2855, 0xE04C, strings + len(name)), (0x2BA6, 0xE7C6, strings + len(name)),
                              (0x1D23, 0xEF7C, version), (0x283F, 0xE036, version),
