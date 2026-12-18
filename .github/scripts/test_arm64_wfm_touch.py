@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Exercise WFM via Android touchscreen events and verify actual disposable guest files.
+
+OCR only locates visible touch targets. File assertions independently read drive_c
+as the app user. No Win32 messages are injected by this test.
+"""
+import csv
+import io
+import re
+import subprocess
+import tempfile
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from PIL import Image
+from test_arm64_guest_about import PKG, OUT, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, wait_for
+
+FIRST = b"alpha\r\nunchanged\x00bytes\xff"
+SECOND = b"bravo\nother bytes\x01"
+LABEL = "TouchFixture"
+
+
+def notice(msg):
+    print(f"::notice::{msg}", flush=True)
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9:]", "", s.lower())
+
+
+def scan(label="current"):
+    original = Image.open(io.BytesIO(screenshot(label + ".png"))).convert("RGB")
+    enlarged = original.resize((original.width * 3, original.height * 3))
+    data = io.BytesIO()
+    enlarged.save(data, "PNG")
+    raw = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"],
+                                  input=data.getvalue(), stderr=subprocess.DEVNULL, timeout=15).decode()
+    (OUT / (label + ".tsv")).write_text(raw)
+    groups = defaultdict(list)
+    for row in csv.DictReader(io.StringIO(raw), delimiter="\t"):
+        if not row.get("text", "").strip():
+            continue
+        line = tuple(row[k] for k in ("block_num", "par_num", "line_num"))
+        groups[line].append((row["text"], *(int(row[k]) // 3 for k in ("left", "top", "width", "height"))))
+    return groups.values()
+
+
+def options(lines, text):
+    wanted = norm(text)
+    for line in lines:
+        for i in range(len(line)):
+            for j in range(i + 1, len(line) + 1):
+                cells = line[i:j]
+                if norm("".join(c[0] for c in cells)) == wanted:
+                    _, x, y, _, h = cells[0]
+                    yield (x + (cells[-1][1] + cells[-1][3] - x) // 2, y + h // 2)
+
+
+def locate(text, *, label="current", region=lambda p: True, last=False, timeout=20):
+    def lookup():
+        matches = sorted((p for p in options(scan(label), text) if region(p)), key=lambda p: (p[1], p[0]))
+        return matches[-1 if last else 0] if matches else None
+    point = wait_for(f"visible guest label {text!r} ({label})", lookup, timeout)
+    print(f"{label}: {text} -> {point}", flush=True)
+    return point
+
+
+def hold(point):
+    x, y = map(str, point)
+    adb("shell", "input", "touchscreen", "swipe", x, y, x, y, "1400")
+
+
+def menu(point, command, label):
+    hold(point)
+    # For menus shown from a file pane use a menu label beneath the toolbar.
+    tap(locate(command, label=label, region=lambda p: p[1] >= min(point[1] - 110, 130)))
+
+
+def back_to(parent):
+    # Breadcrumb text also occurs in the title, tree or search field. The last
+    # label above the list header in the address bar is the clickable crumb.
+    name = locate("Name")
+    tap(locate(parent, label="breadcrumb-" + parent, last=True,
+               region=lambda p: 0 < name[1] - p[1] < 45 and p[0] < name[0] + 260))
+
+
+def folder(name):
+    point = locate(name, label="folder-" + name, last=True)
+    menu(point, "Open", "open-" + name)
+
+
+def verify(path, data):
+    def check():
+        if data is None:
+            return True if adb("exec-out", "run-as", PKG, "sh", "-c", f"'test ! -e {path} && echo absent'").strip() == b"absent" else None
+        return True if adb("exec-out", "run-as", PKG, "cat", path) == data else None
+    wait_for(f"expected guest bytes at {path}" if data is not None else f"absence of {path}", check, 15)
+
+
+def open_drawer_wfm():
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(wait_for("File Explorer drawer action", lambda: ui_target(f"{PKG}:id/menu_item_file_explorer"), 25))
+    locate("Name", label="drawer-wfm", timeout=45)
+
+
+def main():
+    base = create_container() + "/" + LABEL
+    source, copied, moved = (base + "/" + part for part in ("Source", "Copied", "Moved"))
+    adb("shell", "run-as", PKG, "mkdir", "-p", source, copied, moved)
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, bytes_ in (("Alpha.txt", FIRST), ("Bravo.txt", SECOND)):
+            local = Path(tmp) / name
+            local.write_bytes(bytes_)
+            remote = "/data/local/tmp/oblivion-" + name
+            adb("push", str(local), remote)
+            adb("shell", "run-as", PKG, "cp", remote, source + "/" + name)
+    tap(wait_for("the selected container launch", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch")))
+    wait_for("guest desktop", foreground_guest, 80)
+    time.sleep(8)
+    open_drawer_wfm()
+    # WFM initially lists drives at Computer; C: is a real folder in this guest.
+    drive = locate("C:", label="guest-drives", last=True)
+    menu(drive, "Open", "open-c-drive")
+    folder(LABEL)
+    folder("Source")
+
+    point = locate("Alpha.txt", label="touch-source")
+    hold(point)
+    locate("Select", label="touch-long-press")
+    # Tap a blank part of the screen outside this popup, then re-open it.
+    tap((point[0] - 65, point[1] + 165))
+    time.sleep(.4)
+    assert not list(options(scan("touch-dismissed"), "Clear Selection")), "context menu did not dismiss"
+    notice("Touch long-press opened the actual context menu; outside touch dismissed it")
+    menu(locate("Alpha.txt"), "Select", "touch-select")
+    tap(locate("Bravo.txt", label="touch-add-selection"))
+    locate("2 selected", label="touch-two-selected")
+    menu(locate("Alpha.txt"), "Copy", "touch-multi-copy")
+    back_to(LABEL)
+    folder("Copied")
+    heading = locate("Name")
+    menu((heading[0] + 45, heading[1] + 65), "Paste", "touch-copy-paste")
+    for path in (source, copied):
+        verify(path + "/Alpha.txt", FIRST)
+        verify(path + "/Bravo.txt", SECOND)
+    screenshot("touch-copied.png")
+    notice("Touch selected two items and copied both between guest folders with identical bytes")
+
+    menu(locate("Alpha.txt"), "Cut", "touch-cut")
+    verify(copied + "/Alpha.txt", FIRST)
+    back_to(LABEL)
+    folder("Moved")
+    heading = locate("Name")
+    menu((heading[0] + 45, heading[1] + 65), "Paste", "touch-move-paste")
+    verify(moved + "/Alpha.txt", FIRST)
+    verify(copied + "/Alpha.txt", None)
+    verify(copied + "/Bravo.txt", SECOND)
+    screenshot("touch-moved.png")
+    notice("Touch cut/paste moved the guest file and preserved its bytes")
+
+    menu(locate("Alpha.txt"), "Rename", "touch-rename-menu")
+    locate("New name", label="touch-rename-dialog")
+    adb("shell", "input", "text", "Renamed")
+    tap(locate("OK", label="touch-rename-submit"))
+    verify(moved + "/Renamed.txt", FIRST)
+    verify(moved + "/Alpha.txt", None)
+    screenshot("touch-renamed.png")
+    notice("Touch selected Rename; fixture bytes and its .txt extension were preserved")
+
+    menu(locate("Renamed.txt"), "Delete", "touch-delete-menu")
+    locate("Confirm deletion", label="touch-delete-confirmation")
+    verify(moved + "/Renamed.txt", FIRST)
+    tap(locate("Yes", label="touch-delete-confirmation"))
+    verify(moved + "/Renamed.txt", None)
+    verify(source + "/Alpha.txt", FIRST)
+    verify(source + "/Bravo.txt", SECOND)
+    assert foreground_guest(), "guest stopped during touch operations"
+    screenshot("touch-after-delete.png")
+    notice("Touch confirmed deletion; only the intended guest file was removed")
+    exit_guest()
+    screenshot("touch-android-exit.png")
+    notice("Android Exit returned the touch test to the same launcher")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        screenshot("touch-failure.png")
+        print(f"::error::Touch verification: {error}", flush=True)
+        raise
+    finally:
+        (OUT / "touch-logcat.txt").write_bytes(adb("logcat", "-d", "-t", "1500"))

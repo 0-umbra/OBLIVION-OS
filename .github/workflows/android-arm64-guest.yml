@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/android-arm64-guest.yml'
       - '.github/scripts/test_arm64_guest_about.py'
+      - '.github/scripts/test_arm64_wfm_touch.py'
       - '.github/scripts/prepare_arm64_android.sh'
       - 'guest/wfm/**'
       - 'app/src/main/assets/file-explorer/**'
@@ -40,6 +41,32 @@ jobs:
             ${{ runner.temp }}/check-about.exe
             ${{ runner.temp }}/test-file-ops.exe
           if-no-files-found: error
+  guest-touch:
+    needs: apk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+      - name: Prepare the disposable native ARM64 Android host
+        run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Touchscreen interactions with the real Windows File Manager
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          adb install -g "$apk"
+          set -o pipefail
+          python3 .github/scripts/test_arm64_wfm_touch.py "$RUNNER_TEMP/arm64-evidence" 2>&1 | tee "$RUNNER_TEMP/arm64-evidence/touch-run.log"
+      - name: Stop the disposable Android host
+        if: always()
+        run: docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: file-manager-android-arm64-touch
+          path: ${{ runner.temp }}/arm64-evidence/
   guest-about:
     needs: [apk, guest-probe]
     runs-on: ubuntu-24.04-arm
