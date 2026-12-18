@@ -130,6 +130,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     public void setPlaybackAllowed(boolean allowed) {
         if (allowed == playbackAllowed) return;
         playbackAllowed = allowed;
+        if (allowed) retryPlayback();
         updateVisibility();
     }
 
@@ -308,7 +309,6 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                         catch (RuntimeException failure) { onVideoError("Could not start video"); }
                     });
                     loaded.prepareAsync();
-
                 }
                 catch (RuntimeException failure) { onVideoError("Could not prepare video surface"); }
             });
@@ -412,11 +412,27 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     }
     @Override protected void onWindowVisibilityChanged(int visibility) { super.onWindowVisibilityChanged(visibility); updateVisibility(); }
     @Override public void onVisibilityAggregated(boolean visible) { super.onVisibilityAggregated(visible); updateVisibility(); }
-    @Override public void onWindowFocusChanged(boolean hasFocus) { super.onWindowFocusChanged(hasFocus); updateVisibility(); }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && playbackAllowed) retryPlayback();
+        updateVisibility();
+    }
+
+    private void retryPlayback() {
+        videoFailed = false;
+        if (staticFallback) {
+            // Memory fallback applies to the previous playback interval, not the saved source.
+            staticFallback = false;
+            clearPoster();
+        }
+    }
     @Override public void onConfigurationChanged(Configuration config) { super.onConfigurationChanged(config); }
     @Override public void onLowMemory() { onTrimMemory(TRIM_MEMORY_RUNNING_CRITICAL); }
     @Override public void onTrimMemory(int level) {
-        if (level == TRIM_MEMORY_UI_HIDDEN || level < TRIM_MEMORY_RUNNING_LOW) return;
+        // Hidden views already release their decoder and poster. Ignore later cached-process
+        // trim levels rather than pinning this view to a still when the launcher resumes.
+        if (level < TRIM_MEMORY_RUNNING_LOW || !visible() || !hasWindowFocus()) return;
+        if (level >= TRIM_MEMORY_UI_HIDDEN) return;
         if (!staticFallback) {
             staticFallback = true;
             boolean hadVideo = video != null;

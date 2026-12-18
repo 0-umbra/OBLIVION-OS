@@ -238,13 +238,16 @@ def video_changes(label):
     # The fixture's center bar alternates blue/yellow; the two outer bars are
     # static. Read actual compositor pixels, not timestamps or decoder logs.
     phases = []
+    observed = set()
     end = time.monotonic() + 14
     while time.monotonic() < end:
         data, frame = capture()
         x, y = frame.width // 2, frame.height * 53 // 100
         r, g, b = [median(pixel[i] for pixel in frame.crop((x - 8, y - 8, x + 8, y + 8)).getdata())
                    for i in range(3)]
-        phase = "blue" if b - r > 20 else "yellow" if r - b > 75 and g - b > 55 else None
+        observed.add((r, g, b))
+        # Home adds a translucent launcher scrim on top of the dim overlay.
+        phase = "blue" if b - r > 12 else "yellow" if r - b > 30 and g - b > 18 else None
         if phase and (not phases or phase != phases[-1]):
             phases.append(phase)
             evidence = OUT / "motion"
@@ -254,7 +257,10 @@ def video_changes(label):
                 print(f"::notice::{label} composited video frames: {' → '.join(phases)}", flush=True)
                 return
         time.sleep(.18)
-    raise AssertionError(f"{label}: expected four alternating displayed frames, saw {phases}")
+    pid = adb("shell", "pidof", PKG).decode().strip()
+    events = adb("logcat", "-d", "--pid", pid, "-s", "OBLIVION-Wallpaper:D").decode().splitlines()[-10:]
+    raise AssertionError(f"{label}: expected four alternating displayed frames, saw {phases}; "
+                         f"RGB samples {sorted(observed)[:24]}; frame log {events}")
 
 
 def compare_sharp_image(original):
@@ -413,12 +419,14 @@ def test(files):
     assert adb("exec-out", "run-as", PKG, "cat", stored) == files[3].read_bytes()
     adb("shell", "rm", f"/sdcard/Download/{NAMES[3]}")
     tap_id("RailContainers")
+    wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "Containers after applying video")
     video_changes("home-after-apply")
     pid = adb("shell", "pidof", PKG).strip()
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
-    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+    adb("shell", "am", "start", "-W", "-f", "0x10020000", "-n", f"{PKG}/.MainActivity")
     assert adb("shell", "pidof", PKG).strip() == pid, "Expected a same-process resume"
+    wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "Containers after resume")
     video_changes("home-after-background-resume")
     restart_at_home()
     video_changes("home-after-process-restart")
