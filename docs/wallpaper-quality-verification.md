@@ -2,7 +2,7 @@
 
 ## Android emulator
 
-The **UI Screenshots** workflow starts an Android 13 x86_64 emulator with the real launcher and its registry/GPU JNI bridge. It does not start an ARM64 guest. Its test:
+The **UI Screenshots** workflow starts an Android 13 x86_64 emulator with the real launcher and its registry/GPU JNI bridge. It does not start an ARM64 guest. Its test (see the [launcher captures](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50259678745/artifacts/17211245802) and [portrait/landscape editor captures](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50259678745/artifacts/17211160538)):
 
 - Imports synthetic 4K/1080p PNGs via the Android document picker. The private applied files must match the original bytes. At zero blur the preview's displayed RGB stripe values are compared with those of the original, accounting for the dim overlay. This is a fixture comparison, not a general color-calibration test.
 - Checks blur at 0/25/50/75/100%, corrupt-input rollback, deletion of the picked source, process restart, missing-private-media fallback and default reset.
@@ -24,7 +24,7 @@ The branding audit covers Android resources/dialogs, launcher/session/Windows me
 2. Inside Windows, use **Help → About** or **About** in the File Manager's window menu. Leave the real dialog open; do not use Android About or the Start Menu legal text as substitutes.
 3. From the matching checkout run `python3 tools/capture_arm64_file_manager_about.py ./arm64-evidence` (add `--serial` for multiple devices). It checks the device/app ABI, foreground Windows display activity and active container's WFM digest, then captures the actual screen. If Tesseract is installed, it checks the three expected lines. A nonzero result from OCR requires manual inspection of the saved screenshot, not a declaration that the check passed. Record the APK commit and Wine/Box64 version with the evidence.
 
-The optional **File Manager About in ARM64 Android** workflow attempts the same check on a disposable native ARM64 redroid Android instance. Its host [capability probe](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50260144240) established Android binderfs availability but no KVM; that probe did not run Android or Wine. An APK build or an Android boot alone does not satisfy the guest About check.
+The **File Manager About in ARM64 Android** workflow passed on a disposable native ARM64 redroid Android instance. It installed the normal ARM64 APK, created a real container and ran a disposable Win32 probe through OBLIVION OS's guest shortcut launch path. The probe opened the shipped WFM in that guest, confirmed the About dialog belonged to the WFM process, checked all three visible Win32 controls and left it open for Android `screencap`. The capture check independently confirmed the app/device ABI, foreground guest activity, branded WFM hash and all three lines in the actual Android screenshot. See the [ARM64 runtime job](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50265566913/job/155034990354) and [screenshot, control text, device manifest and runtime logs](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50265566913/artifacts/17212816855). This is Android-hosted ARM64 runtime evidence, not a physical handset test.
 
 ## Add-on Setup audit
 
