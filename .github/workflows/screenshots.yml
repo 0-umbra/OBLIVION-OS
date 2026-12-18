@@ -3,8 +3,8 @@
 # Settings, Wallpaper, About, Legal notices, Diagnostics and a cutout) for review against
 # the reference screenshots.
 #
-# Builds a UI-only APK (-PuiScreenshotsBuild: no native libraries) so it
-# installs on the x86_64 emulator; launcher screens never load native code.
+# Builds a UI-only APK (-PuiScreenshotsBuild: launcher JNI only) so it
+# installs on the x86_64 emulator without running the ARM64 guest.
 # Separate from the build workflow so APK CI stays independent.
 name: UI Screenshots
 on:
@@ -28,7 +28,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-33 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
 
       - uses: gradle/actions/setup-gradle@v4
@@ -42,6 +42,9 @@ jobs:
 
       - name: Build UI-only debug APK (installable on x86_64)
         run: ./gradlew :app:assembleDebug -PuiScreenshotsBuild
+
+      - name: Install compositor image test dependency
+        run: python3 -m pip install --user Pillow
 
       - name: Run screenshots on Android 13 emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -58,7 +61,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oblivion-os-screenshots
-          path: ${{ runner.temp }}/oblivion-ui-captures/*.png
+          path: ${{ runner.temp }}/oblivion-ui-captures/**/*.png
           if-no-files-found: warn
 
       # The sandbox downloading CI artifacts is blocked, so push any captures

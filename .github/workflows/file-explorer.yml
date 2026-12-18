@@ -1,0 +1,35 @@
+name: File Manager About
+on:
+  push:
+    branches: ['arena/**']
+    paths:
+      - 'app/src/main/assets/file-explorer/**'
+      - 'app/src/main/assets/rootfs_patches.tzst'
+      - 'tools/brand_file_explorer.py'
+      - '.github/scripts/check_file_explorer_about.c'
+      - '.github/workflows/file-explorer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wine-about:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install desktop Wine test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wine64 xvfb xauth gcc-mingw-w64-x86-64
+          python3 -m pip install --user pefile zstandard
+      - name: Verify packaging and open the actual Windows About dialog
+        env:
+          WINEDEBUG: '-all'
+          WINEPREFIX: '${{ runner.temp }}/wfm-prefix'
+          WINEDLLOVERRIDES: 'mscoree,mshtml='
+          LC_ALL: 'C.UTF-8'
+        run: |
+          guest="$RUNNER_TEMP/wfm"
+          python3 tools/brand_file_explorer.py --check --runtime-dir "$guest"
+          x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe"
+          cd "$guest"
+          timeout 90s xvfb-run -a /usr/lib/wine/wine64 check-about.exe

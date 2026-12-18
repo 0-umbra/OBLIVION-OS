@@ -1,6 +1,6 @@
 # OBLIVION OS
 
-**A Windows compatibility environment for Android — built on Winlator.**
+**A Windows compatibility workspace for Android.**
 
 ![OBLIVION OS Horizon Crest](assets/oblivion/banner.png)
 

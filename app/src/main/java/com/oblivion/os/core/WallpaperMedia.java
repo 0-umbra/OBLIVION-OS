@@ -35,8 +35,11 @@ import java.util.regex.Pattern;
 /** Launcher media transactions use private files. Guest wallpaper storage stays independent. */
 public final class WallpaperMedia {
     public static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-render-io"));
+    public static final ExecutorService PLAYBACK_IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-playback-io"));
     public static final ExecutorService IMPORT = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-import"));
-    public static final int MAX_IMAGE_EDGE = 1440;
+    public static final int MAX_IMAGE_EDGE = 3840;
+    private static final int MAX_IMAGE_PIXELS = 4 * 1024 * 1024;
+    private static final long MAX_IMAGE_BYTES = 64L * 1024 * 1024;
     private static final int LOW_MEMORY_IMAGE_EDGE = 800;
     private static final int MAX_VIDEO_POSTER_EDGE = 720;
     private static final long MAX_VIDEO_BYTES = 128L * 1024 * 1024;
@@ -69,42 +72,52 @@ public final class WallpaperMedia {
 
     private static File posterFile(File video) { return new File(video.getParentFile(), video.getName() + ".poster"); }
 
-    /** Images are sampled before pixels are allocated; never decode a 4K Java bitmap for a phone-sized view. */
+    /** Decode at the requested display size, never at an unrestricted source size. */
     public static Bitmap decodeImage(Context context, Uri uri, int maxEdge) throws IOException {
+        return decodeImage(context, uri, maxEdge, 0, 0);
+    }
+
+    public static Bitmap decodeImage(Context context, Uri uri, int maxEdge, int width, int height) throws IOException {
         File local = localFile(context, uri);
-        if (uri != null && Build.VERSION.SDK_INT >= 28) {
+        ImageInput input = local != null ? () -> new FileInputStream(local)
+                : uri == null ? () -> context.getAssets().open(DEFAULT_ART) : () -> openDocument(context, uri);
+        if (Build.VERSION.SDK_INT >= 28) {
             ImageDecoder.Source source = local != null ? ImageDecoder.createSource(local)
+                    : uri == null ? ImageDecoder.createSource(context.getAssets(), DEFAULT_ART)
                     : ImageDecoder.createSource(context.getContentResolver(), uri);
             return ImageDecoder.decodeBitmap(source, (decoder, info, ignored) -> {
-                int[] size = WallpaperSizing.fitInside(info.getSize().getWidth(), info.getSize().getHeight(), maxEdge);
+                int[] size = WallpaperSizing.forViewport(info.getSize().getWidth(), info.getSize().getHeight(),
+                        width, height, maxEdge, MAX_IMAGE_PIXELS);
                 decoder.setTargetSize(size[0], size[1]);
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
+                decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB));
             });
         }
-        return decodeSampledImage(() -> local != null ? new FileInputStream(local) : openImage(context, uri), maxEdge);
+        return decodeSampledImage(input, maxEdge, width, height);
     }
 
     private interface ImageInput { InputStream open() throws IOException; }
 
-    private static Bitmap decodeSampledImage(ImageInput source, int maxEdge) throws IOException {
+    private static Bitmap decodeSampledImage(ImageInput source, int maxEdge, int width, int height) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         try (InputStream input = source.open()) { BitmapFactory.decodeStream(input, null, options); }
         if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("Image bounds not readable");
-        options.inSampleSize = WallpaperSizing.sampleSize(options.outWidth, options.outHeight, maxEdge);
+        // BitmapFactory only supports power-of-two sampling. Honor the hard memory budget;
+        // choose the closest sample that does not undershoot the viewport if memory permits.
+        int[] budget = WallpaperSizing.forViewport(options.outWidth, options.outHeight, 0, 0, maxEdge, MAX_IMAGE_PIXELS);
+        int[] target = WallpaperSizing.forViewport(options.outWidth, options.outHeight, width, height, maxEdge, MAX_IMAGE_PIXELS);
+        int budgetSample = WallpaperSizing.sampleSize(options.outWidth, options.outHeight, Math.max(budget[0], budget[1]));
+        int targetSample = WallpaperSizing.sampleSize(options.outWidth, options.outHeight, Math.max(target[0], target[1]));
+        options.inSampleSize = Math.max(budgetSample, targetSample / 2);
         options.inJustDecodeBounds = false;
-        // This is a preference, not a requirement: decoders can still return ARGB_8888 for alpha.
-        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
         try (InputStream input = source.open()) {
             Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
             if (bitmap == null) throw new IOException("Image decode failed");
             return bitmap;
         }
-    }
-
-    private static InputStream openImage(Context context, Uri uri) throws IOException {
-        return uri == null ? context.getAssets().open(DEFAULT_ART) : openDocument(context, uri);
     }
 
     private static InputStream openDocument(Context context, Uri uri) throws IOException {
@@ -121,7 +134,7 @@ public final class WallpaperMedia {
         File local = localFile(context, uri);
         if (local != null) {
             if (local.length() == 0) throw new MediaFailure(R.string.wallpaper_read_error);
-            return decodeSampledImage(() -> new FileInputStream(posterFile(local)), maxEdge);
+            return decodeSampledImage(() -> new FileInputStream(posterFile(local)), maxEdge, 0, 0);
         }
         return extractVideoPoster(context, uri, null, maxEdge); // Existing persisted SAF selections.
     }
@@ -203,11 +216,9 @@ public final class WallpaperMedia {
         try {
             if (video) {
                 if (Build.VERSION.SDK_INT < 27) throw new MediaFailure(R.string.wallpaper_video_android_version);
-                try (InputStream source = openDocument(context, picked); FileOutputStream out = new FileOutputStream(asset)) {
-                    if (WallpaperCopy.copy(source, out, MAX_VIDEO_BYTES) == 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
-                    out.getFD().sync();
+                if (copyDocument(context, picked, asset, MAX_VIDEO_BYTES, R.string.wallpaper_size_error) == 0) {
+                    throw new MediaFailure(R.string.wallpaper_video_decode_error);
                 }
-                catch (WallpaperCopy.TooLarge e) { throw new MediaFailure(R.string.wallpaper_size_error); }
                 boolean advertised = advertisesVideoDecoder(asset);
                 WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(asset);
                 if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
@@ -219,8 +230,11 @@ public final class WallpaperMedia {
                 writeBitmap(poster, posterFile(asset));
             }
             else {
-                Bitmap image;
-                try { image = decodeImage(context, picked, isLowRam(context) ? LOW_MEMORY_IMAGE_EDGE : MAX_IMAGE_EDGE); }
+                // Preserve the encoded original (including orientation) and render from the
+                // private copy. Never bake a phone-sized JPEG into the saved wallpaper.
+                copyDocument(context, picked, asset, MAX_IMAGE_BYTES, R.string.wallpaper_image_size_error);
+                Uri local = Uri.fromParts(ASSET_SCHEME, asset.getName(), null);
+                try { decodeImage(context, local, LOW_MEMORY_IMAGE_EDGE).recycle(); }
                 catch (FileNotFoundException | MediaFailure e) { throw e; }
                 catch (IOException | IllegalArgumentException e) {
                     int reason = Build.VERSION.SDK_INT >= 28 && e instanceof ImageDecoder.DecodeException &&
@@ -228,7 +242,6 @@ public final class WallpaperMedia {
                             ? R.string.wallpaper_read_error : R.string.wallpaper_image_decode_error;
                     throw new MediaFailure(reason, e);
                 }
-                writeBitmap(image, asset);
             }
             complete = true;
             return Uri.fromParts(ASSET_SCHEME, asset.getName(), null);
@@ -236,6 +249,15 @@ public final class WallpaperMedia {
         finally {
             if (!complete) deleteAsset(asset);
         }
+    }
+
+    private static long copyDocument(Context context, Uri picked, File asset, long limit, int sizeError) throws IOException {
+        try (InputStream source = openDocument(context, picked); FileOutputStream out = new FileOutputStream(asset)) {
+            long bytes = WallpaperCopy.copy(source, out, limit);
+            out.getFD().sync();
+            return bytes;
+        }
+        catch (WallpaperCopy.TooLarge e) { throw new MediaFailure(sizeError, e); }
     }
 
     private static void writeBitmap(Bitmap bitmap, File file) throws IOException {

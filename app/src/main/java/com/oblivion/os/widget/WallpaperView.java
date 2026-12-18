@@ -11,6 +11,7 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.LruCache;
@@ -42,10 +43,15 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private final View dim;
     private final boolean lowRam;
     private final LruCache<Integer, Bitmap> blurCache = new LruCache<>(3);
+    private static final long FRAME_TIMEOUT_MS = 8_000;
+    private final Runnable frameWatchdog = this::checkFrameDeadline;
+    private long lastFrameTimestamp = Long.MIN_VALUE;
+    private long lastFrameAt;
     private final Runnable buildBlur = this::requestBlur;
     private TextureView video;
     private MediaPlayer player;
     private Surface surface;
+    private SurfaceTexture decoderTexture;
     private Uri source;
     private Bitmap sharp;
     private int type;
@@ -139,13 +145,15 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             if (registered) clearPoster();
             return;
         }
-        if (!posterLoaded && posterLoad == null) requestPoster();
+        if (!posterLoaded && posterLoad == null && getWidth() > 0 && getHeight() > 0) requestPoster();
         if (!canPlay()) stopVideo();
         else if (video == null) {
             video = new TextureView(getContext());
             video.setSurfaceTextureListener(this);
-            // Keep the poster over the TextureView until the decoder actually renders.
-            addView(video, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            // A transparent TextureView can composite its first buffer above the poster,
+            // even on renderers that skip updating fully occluded layers.
+            video.setOpaque(false);
+            addView(video, 1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
     }
 
@@ -153,6 +161,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         final int request = ++loadGeneration;
         final Uri uri = source;
         final int sourceType = type;
+        final int width = getWidth(), height = getHeight();
         final int maxEdge = lowRam || staticFallback ? Math.min(imageLimit, 640) : imageLimit;
         posterLoad = WallpaperMedia.IO.submit(() -> {
             Bitmap image = null;
@@ -160,7 +169,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             int failureMessage = 0;
             try {
                 image = sourceType == HomeWallpaperStore.TYPE_VIDEO ? WallpaperMedia.decodeVideoPoster(app, uri, Math.min(maxEdge, 720))
-                        : WallpaperMedia.decodeImage(app, uri, maxEdge);
+                        : WallpaperMedia.decodeImage(app, uri, maxEdge, width, height);
                 matched = true;
             }
             catch (IOException | RuntimeException | OutOfMemoryError failure) {
@@ -256,7 +265,10 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (!canPlay() || player != null || videoLoad != null) return;
         final Uri uri = source;
         final int request = ++videoGeneration;
-        videoLoad = WallpaperMedia.IO.submit(() -> {
+        decoderTexture = texture;
+        lastFrameAt = SystemClock.uptimeMillis();
+        main.postDelayed(frameWatchdog, FRAME_TIMEOUT_MS);
+        videoLoad = WallpaperMedia.PLAYBACK_IO.submit(() -> {
             MediaPlayer incoming = null;
             try {
                 incoming = new MediaPlayer();
@@ -283,10 +295,6 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                         return true;
                     });
                     loaded.setOnVideoSizeChangedListener((p, width, height) -> { if (player == p) scaleVideo(width, height); });
-                    loaded.setOnInfoListener((p, what, extra) -> {
-                        if (player == p && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onFirstFrame();
-                        return false;
-                    });
                     loaded.setOnPreparedListener(p -> {
                         if (player != p || !canPlay()) return;
                         try {
@@ -298,9 +306,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                         catch (RuntimeException failure) { onVideoError("Could not start video"); }
                     });
                     loaded.prepareAsync();
-                    main.postDelayed(() -> {
-                        if (request == videoGeneration && !videoShown) onVideoError("Timed out waiting for the first video frame");
-                    }, 8000);
+
                 }
                 catch (RuntimeException failure) { onVideoError("Could not prepare video surface"); }
             });
@@ -317,12 +323,11 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         video.setTransform(crop);
     }
 
-    private void onFirstFrame() {
-        if (videoShown || player == null || !canPlay()) return;
-        videoShown = true;
-        poster.setVisibility(INVISIBLE);
-        Log.d("OBLIVION-Wallpaper", "Video wallpaper rendered a frame");
-        if (videoPreviewResult != null) videoPreviewResult.call(true);
+    private void checkFrameDeadline() {
+        if (decoderTexture == null || !canPlay()) return;
+        long remaining = FRAME_TIMEOUT_MS - (SystemClock.uptimeMillis() - lastFrameAt);
+        if (remaining <= 0) onVideoError("Timed out waiting for advancing video frames");
+        else main.postDelayed(frameWatchdog, remaining);
     }
 
     private void onVideoError(String reason) {
@@ -334,6 +339,9 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     private void releaseDecoder() {
         videoGeneration++;
+        decoderTexture = null;
+        main.removeCallbacks(frameWatchdog);
+        lastFrameTimestamp = Long.MIN_VALUE;
         if (videoLoad != null) videoLoad.cancel(true);
         videoLoad = null;
         if (player != null) {
@@ -361,8 +369,30 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
         if (player != null && videoShown) scaleVideo(player.getVideoWidth(), player.getVideoHeight());
     }
-    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) { releaseDecoder(); return true; }
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) { if (texture.getTimestamp() > 0) onFirstFrame(); }
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+        if (texture == decoderTexture) releaseDecoder();
+        return true;
+    }
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+        if (texture != decoderTexture || player == null || !canPlay()) return;
+        long timestamp = texture.getTimestamp();
+        if (timestamp == lastFrameTimestamp) return;
+        boolean advancing = lastFrameTimestamp != Long.MIN_VALUE;
+        lastFrameTimestamp = timestamp;
+        lastFrameAt = SystemClock.uptimeMillis();
+        if (advancing && !videoShown) {
+            videoShown = true;
+            poster.setVisibility(INVISIBLE);
+            Log.d("OBLIVION-Wallpaper", "Video wallpaper is presenting advancing frames");
+            if (videoPreviewResult != null) videoPreviewResult.call(true);
+        }
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (type != HomeWallpaperStore.TYPE_VIDEO && (oldw > 0 && oldh > 0)) clearPoster();
+        updateVisibility();
+    }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();

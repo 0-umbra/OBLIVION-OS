@@ -46,11 +46,11 @@
                 "path" : "C:/windows/wfm.exe"
             },
             {
-                "name" : "File Explorer",
+                "name" : "OBLIVION OS File Manager",
                 "path" : "C:/windows/wfm.exe"
             },
             {
-                "name" : "File Explorer - About and Legal",
+                "name" : "OBLIVION OS File Manager - About and Legal",
                 "path" : "C:/windows/notepad.exe",
                 "cmdArgs" : "\"C:\\ProgramData\\OBLIVION OS\\File Explorer.txt\""
             },

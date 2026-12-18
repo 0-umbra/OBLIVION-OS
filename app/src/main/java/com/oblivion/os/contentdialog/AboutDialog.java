@@ -18,7 +18,7 @@ public class AboutDialog extends ContentDialog {
     private LegalNoticesDialog legalNotices;
     public AboutDialog(Context context) {
         super(context, R.layout.about_dialog);
-        setTitle(R.string.about);
+        setTitle(R.string.about_product_title);
         enableBackButton();
         findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
 

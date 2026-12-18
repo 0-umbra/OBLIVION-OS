@@ -195,12 +195,23 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
     private void updateActionBarTitle() {
         AppCompatActivity activity = (AppCompatActivity)getActivity();
         ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
-        if (actionBar != null) actionBar.setTitle(folderStack.isEmpty() ? getHomeTitle() : getCurrentWorkingPath());
+        if (actionBar != null) {
+            actionBar.setTitle(getHomeTitle());
+            actionBar.setSubtitle(folderStack.isEmpty() ? (container == null ? null : container.getName()) : getCurrentWorkingPath());
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
+        if (actionBar != null) actionBar.setSubtitle(null);
+        super.onDestroyView();
     }
 
     @Override
     protected String getHomeTitle() {
-        return container != null ? container.getName() : getString(R.string.open_file_explorer);
+        return getString(R.string.file_manager);
     }
 
     private static class LoadIconTask {

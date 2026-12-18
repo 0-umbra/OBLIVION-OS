@@ -121,12 +121,12 @@ public class ImagePickerView extends View implements View.OnClickListener {
         final int request = ++generation;
         loading = true;
         pendingUri = uri;
-        WallpaperMedia.IO.execute(() -> {
+        WallpaperMedia.IMPORT.execute(() -> {
             File file = null;
             Bitmap bitmap = null;
             boolean success = false;
             try {
-                bitmap = WallpaperMedia.decodeImage(app, uri, 1280);
+                bitmap = WallpaperMedia.decodeImage(app, uri, WallpaperMedia.isLowRam(app) ? 1280 : 2560);
                 file = File.createTempFile("guest-wallpaper-", ".png", app.getCacheDir());
                 try (FileOutputStream stream = new FileOutputStream(file)) {
                     success = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
@@ -171,7 +171,7 @@ public class ImagePickerView extends View implements View.OnClickListener {
             View item = inflater.inflate(R.layout.image_picker_list_item, list, false);
             ImageView thumb = item.findViewById(R.id.ImageView);
             thumb.setContentDescription(source);
-            WallpaperMedia.IO.execute(() -> {
+            WallpaperMedia.IMPORT.execute(() -> {
                 Bitmap bitmap = source.equals("user-wallpaper") ? WineThemeManager.decodeUserWallpaper(custom, 240)
                         : ImageUtils.getBitmapFromAsset(app, "wallpapers/" + source + "/image.png", 240);
                 ui.post(() -> {

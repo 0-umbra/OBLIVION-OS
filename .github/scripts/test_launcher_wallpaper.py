@@ -4,6 +4,11 @@
 Run after the stock screenshot script has seeded its presentation-only container.
 This is a launcher test; it cannot start Wine or serve as ARM64 device evidence.
 """
+from io import BytesIO
+from statistics import median
+
+from PIL import Image
+
 import re
 import struct
 import subprocess
@@ -223,20 +228,47 @@ def image(path, width, height, colors):
                      chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
 
 
-def image_size(data):
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return struct.unpack(">II", data[16:24])
-    assert data[:2] == b"\xff\xd8"
-    cursor = 2
-    while cursor < len(data):
-        assert data[cursor] == 255
-        marker = data[cursor + 1]
-        length = int.from_bytes(data[cursor + 2:cursor + 4], "big")
-        if marker in (0xc0, 0xc1, 0xc2):
-            h, w = struct.unpack(">HH", data[cursor + 5:cursor + 9])
-            return w, h
-        cursor += 2 + length
-    raise AssertionError("No JPEG dimensions in staged wallpaper")
+def capture():
+    data = adb("exec-out", "screencap", "-p")
+    return data, Image.open(BytesIO(data)).convert("RGB")
+
+
+def video_changes(label):
+    # The fixture's center bar alternates blue/yellow; the two outer bars are
+    # static. Read actual compositor pixels, not timestamps or decoder logs.
+    phases = []
+    end = time.monotonic() + 14
+    while time.monotonic() < end:
+        data, frame = capture()
+        x, y = frame.width // 2, frame.height * 53 // 100
+        r, g, b = [median(pixel[i] for pixel in frame.crop((x - 8, y - 8, x + 8, y + 8)).getdata())
+                   for i in range(3)]
+        phase = "blue" if b - r > 20 else "yellow" if r - b > 75 and g - b > 55 else None
+        if phase and (not phases or phase != phases[-1]):
+            phases.append(phase)
+            evidence = OUT / "motion"
+            evidence.mkdir(exist_ok=True)
+            (evidence / f"{label}-{len(phases)}-{phase}.png").write_bytes(data)
+            if len(phases) == 4:
+                print(f"::notice::{label} composited video frames: {' → '.join(phases)}", flush=True)
+                return
+        time.sleep(.18)
+    raise AssertionError(f"{label}: expected four alternating displayed frames, saw {phases}")
+
+
+def compare_sharp_image(original):
+    # Samples lie inside color runs (edges can legitimately be filtered).
+    # Account for the default 14% dim layer separately from blur.
+    source = Image.open(original).convert("RGB")
+    colors = set(source.crop((0, 0, source.width, 1)).getdata())
+    dim = 255 - (14 * 255 // 100)
+    expected = [tuple(round(value * dim / 255) for value in c) for c in colors]
+    data, frame = capture()
+    pixels = [frame.getpixel((x, frame.height // 2)) for x in range(frame.width // 10, frame.width * 9 // 10)]
+    counts = [sum(max(abs(a - b) for a, b in zip(rgb, color)) <= 2 for rgb in pixels) for color in expected]
+    assert min(counts) > len(pixels) / 8 and sum(counts) > len(pixels) * .9, (expected, counts, len(pixels))
+    (OUT / "11_wallpaper_sharp_comparison.png").write_bytes(data)
+    print(f"::notice::Sharp 0% blur render matched original PNG stripe colors (2-channel-value tolerance): {counts}", flush=True)
 
 
 def restart_at_home():
@@ -256,8 +288,55 @@ def publish_fixture(local, name):
     adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{remote}")
 
 
+def verify_android_about():
+    tap_id("RailAbout")
+    dialog = wait_for(lambda tree: tree if node(tree, "BTOpenLicenses") is not None else None, "About OBLIVION OS")
+    texts = [n.get("text", "") for n in dialog.iter("node")]
+    for text in ("About OBLIVION OS", "OBLIVION OS", "A focused Android workspace for running compatible Windows software.",
+                 "https://github.com/0-umbra/OBLIVION-OS"):
+        assert text in texts, texts
+    assert node(dialog, "TVAppVersion").get("text"), texts
+    assert not any("winlator" in t.lower() for t in texts), texts
+    tap_id("BTOpenLicenses")
+    wait_for(lambda tree: next((n for n in tree.iter("node") if "LGPL" in n.get("text", "")), None), "upstream LGPL attribution")
+    tap_id("BTDialogBack")
+    tap_id("BTDialogBack")
+    print("::notice::Android About product identity and separate upstream notices passed", flush=True)
+
+
+def verify_editor():
+    adb("shell", "wm", "set-ignore-orientation-request", "true")
+    try:
+        for orientation, size, rotation in (("landscape", "1600x720", "1"), ("portrait", "720x1600", "0")):
+            adb("shell", "settings", "put", "system", "user_rotation", rotation)
+            adb("shell", "wm", "size", size)
+            time.sleep(1)
+            _, screen = capture()
+            assert (screen.width > screen.height) == (orientation == "landscape"), screen.size
+            for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
+                                             ("edit", "BTSelectedEdit", "Refine this space")):
+                tap_id(entry)
+                text_is("TVFormTitle", title)
+                wait_for(lambda tree: node(tree, "ETName"), "Essentials name field")
+                screenshot(f"editor_{operation}_{orientation}.png")
+                wine = wait_for(lambda tree: node(tree, text="Wine Configuration"), "pinned Wine tab")
+                tap(wine)
+                tree = wait_for(lambda t: t if node(t, "ETName") is None and node(t, "BTConfirm") is not None else None,
+                                "Wine tab with persistent action dock")
+                assert node(tree, "BTCancel") is not None
+                tap_id("BTCancel")
+                wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "containers after cancel")
+            print(f"::notice::Create and Edit editor navigation/action dock passed in {orientation}", flush=True)
+    finally:
+        adb("shell", "settings", "put", "system", "user_rotation", "1")
+        adb("shell", "wm", "size", "1600x720")
+        adb("shell", "wm", "set-ignore-orientation-request", "false")
+
+
 def test(files):
     adb("shell", "wm", "size", "1600x720")
+    verify_android_about()
+    verify_editor()
     adb("shell", "mkdir", "-p", "/sdcard/Download")
     for local, name in zip(files[:3], NAMES[:3]):
         publish_fixture(local, name)
@@ -270,7 +349,7 @@ def test(files):
     tap_id("BTWallpaperPreview")
     tap_id("BTDialogBack")
     stored = apply(1, 50)
-    assert image_size(adb("exec-out", "run-as", PKG, "cat", stored)) == (1440, 810)
+    assert adb("exec-out", "run-as", PKG, "cat", stored) == files[0].read_bytes()
     adb("shell", "rm", f"/sdcard/Download/{NAMES[0]}")
     restart_at_home()
     open_wallpaper()
@@ -288,11 +367,15 @@ def test(files):
     tap_id("BTWallpaperPreview")
     tap_id("BTDialogBack")
     stored = apply(1)
-    assert image_size(adb("exec-out", "run-as", PKG, "cat", stored)) == (1440, 810)
+    assert adb("exec-out", "run-as", PKG, "cat", stored) == files[1].read_bytes()
     adb("shell", "rm", *(f"/sdcard/Download/{name}" for name in NAMES[1:3]))
     restart_at_home()
     open_wallpaper()
     text_is("TVWallpaperState", "Custom image wallpaper")
+    tap_id("BTWallpaperPreview")
+    time.sleep(1)
+    compare_sharp_image(files[1])
+    tap_id("BTDialogBack")
     print("::notice::Corrupt image rejected; 1080p image preview, Apply and restart passed", flush=True)
 
     # Publish the one video after the image scenario. Other fixture rows should
@@ -302,16 +385,22 @@ def test(files):
     text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")
-    print("::notice::1080p video produced a frame in the modal preview", flush=True)
+    video_changes("preview")
     screenshot("10_wallpaper_video_preview.png")
     tap_id("BTDialogBack")
     stored = apply(2)
+    assert adb("exec-out", "run-as", PKG, "cat", stored) == files[3].read_bytes()
+    adb("shell", "rm", f"/sdcard/Download/{NAMES[3]}")
+    tap_id("RailContainers")
+    video_changes("home-after-apply")
+    pid = adb("shell", "pidof", PKG).strip()
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+    assert adb("shell", "pidof", PKG).strip() == pid, "Expected a same-process resume"
+    video_changes("home-after-background-resume")
     restart_at_home()
-    pid = adb("shell", "pidof", PKG).decode().strip()
-    end = time.monotonic() + 18
-    while b"Video wallpaper rendered a frame" not in adb("logcat", "-d", "--pid", pid, "-s", "OBLIVION-Wallpaper:D"):
-        assert time.monotonic() < end, "Video did not render after launcher restart"
-        time.sleep(.6)
+    video_changes("home-after-process-restart")
     open_wallpaper()
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")

@@ -67,7 +67,7 @@ public abstract class WineStartMenuCreator {
 
     public static void create(Context context, Container container) {
         File notices = new File(container.getRootDir(), ".wine/drive_c/ProgramData/OBLIVION OS/File Explorer.txt");
-        if (!notices.isFile() && (notices.getParentFile().isDirectory() || notices.getParentFile().mkdirs())) {
+        if (notices.getParentFile().isDirectory() || notices.getParentFile().mkdirs()) {
             FileUtils.writeString(notices, FileUtils.readString(context, "file_explorer_notice.txt").replace("\n", "\r\n"));
         }
         File startMenuDir = container.getStartMenuDir();

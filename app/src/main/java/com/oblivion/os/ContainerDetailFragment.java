@@ -142,6 +142,8 @@ public class ContainerDetailFragment extends Fragment {
         if (view != null) {
             ImagePickerView picker = view.findViewById(R.id.IPVDesktopBackgroundImage);
             state.putBundle("guest_wallpaper_draft", picker.saveDraft());
+            com.google.android.material.tabs.TabLayout tabs = view.findViewById(R.id.TabLayout);
+            state.putInt("editor_tab", tabs.getSelectedTabPosition());
         }
     }
 
@@ -223,19 +225,28 @@ public class ContainerDetailFragment extends Fragment {
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         createDrivesTab(view);
 
+        com.google.android.material.tabs.TabLayout tabs = view.findViewById(R.id.TabLayout);
+        android.widget.ScrollView scroll = view.findViewById(R.id.ContainerEditorScroll);
         AppUtils.setupTabLayout(view, R.id.TabLayout, (tabResId) -> {
+            scroll.scrollTo(0, 0);
             if (tabResId == R.id.LLTabAdvanced) if ((byte)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
-        }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
+        }, R.id.LLTabEssentials, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
+        if (savedInstanceState != null) {
+            com.google.android.material.tabs.TabLayout.Tab tab = tabs.getTabAt(savedInstanceState.getInt("editor_tab"));
+            if (tab != null) tab.select();
+        }
         final View confirmButton = view.findViewById(R.id.BTConfirm);
         confirmButton.setOnClickListener((v) -> {
             String name = etName.getText().toString().trim();
             if (name.isEmpty()) {
+                tabs.getTabAt(0).select();
                 etName.setError(getString(R.string.container_name_required));
                 etName.requestFocus();
                 return;
             }
             if (!isScreenSizeValid(view)) {
+                tabs.getTabAt(0).select();
                 EditText width = view.findViewById(R.id.ETScreenWidth);
                 EditText height = view.findViewById(R.id.ETScreenHeight);
                 width.setError(getString(R.string.screen_size_invalid));
@@ -437,8 +448,11 @@ public class ContainerDetailFragment extends Fragment {
         });
         sDesktopBackgroundType.setSelection(desktopTheme.backgroundType.ordinal());
 
-        File containerDir = isEditMode() ? container.getRootDir() : null;
-        File userRegFile = new File(containerDir, ".wine/user.reg");
+        Spinner sMouseWarpOverride = view.findViewById(R.id.SMouseWarpOverride);
+        List<String> mouseWarpOverrideList = Arrays.asList(context.getString(R.string.disable), context.getString(R.string.enable), context.getString(R.string.force));
+        sMouseWarpOverride.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, mouseWarpOverrideList));
+        if (!isEditMode()) return;
+        File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
 
         try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
             Spinner sSystemFont = view.findViewById(R.id.SSystemFont);

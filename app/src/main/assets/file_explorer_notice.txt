@@ -1,11 +1,14 @@
-OBLIVION OS | File Explorer
+OBLIVION OS File Manager
+Version 1.0
+OBLIVION OS integration by 0_umbra
 
 File Explorer opens files within the current Windows container. Closing
 its window returns to the Windows desktop; use Exit in the Android session
 menu to end the container.
 
 LEGAL NOTICES
-The bundled file manager is WFM (Winlator File Manager) by BrunoSX.
+The bundled file manager is based on WFM 1.6 (Winlator File Manager) by BrunoSX.
+Version 1.0 identifies this integration, not the upstream WFM release.
 OBLIVION OS is an independent distribution based on Winlator. OBLIVION OS,
 Winlator and Wine are licensed under the GNU LGPL (see their sources).
 Source: https://github.com/0-umbra/OBLIVION-OS

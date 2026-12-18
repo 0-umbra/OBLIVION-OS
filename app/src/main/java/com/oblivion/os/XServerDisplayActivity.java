@@ -65,6 +65,7 @@ import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.core.WineInstaller;
 import com.oblivion.os.core.WineRegistryEditor;
 import com.oblivion.os.core.WineStartMenuCreator;
+import com.oblivion.os.core.WineFileExplorer;
 import com.oblivion.os.core.WineThemeManager;
 import com.oblivion.os.core.WineUtils;
 import com.oblivion.os.core.diagnostics.DiagnosticLog;
@@ -745,6 +746,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (launchWithDesktop()) WineUtils.enableDesktopShell(container);
+        WineFileExplorer.installBranding(this, container);
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container, true);
 

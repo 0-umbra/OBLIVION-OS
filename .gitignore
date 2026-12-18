@@ -15,3 +15,6 @@ local.properties
 .externalNativeBuild
 .cxx
 /local.properties
+
+# Python caches from emulator checks and guest packaging tools.
+__pycache__/

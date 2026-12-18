@@ -36,7 +36,7 @@
     <string name="diagnostics_export_action">Export logs</string>
     <string name="diagnostics_recent_note">Recent activity · export for the full log</string>
     <string name="go_back">Back</string>
-    <string name="open_file_explorer">Open File Explorer</string>
+    <string name="open_file_explorer">Open OBLIVION OS File Manager</string>
     <string name="container_startup_failed">Container startup failed: %1$s</string>
     <string name="container_startup_timeout">Container startup timed out: no window was mapped. Check the logs for details.</string>
     <string name="unable_to_install_system_files">Unable to install system files</string>
@@ -142,6 +142,7 @@
     <string name="wallpaper_video_decode_error">Could not decode the video. It may be damaged or too demanding for this device.</string>
     <string name="wallpaper_video_timeout">The video did not produce a frame in time. Try a smaller H.264 MP4.</string>
     <string name="wallpaper_video_android_version">Video wallpaper requires Android 8.1 or newer.</string>
+    <string name="wallpaper_image_size_error">This image exceeds the 64 MiB import limit.</string>
     <string name="wallpaper_size_error">This video exceeds the 128 MiB import limit. Choose a shorter clip.</string>
     <string name="wallpaper_storage_error">Could not store the wallpaper. Check the available space and try again.</string>
     <string name="wallpaper_memory_error">Not enough memory for this wallpaper. Close other apps or choose a smaller file.</string>
@@ -319,7 +320,7 @@
     <string name="move_cursor_to_touchpoint">Move Cursor to Touchpoint</string>
     <string name="dpi_font_size">DPI (Font Size)</string>
     <string name="gamepad_model">Gamepad Model</string>
-    <string name="file_manager">File Manager</string>
+    <string name="file_manager">OBLIVION OS File Manager</string>
     <string name="documents">Documents</string>
     <string name="items">items</string>
     <string name="you_cannot_paste_files_here">You cannot paste files here</string>
@@ -449,9 +450,9 @@
     <string name="start_container">Launch</string>
     <string name="manage_container">Manage</string>
     <string name="new_container_welcome">Build your Windows space</string>
-    <string name="new_container_description">Start with the essentials, then shape graphics, audio, Wine, drives, and performance in clearly separated sections.</string>
+    <string name="new_container_description">Set up the basics, then tailor Wine, drives, and performance.</string>
     <string name="edit_container_welcome">Refine this space</string>
-    <string name="edit_container_description">Review every capability without changing established defaults or compatibility.</string>
+    <string name="edit_container_description">Change settings for this container only.</string>
     <string name="container_essentials">ESSENTIALS</string>
     <string name="runtime_foundation">RUNTIME FOUNDATION</string>
     <string name="save_changes">Save changes</string>
@@ -467,6 +468,7 @@
     <string name="shortcuts_empty_description">Windows app shortcuts appear here after they are created inside a container.</string>
     <string name="files_empty_description">There is nothing in this location yet.</string>
     <string name="legal_and_attribution">Legal &amp; attribution</string>
+    <string name="about_product_title">About OBLIVION OS</string>
     <string name="about_product_description">A focused Android workspace for running compatible Windows software.</string>
     <string name="container_platform_version">Container platform %1$s</string>
 </resources>

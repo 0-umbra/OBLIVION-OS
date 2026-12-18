@@ -23,4 +23,17 @@ public class WallpaperSizingTest {
         assertArrayEquals(new int[]{320, 200}, WallpaperSizing.fitInside(320, 200, 720));
         assertArrayEquals(new int[]{1, 640}, WallpaperSizing.fitInside(1, Integer.MAX_VALUE, 640));
     }
+    @Test public void usesEnoughPixelsForTheVisibleCenterCrop() {
+        int pixels = 4 * 1024 * 1024;
+        assertArrayEquals(new int[]{1920, 1080}, WallpaperSizing.forViewport(3840, 2160, 1920, 1080, 3840, pixels));
+        assertArrayEquals(new int[]{1600, 1200}, WallpaperSizing.forViewport(3200, 2400, 1600, 720, 3840, pixels));
+        int[] large = WallpaperSizing.forViewport(12000, 7500, 4096, 2160, 3840, pixels);
+        assertTrue(large[0] * large[1] <= pixels);
+        assertArrayEquals(new int[]{640, 480}, WallpaperSizing.forViewport(640, 480, 1920, 1080, 3840, pixels));
+    }
+
+    @Test public void cropsGuestImagesWithoutStretching() {
+        assertArrayEquals(new int[]{0, 656, 1080, 1263}, WallpaperSizing.centerCrop(1080, 1920, 1920, 1080));
+        assertArrayEquals(new int[]{656, 0, 1263, 1080}, WallpaperSizing.centerCrop(1920, 1080, 1080, 1920));
+    }
 }
