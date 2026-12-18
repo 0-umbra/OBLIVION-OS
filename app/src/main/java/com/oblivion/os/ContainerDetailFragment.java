@@ -450,11 +450,8 @@ public class ContainerDetailFragment extends Fragment {
         });
         sDesktopBackgroundType.setSelection(desktopTheme.backgroundType.ordinal());
 
-        Spinner sMouseWarpOverride = view.findViewById(R.id.SMouseWarpOverride);
-        List<String> mouseWarpOverrideList = Arrays.asList(context.getString(R.string.disable), context.getString(R.string.enable), context.getString(R.string.force));
-        sMouseWarpOverride.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, mouseWarpOverrideList));
-        if (!isEditMode()) return;
-        File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
+        File containerDir = isEditMode() ? container.getRootDir() : null;
+        File userRegFile = new File(containerDir, ".wine/user.reg");
 
         try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
             Spinner sSystemFont = view.findViewById(R.id.SSystemFont);
