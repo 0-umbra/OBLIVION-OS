@@ -23,7 +23,7 @@ jobs:
           python3 -m pip install --user pefile zstandard
       - name: Verify packaging and open the actual Windows About dialog
         env:
-          WINEDEBUG: '-all'
+          WINEDEBUG: '-all,err+all'
           WINEPREFIX: '${{ runner.temp }}/wfm-prefix'
           WINEDLLOVERRIDES: 'mscoree,mshtml='
           LC_ALL: 'C.UTF-8'
@@ -35,7 +35,7 @@ jobs:
             python3 tools/brand_file_explorer.py --check --runtime-dir "$guest"
             x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe"
             cd "$guest"
-            timeout 90s xvfb-run -a -e /dev/stderr wine ./check-about.exe
+            timeout 90s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe'
           )
           # Expose both success and failure evidence in the job summary.
           export -f verify

@@ -313,6 +313,10 @@ def verify_editor():
             adb("shell", "wm", "size", size)
             time.sleep(1)
             _, screen = capture()
+            if (screen.width > screen.height) != (orientation == "landscape"):
+                adb("shell", "settings", "put", "system", "user_rotation", str(1 - int(rotation)))
+                time.sleep(1)
+                _, screen = capture()
             assert (screen.width > screen.height) == (orientation == "landscape"), screen.size
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
@@ -330,7 +334,8 @@ def verify_editor():
                     adb("shell", "input", "text", "-edited")
                     saved_name = created + "-edited"
                     text_is("ETName", saved_name)
-                    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                    if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+                        adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 screenshot(f"editor_{operation}_{orientation}.png")
                 wine = wait_for(lambda tree: node(tree, text="Wine Configuration"), "pinned Wine tab")
                 tap(wine)
