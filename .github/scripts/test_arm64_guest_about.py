@@ -95,7 +95,9 @@ def file_operations(windows):
         return None
 
     def collect():
-        for name in ("wfm-file-context", "wfm-pdf-no-handler", "wfm-after-reopen", "wfm-batch-move"):
+        for name in ("wfm-file-context", "wfm-pdf-no-handler", "wfm-after-reopen", "wfm-batch-move",
+                     "wfm-text-open-failure", *(f"wfm-{verb}-{choice}"
+                     for verb in ("copy", "move") for choice in ("replace", "keep-both", "cancel"))):
             try:
                 pixels = adb("exec-out", "run-as", PKG, "cat", f"{windows}/{name}.bmp")
                 with Image.open(BytesIO(pixels)) as image:
@@ -105,10 +107,10 @@ def file_operations(windows):
         screenshot("arm64-guest-after-file-opening.png")
 
     try:
-        results = wait_for("the Win32 file-operation results", report, 105)
+        results = wait_for("the Win32 file-operation results", report, 155)
         (OUT / "wfm-ops-report.txt").write_text(results)
         for line in results.splitlines():
-            kind = "notice" if line.startswith("PASS") else "error"
+            kind = "error" if line.startswith("FAIL") else "notice"
             print(f"::{kind}::{line}", flush=True)
         if "FAIL" in results:
             raise RuntimeError("Win32 file-operation probe failed")

@@ -236,6 +236,108 @@ static bool batch_ui(const wchar_t *exe) {
     return true;
 }
 
+static bool conflicts_ui(const wchar_t *exe) {
+    static const int choices[] = {IDYES, IDNO, IDCANCEL};
+    static const char *labels[] = {"replace", "keep-both", "cancel"};
+    for (int move = 0; move < 2; ++move) for (int index = 0; index < 3; ++index) {
+        wchar_t from[MAX_PATH], to[MAX_PATH], original[MAX_PATH], dest[MAX_PATH], both[MAX_PATH];
+        swprintf(from, MAX_PATH, L"%ls\\conflict-from-%d-%d", root, move, index);
+        swprintf(to, MAX_PATH, L"%ls\\conflict-to-%d-%d", root, move, index);
+        CHECK(CreateDirectoryW(from, NULL) && CreateDirectoryW(to, NULL));
+        path(original, from, L"collision.txt");
+        path(dest, to, L"collision.txt");
+        path(both, to, L"collision (2).txt");
+        CHECK(write_text(original, "new fixture bytes\r\n") && write_text(dest, "old fixture bytes\n"));
+        PROCESS_INFORMATION process;
+        CHECK(launch(exe, L"", from, &process));
+        HWND frame = wait_window(L"WFM-MainWnd", L"conflict-from", process.dwProcessId);
+        CHECK(frame);
+        SendMessageW(frame, WM_COMMAND, ID_EDIT_SELECT_ALL, 0);
+        SendMessageW(frame, WM_COMMAND, move ? ID_EDIT_CUT : ID_EDIT_COPY, 0);
+        CHECK(navigate(frame, to, L"conflict-to"));
+        SendMessageW(frame, WM_COMMAND, ID_EDIT_PASTE, 0);
+        HWND conflict = wait_window(L"#32770", L"Name conflict", process.dwProcessId);
+        CHECK(conflict);
+        char picture[80];
+        snprintf(picture, sizeof(picture), "wfm-%s-%s.bmp", move ? "move" : "copy", labels[index]);
+        CHECK(save_dialog(conflict, picture));
+        HWND button = GetDlgItem(conflict, choices[index]);
+        CHECK(button && IsWindowEnabled(button));
+        SetForegroundWindow(conflict);
+        CHECK(PostMessageW(button, BM_CLICK, 0, 0));
+        CHECK(wait_idle(frame) && !IsWindow(conflict));
+        CHECK(equals(dest, index == 0 ? "new fixture bytes\r\n" : "old fixture bytes\n"));
+        CHECK(index == 1 ? equals(both, "new fixture bytes\r\n") : !exists(both));
+        CHECK(move && index != 2 ? !exists(original) : equals(original, "new fixture bytes\r\n"));
+        PostMessageW(frame, WM_CLOSE, 0, 0);
+        CHECK(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        char message[100];
+        snprintf(message, sizeof(message), "PASS: real %s conflict button %s; source and destination bytes verified",
+                 move ? "move" : "copy", labels[index]);
+        note(message);
+    }
+    return true;
+}
+
+static BOOL CALLBACK find_fixture_text(HWND child, LPARAM found) {
+    wchar_t buffer[512];
+    DWORD_PTR result;
+    wchar_t cls[100];
+    GetClassNameW(child, cls, 100);
+    if (_wcsicmp(cls, L"Edit") && _wcsnicmp(cls, L"RichEdit", 8)) return TRUE;
+    if (SendMessageTimeoutW(child, WM_GETTEXT, 512, (LPARAM)buffer, SMTO_ABORTIFHUNG, 300, &result)
+        && result && wcsstr(buffer, L"OBLIVION OS text fixture")) {
+        *(BOOL*)found = TRUE;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static BOOL CALLBACK find_text_window(HWND hwnd, LPARAM result) {
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    BOOL found = FALSE;
+    EnumChildWindows(hwnd, find_fixture_text, (LPARAM)&found);
+    if (found) { *(HWND*)result = hwnd; return FALSE; }
+    return TRUE;
+}
+
+static BOOL CALLBACK dump_window(HWND hwnd, LPARAM ignored) {
+    (void)ignored;
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    wchar_t cls[100], title[250];
+    DWORD pid = 0;
+    GetClassNameW(hwnd, cls, 100);
+    GetWindowTextW(hwnd, title, 250);
+    GetWindowThreadProcessId(hwnd, &pid);
+    fprintf(stderr, "Window pid=%lu class=%ls title=%ls\n", pid, cls, title);
+    if (!wcscmp(cls, L"#32770")) {
+        wchar_t message[512];
+        HWND child = NULL;
+        while ((child = FindWindowExW(hwnd, child, L"Static", NULL))) {
+            DWORD_PTR count;
+            if (SendMessageTimeoutW(child, WM_GETTEXT, 512, (LPARAM)message, SMTO_ABORTIFHUNG, 300, &count) && count)
+                fprintf(stderr, "Dialog message: %ls\n", message);
+        }
+        save_dialog(hwnd, "wfm-text-open-failure.bmp");
+    }
+    return TRUE;
+}
+
+static HWND wait_for_fixture_text(PROCESS_INFORMATION opener) {
+    HWND result = NULL;
+    for (int i = 0; i < 180 && !result; ++i) {
+        EnumWindows(find_text_window, (LPARAM)&result);
+        if (!result) Sleep(100);
+    }
+    DWORD status = 0;
+    GetExitCodeProcess(opener.hProcess, &status);
+    printf("Text opener exit status=%lu (259 means still running)\n", status);
+    if (!result) EnumWindows(dump_window, 0);
+    return result;
+}
+
 static bool exercise_windows(void) {
     const wchar_t *exe = L"oblivion-wfm.exe";
     wchar_t pdf[MAX_PATH], text[MAX_PATH], unknown[MAX_PATH];
@@ -257,7 +359,7 @@ static bool exercise_windows(void) {
 
     note("Opening the text fixture through the installed shell association");
     CHECK(launch(exe, L"--open", text, &opener));
-    HWND notepad = wait_window(L"Notepad", L"oblivion-known-good", 0);
+    HWND notepad = wait_for_fixture_text(opener);
     CHECK(notepad);
     CHECK(WaitForSingleObject(opener.hProcess, 4000) == WAIT_OBJECT_0);
     DWORD status;
@@ -344,7 +446,7 @@ int main(void) {
     if (!report) return 2;
 #endif
     HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    bool success = create_fixture() && file_ops() && exercise_windows() && batch_ui(L"oblivion-wfm.exe") && capture_context();
+    bool success = create_fixture() && file_ops() && conflicts_ui(L"oblivion-wfm.exe") && exercise_windows() && batch_ui(L"oblivion-wfm.exe") && capture_context();
     if (success) note("PASS: guest file management suite complete");
     if (report) fclose(report);
     if (SUCCEEDED(com)) CoUninitialize();

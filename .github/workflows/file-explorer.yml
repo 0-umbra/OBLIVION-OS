@@ -62,9 +62,12 @@ jobs:
             /d '"C:\windows\system32\notepad.exe" "%1"' /f
           wine ./check-about.exe
           wine ./check-addon.exe "$addon_args"
-          wine ./test-file-ops.exe
+          if ! wine ./test-file-ops.exe; then
+            python3 -c 'from PIL import ImageGrab; ImageGrab.grab().save("probe-failure.png")' || true
+            exit 1
+          fi
           SCRIPT
-            timeout 150s xvfb-run -a -e /dev/stderr bash "$guest/check-desktop-wine.sh"
+            timeout 210s xvfb-run -a -e /dev/stderr bash "$guest/check-desktop-wine.sh"
           )
           # Expose both success and failure evidence in the job summary.
           export -f verify
@@ -74,7 +77,7 @@ jobs:
           cat "$log"
           { echo '### Windows File Manager About (desktop Wine)'; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
-            failure=$(grep -E '^(FAIL line|wine:|[[:xdigit:]]+:err:)' "$log" | tail -5 || true)
+            failure=$(grep -E '^(FAIL line|Window pid|Dialog message|Text opener|wine:)' "$log" | tail -5 || true)
             for part in "$failure" "$(tail -8 "$log")"; do
               part=${part//%/%25}
               echo "::error::${part//$'\n'/%0A}"
