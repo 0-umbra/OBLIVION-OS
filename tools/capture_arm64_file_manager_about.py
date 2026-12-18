@@ -69,7 +69,7 @@ def main():
     ocr_result = "not run (tesseract is unavailable)"
     matched = False
     try:
-        text = subprocess.check_output(["tesseract", str(shot), "stdout", "--psm", "11"],
+        text = subprocess.check_output(["tesseract", str(shot), "stdout", "--dpi", "96", "--psm", "11"],
                                        stderr=subprocess.DEVNULL, text=True, timeout=30)
         (args.output / "file-manager-about-ocr.txt").write_text(text, encoding="utf-8")
         normalized = " ".join(text.split())

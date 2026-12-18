@@ -33,9 +33,14 @@ def wait_for(description, get, timeout=25):
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def ui_target(id=None, text=None):
+def ui_tree():
+    adb("shell", "rm", "-f", REMOTE)
     adb("shell", "uiautomator", "dump", REMOTE)
-    tree = ET.fromstring(adb("exec-out", "cat", REMOTE))
+    return ET.fromstring(adb("exec-out", "cat", REMOTE))
+
+
+def ui_target(id=None, text=None):
+    tree = ui_tree()
     for n in tree.iter("node"):
         if n.get("enabled") != "true":
             continue
@@ -79,9 +84,29 @@ def foreground_guest():
 def test():
     assert adb("shell", "getprop", "ro.product.cpu.abi").strip() == b"arm64-v8a"
     assert adb("shell", "uname", "-m").strip() == b"aarch64"
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
-    tap(wait_for("the real launcher system installation and Create action", lambda: ui_target("BTEmptyCreate"), 160))
-    tap(wait_for("Create confirmation", lambda: ui_target("BTConfirm")))
+
+    def installation_complete():
+        cmd = ("exec-out", "run-as", PKG, "cat", "files/rootfs/.winlator/.rfs_version")
+        return True if adb(*cmd).strip().isdigit() else None
+
+    wait_for("the real RootFS installation marker", installation_complete, 190)
+    print("::notice::Native ARM64 Android booted the OBLIVION OS launcher and installed its guest RootFS", flush=True)
+
+    def open_editor():
+        confirm = ui_target("BTConfirm")
+        if confirm is not None:
+            return confirm
+        create = ui_target("BTEmptyCreate")
+        if create is not None:
+            tap(create)
+        return None
+
+    tap(wait_for("Create confirmation after RootFS installation", open_editor, 35))
     tap(wait_for("Launch on the newly created container", lambda: ui_target("BTSelectedLaunch"), 100))
     wait_for("the ARM64 guest display activity", foreground_guest, 90)
     # The full desktop starts WFM itself. The session drawer offers an alternate
@@ -96,7 +121,15 @@ def test():
                      lambda: ui_target(text="Open OBLIVION OS File Manager"), 45))
         help_menu = wait_for("WFM Help menu", lambda: ocr_target("Help", "guest-file-manager.png"), 40)
     tap(help_menu)
-    tap(wait_for("WFM Help > About", lambda: ocr_target("About", "guest-file-manager-menu.png")))
+    time.sleep(.6)
+    about = ocr_target("About", "guest-file-manager-menu.png")
+    if about is None:
+        # The bundled release also has About in its Windows window/system menu.
+        # Escape closes the Help menu without sending Android Back to the drawer.
+        adb("shell", "input", "keyevent", "KEYCODE_ESCAPE")
+        adb("shell", "input", "keycombination", "KEYCODE_ALT_LEFT", "KEYCODE_SPACE")
+        about = wait_for("WFM system-menu About", lambda: ocr_target("About", "guest-file-manager-menu.png"))
+    tap(about)
     time.sleep(1)
     subprocess.run([sys.executable, "tools/capture_arm64_file_manager_about.py", str(OUT)], check=True)
     print("::notice::Verified the actual File Manager About inside OBLIVION OS on native ARM64 Android", flush=True)
@@ -109,5 +142,15 @@ except Exception as error:
     try:
         screenshot("guest-test-failure.png")
     except (subprocess.SubprocessError, OSError):
+        pass
+    try:
+        tree = ui_tree()
+        (OUT / "guest-test-failure.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
+        labels = [n.get("text") or n.get("resource-id").split("/")[-1]
+                  for n in tree.iter("node") if n.get("text") or n.get("resource-id")]
+        print("::notice::Visible Android controls: " + ", ".join(dict.fromkeys(labels))[:550], flush=True)
+        for row in adb("shell", "logcat", "-d", "-s", "OBLIVION-Startup:V").decode(errors="replace").splitlines()[-10:]:
+            print("::notice::" + row.replace("%", "%25"), flush=True)
+    except (subprocess.SubprocessError, OSError, ET.ParseError):
         pass
     raise
