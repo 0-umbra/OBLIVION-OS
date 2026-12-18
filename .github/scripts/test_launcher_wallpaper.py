@@ -128,7 +128,7 @@ def document_point(tree, name):
 
 
 def choose(id, name):
-    print(f"::notice::Wallpaper test: choosing {name} through DocumentsUI", flush=True)
+    print(f"Wallpaper test: choosing {name} through DocumentsUI", flush=True)
     tap_id(id)
 
     def picker_action(tree, actions):
