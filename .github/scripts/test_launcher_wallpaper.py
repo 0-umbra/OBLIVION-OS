@@ -78,18 +78,21 @@ def text_is(id, text, timeout=28):
 
 
 def choose(id, name):
-    print(f"Choose {name} through DocumentsUI", flush=True)
+    print(f"::notice::Wallpaper test: choosing {name} through DocumentsUI", flush=True)
     tap_id(id)
-    entry = wait_for(lambda tree: next((n for n in (node(tree, text=name), node(tree, desc="Show roots"),
+    def document(tree):
+        match = node(tree, text=name)
+        return match if match is not None else node(tree, text=Path(name).stem)
+    entry = wait_for(lambda tree: next((n for n in (document(tree), node(tree, desc="Show roots"),
                                                    node(tree, desc="Hide roots"), node(tree, text="Downloads"))
                                        if n is not None), None), "document picker")
-    if entry.get("text") != name:
+    if entry.get("text") not in (name, Path(name).stem):
         if entry.get("content-desc") == "Show roots":
             tap(entry)
         # Tap the text in the drawer, not the Downloads label in the toolbar.
         tap(wait_for(lambda tree: next((n for n in tree.iter("node") if n.get("text") == "Downloads" and
                                        n.get("resource-id", "").endswith(":id/title")), None), "Downloads root"))
-        entry = wait_for(lambda tree: node(tree, text=name), name)
+        entry = wait_for(document, name)
     tap(entry)
 
 
@@ -202,7 +205,7 @@ def test(files):
     text_is("TVWallpaperState", "Custom image wallpaper")
     text_is("TVWallpaperBlurValue", "50%")
     screenshot("09_wallpaper_4k_blur.png")
-    print("4K image import, preview, 0/25/50/75/100 blur and restart passed", flush=True)
+    print("::notice::4K image import, preview, 0/25/50/75/100 blur and restart passed", flush=True)
 
     choose("BTWallpaperImage", NAMES[2])
     text_is("TVWallpaperState", "Could not decode this image. Try a valid JPEG, PNG or WebP.")
@@ -217,12 +220,13 @@ def test(files):
     restart_at_home()
     open_wallpaper()
     text_is("TVWallpaperState", "Custom image wallpaper")
-    print("Corrupt image leaves prior selection intact; 1080p preview/Apply/restart passed", flush=True)
+    print("::notice::Corrupt image rejected; 1080p image preview, Apply and restart passed", flush=True)
 
     choose("BTWallpaperVideo", NAMES[3])
     text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")
+    print("::notice::1080p video produced a frame in the modal preview", flush=True)
     screenshot("10_wallpaper_video_preview.png")
     tap_id("BTDialogBack")
     stored = apply(2)
@@ -238,7 +242,7 @@ def test(files):
     adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL")
     text_is("TVWallpaperPreviewHint", "Showing a still frame to save memory.")
     tap_id("BTDialogBack")
-    print("1080p video first frame, Apply, restart, and memory-trim poster passed", flush=True)
+    print("::notice::1080p video Apply, restart, and trim-memory poster passed", flush=True)
 
     adb("shell", "run-as", PKG, "rm", stored)
     restart_at_home()
@@ -251,16 +255,30 @@ def test(files):
     text_is("TVWallpaperState", "Default OBLIVION artwork")
     text_is("TVWallpaperBlurValue", "0%")
     assert b"Process: " + PKG.encode() + b"," not in adb("logcat", "-b", "crash", "-d")
-    print("Missing cached video and default reset passed", flush=True)
+    print("::notice::Missing private video and default reset passed", flush=True)
 
 
 with tempfile.TemporaryDirectory(prefix="oblivion-wallpaper-fixtures-") as directory:
     paths = [Path(directory) / name for name in NAMES]
     image(paths[0], 3840, 2160, [(15, 49, 78), (32, 131, 138), (234, 173, 69)])
     image(paths[1], 1920, 1080, [(78, 28, 62), (163, 61, 56), (253, 153, 76)])
-    paths[2].write_bytes(b"This intentionally broken PNG is a test fixture.\n")
+    paths[2].write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) +
+                         chunk(b"IDAT", b"Invalid compressed pixel data") + chunk(b"IEND", b""))
     paths[3] = Path(__file__).resolve().parents[1] / "fixtures/launcher-wallpaper.mp4"
     try:
         test(paths)
+    except Exception as error:
+        # Preserve the exact failed assertion in GitHub's checks API as well as the runner log.
+        trace = error.__traceback__
+        while trace.tb_next is not None:
+            trace = trace.tb_next
+        details = getattr(error, "stderr", None)
+        if isinstance(details, bytes):
+            details = details.decode(errors="replace").strip()
+        message = f"{type(error).__name__} in {trace.tb_frame.f_code.co_name}: {error} {details or ''}"
+        print(f"::error file=.github/scripts/test_launcher_wallpaper.py,line={trace.tb_lineno}::" +
+              message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"), flush=True)
+        screenshot("99_wallpaper_test_failure.png")
+        raise
     finally:
         adb("shell", "rm", "-f", REMOTE_XML, *(f"/sdcard/Download/{name}" for name in NAMES))
