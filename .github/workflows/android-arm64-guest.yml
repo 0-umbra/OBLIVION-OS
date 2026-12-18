@@ -32,7 +32,7 @@ jobs:
           grep -qw binder /proc/filesystems
           mkdir -p "$RUNNER_TEMP/arm64-evidence"
           # Keep adb on loopback. This is a fresh Android instance with no host data mounts.
-          image=redroid/redroid:13.0.0_64only-latest
+          image=redroid/redroid@sha256:5a42a569ee1d7c71796c0385e906cbaa4c3e0a162a56d9f26b29bdb1befac13b
           docker pull --platform linux/arm64 "$image"
           image_id=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
           echo "::notice::Native ARM64 Android image: $image_id"

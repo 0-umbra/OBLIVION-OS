@@ -6,6 +6,7 @@ substitute, install an APK, change device settings, or upload anything.
 """
 import argparse
 import hashlib
+from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
@@ -69,11 +70,25 @@ def main():
     ocr_result = "not run (tesseract is unavailable)"
     matched = False
     try:
-        text = subprocess.check_output(["tesseract", str(shot), "stdout", "--dpi", "96", "--psm", "11"],
-                                       stderr=subprocess.DEVNULL, text=True, timeout=30)
-        (args.output / "file-manager-about-ocr.txt").write_text(text, encoding="utf-8")
-        normalized = " ".join(text.split())
-        matched = all(line in normalized for line in EXPECTED)
+        samples = [("native", pixels)]
+        try:
+            from PIL import Image
+            with Image.open(shot) as source:
+                enlarged = source.resize((source.width * 2, source.height * 2), Image.Resampling.LANCZOS)
+                buffer = BytesIO()
+                enlarged.save(buffer, "PNG")
+                samples.insert(0, ("2x", buffer.getvalue()))
+        except ImportError:
+            pass
+        results = []
+        for label, sample in samples:
+            text = subprocess.check_output(["tesseract", "stdin", "stdout", "--dpi", "96", "--psm", "11"],
+                                           input=sample, stderr=subprocess.DEVNULL, timeout=30).decode(errors="replace")
+            results.append(f"--- {label} ---\n{text}")
+            if all(line in " ".join(text.split()) for line in EXPECTED):
+                matched = True
+                break
+        (args.output / "file-manager-about-ocr.txt").write_text("\n".join(results), encoding="utf-8")
         ocr_result = "all three expected lines matched" if matched else "not confirmed: inspect the screenshot manually"
     except (FileNotFoundError, subprocess.SubprocessError):
         pass

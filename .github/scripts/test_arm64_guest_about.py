@@ -139,7 +139,15 @@ def test():
         about = wait_for("WFM system-menu About", lambda: ocr_target("About", "guest-file-manager-menu.png"))
     tap(about)
     time.sleep(1)
-    subprocess.run([sys.executable, "tools/capture_arm64_file_manager_about.py", str(OUT)], check=True)
+    capture = subprocess.run([sys.executable, "tools/capture_arm64_file_manager_about.py", str(OUT)],
+                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(capture.stdout, end="", flush=True)
+    if capture.returncode != 0:
+        report = OUT / "file-manager-about-ocr.txt"
+        if report.is_file():
+            lines = " ".join(report.read_text().split())
+            print("::notice::Screen OCR: " + lines[:900].replace("%", "%25"), flush=True)
+        raise RuntimeError(capture.stdout.strip() or "ARM64 dialog capture did not verify")
     print("::notice::Verified the actual File Manager About inside OBLIVION OS on native ARM64 Android", flush=True)
 
 
