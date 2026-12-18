@@ -9,6 +9,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: arm64-file-manager-about-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   apk:
     uses: ./.github/workflows/android.yml
@@ -59,7 +62,6 @@ jobs:
           apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
           adb install -g "$apk"
           python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence"
-          cat "$RUNNER_TEMP/arm64-evidence/file-manager-about-android-arm64.txt" >> "$GITHUB_STEP_SUMMARY"
       - name: Collect runtime diagnostics
         if: always()
         run: |
@@ -69,6 +71,12 @@ jobs:
             timeout 10 adb logcat -d -t 400 > "$RUNNER_TEMP/arm64-evidence/android-runtime.log" 2>&1 || true
           fi
           docker rm -f oblivion-android || true
+          manifest="$RUNNER_TEMP/arm64-evidence/file-manager-about-android-arm64.txt"
+          if test -f "$manifest"; then
+            printf '### Device and capture\n```text\n' >> "$GITHUB_STEP_SUMMARY"
+            cat "$manifest" >> "$GITHUB_STEP_SUMMARY"
+            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
