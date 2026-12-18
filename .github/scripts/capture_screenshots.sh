@@ -266,5 +266,8 @@ if adb logcat -b crash -d | grep -F "Process: $PKG,"; then
   echo "::error::App crash captured by Android"
   exit 1
 fi
+# Run real launcher-only media tests after the existing same-PID checks.
+STEP="wallpaper_document_integration"
+python3 .github/scripts/test_launcher_wallpaper.py "$OUT"
 echo "Done:"
 ls -la "$OUT"

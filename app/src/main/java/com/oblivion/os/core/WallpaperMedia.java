@@ -119,7 +119,10 @@ public final class WallpaperMedia {
     /** New videos have one stored poster, so blur, redraw, and resume do not seek the decoder. */
     public static Bitmap decodeVideoPoster(Context context, Uri uri, int maxEdge) throws IOException {
         File local = localFile(context, uri);
-        if (local != null) return decodeSampledImage(() -> new FileInputStream(posterFile(local)), maxEdge);
+        if (local != null) {
+            if (local.length() == 0) throw new MediaFailure(R.string.wallpaper_read_error);
+            return decodeSampledImage(() -> new FileInputStream(posterFile(local)), maxEdge);
+        }
         return extractVideoPoster(context, uri, null, maxEdge); // Existing persisted SAF selections.
     }
 
