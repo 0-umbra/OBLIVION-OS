@@ -402,10 +402,6 @@ def verify_editor():
                 for action in ("BTCancel", "BTConfirm"):
                     ax1, ay1, ax2, ay2 = bounds(node(tree, action))
                     assert 0 < ax1 < ax2 < screen.width and 0 < ay1 < ay2 < screen.height, (action, screen.size, tree)
-                adb("shell", "input", "swipe", str(screen.width // 2), str(screen.height - 1),
-                    str(screen.width // 2), str(screen.height - 85), "280")
-                (OUT / f"editor_{operation}_{orientation}_navigation.png").write_bytes(capture()[0])
-                adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
 
                 wine = wait_for(lambda tree: next((n for n in tree.iter("node") if
                               n.get("content-desc") == "Wine Configuration" or n.get("text") == "WINE CONFIGURATION"), None), "pinned Wine tab")
@@ -428,6 +424,22 @@ def verify_editor():
             tap_id("BTDialogBack")
             tap_id("RailContainers")
             ensure_landscape(f"return-to-launcher-{orientation}")
+            # Probe system gestures in a separate, unsaved editor. On gesture
+            # navigation this may legitimately send the task Home; it must
+            # not contaminate the Create/Save assertions above.
+            tap_id("BTSelectedEdit")
+            text_is("TVFormTitle", "Refine this space")
+            _, editor = capture()
+            (OUT / f"navigation-{orientation}.txt").write_bytes(
+                adb("shell", "settings", "get", "secure", "navigation_mode") + b"\n"
+                + adb("shell", "dumpsys", "window", "displays"))
+            x = str(editor.width // 2)
+            adb("shell", "input", "swipe", x, str(editor.height - 1), x, str(editor.height - 90), "270")
+            (OUT / f"editor_navigation_{orientation}.png").write_bytes(capture()[0])
+            adb("shell", "am", "start", "-W", "-f", "0x10020000", "-n", f"{PKG}/.MainActivity")
+            text_is("TVFormTitle", "Refine this space")
+            ensure_landscape(f"editor-after-system-edge-gesture-{orientation}")
+            tap_id("BTCancel")
             print(f"::notice::Create, Edit, Settings, About and launcher stayed landscape with {orientation} rotation", flush=True)
     finally:
         adb("shell", "wm", "user-rotation", "lock", "1")
@@ -503,6 +515,22 @@ def test(files):
     restart_at_home()
     video_changes("home-after-process-restart")
     open_wallpaper()
+    # A supported extension with invalid video bytes must leave the applied
+    # source intact. Use the real picker, not a mocked storage error.
+    corrupt = files[2].with_suffix(".mp4")
+    corrupt.write_bytes(b"OBLIVION intentionally invalid MP4 fixture\n")
+    publish_fixture(corrupt, corrupt.name)
+    choose("BTWallpaperVideo", corrupt.name)
+    def rejected(tree):
+        state = node(tree, "TVWallpaperState")
+        if state is not None and any(word in state.get("text", "").lower() for word in ("could not", "cannot play")):
+            return state
+        return None
+    wait_for(rejected, "rejected corrupt MP4 with a visible message")
+    assert adb("exec-out", "run-as", PKG, "cat", stored) == files[3].read_bytes()
+    screenshot("12_corrupt_video_rollback.png")
+    adb("shell", "rm", f"/sdcard/Download/{corrupt.name}")
+    print("::notice::Corrupt MP4 rejected without replacing the applied video", flush=True)
     set_blur(25)
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")

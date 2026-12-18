@@ -38,7 +38,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.Future;
 
-/** One bounded poster and, when visible and unblurred, one muted Surface decoder. */
+/** One bounded poster and, while the foreground host permits motion, one muted Surface decoder. */
 public class WallpaperView extends FrameLayout implements TextureView.SurfaceTextureListener, ComponentCallbacks2 {
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -284,7 +284,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     }
 
     private void prepareVideo(SurfaceTexture texture) {
-        if (!canPlay() || player != null || videoLoad != null) return;
+        if (!canPlay() || video == null || video.getSurfaceTexture() != texture || player != null || videoLoad != null) return;
         final Uri uri = source;
         final int request = ++videoGeneration;
         decoderTexture = texture;

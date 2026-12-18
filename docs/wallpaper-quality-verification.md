@@ -8,7 +8,15 @@ The **UI Screenshots** workflow starts an Android 13 x86_64 emulator with the re
 - Checks blur at 0/25/50/75/100%, corrupt-input rollback, deletion of the picked source, process restart, missing-private-media fallback and default reset.
 - Imports a synthetic two-second 1080p H.264 clip. It reads four alternating blue/yellow states in **composited screen pixels** for the modal preview, on the home screen after Apply, after Home/background and same-process foregrounding, and after a force-stop/relaunch. Screenshot evidence goes into the artifact's `motion/` directory. It separately checks the low-memory poster.
 - Checks the Android About display (name, existing description, version and repository), absence of the upstream brand there, and access to the preserved LGPL notices.
-- Opens the real Create/Edit editor in landscape and a portrait emulator window; checks the pinned section controls and verifies saved names in container JSON after both operations. The launcher remains landscape; the editor uses the system rotation so portrait windows are not letterboxed into the landscape workspace.
+- Opens the real Create/Edit editor with the device's rotation set to both landscape and portrait. OBLIVION OS itself must remain landscape each time, fill the viewport, and persist edits from the pinned, unboxed action buttons. Settings and dialogs use the same activity-level lock. The earlier intentional portrait editor capture is a baseline, not the new expected result.
+
+## Landscape, launch screen and resource policy
+
+- The launcher no longer switches its orientation when a fragment changes. All in-app activities request sensor landscape in the manifest. Android-owned activities outside this app (such as the document picker), split-screen policy, and OEM global settings remain OS-managed.
+- The editor's old `action_dock` drew a 1 dp border around a solid, full-width shape. Both editor actions now float directly over the wallpaper, padded for system navigation and mandatory gestures separately from the existing cutout padding. The launcher draws edge-to-edge behind transient bars and makes the navigation divider transparent.
+- The previous Android splash used two bitmaps: an emblem and a branding banner that included another emblem and mostly `#14121E` text on `#0E0D14`. The replacement is a single high-contrast, centered vector lockup based on the original emblem. Android 12+ supplies the starting window; it fades out when the actual launcher is ready, with no keep-on-screen timer. Confirm cold and warm samples in `startup/` and `orientation/`.
+- Low-RAM status alone no longer disables video. Low-RAM decoding is restricted to sources up to 1920×1080 and approximately 30 fps when the rate is known. Motion is allowed before poster extraction completes, the decoder releases on stop/surface loss, and the watchdog recreates a stalled surface once before falling back. Android 12+ can blur the moving texture on non-low-RAM devices; older or low-RAM devices use a blurred still when blur is enabled. Decoder/resource failures keep a still or the default artwork. Private imports remain byte-identical. This does not certify the Moto E13 codec stack.
+
 
 ## Windows File Manager
 
