@@ -123,22 +123,21 @@ def set_blur(target):
     tree = ui()
     if node(tree, "TVWallpaperBlurValue", text=f"{target}%") is not None:
         return
-    x1, y1, x2, y2 = bounds(wait_for(lambda tree: node(tree, "SBWallpaperBlur"), "blur slider"))
-    low, high = x1 + 1, x2 - 2
-    # Use the actual track, including any theme-specific thumb/padding, not a fixed dp offset.
-    x = max(low, min(high, round(x1 + (x2 - x1) * target / 100)))
-    while low <= high:
-        adb("shell", "input", "tap", str(x), str((y1 + y2) // 2))
-        n = wait_for(lambda tree: node(tree, "TVWallpaperBlurValue"), "blur value")
-        actual = int(n.get("text").rstrip("%"))
-        if actual == target:
-            return
-        if actual < target:
-            low = x + 1
-        else:
-            high = x - 1
-        x = (low + high) // 2
-    raise AssertionError(f"Could not set blur to {target}%")
+    n = wait_for(lambda tree: node(tree, "SBWallpaperBlur"), "blur slider")
+    if n.get("focused") != "true":
+        x1, y1, x2, y2 = bounds(n)
+        y = str((y1 + y2) // 2)
+        # Drag (rather than tap the track inside a ScrollView) and verify pointer input before keyboard steps.
+        adb("shell", "input", "swipe", str(x1 + (x2 - x1) // 4), y, str(x1 + 3 * (x2 - x1) // 4), y, "360")
+        after = wait_for(lambda tree: node(tree, "TVWallpaperBlurValue"), "blur after dragging")
+        actual = int(after.get("text").rstrip("%"))
+        assert 0 < actual < 100, f"Drag did not adjust blur: {actual}%, bounds {n.get('bounds')}"
+    # Arrow keys provide exact checkpoints independently of screen density and thumb geometry.
+    adb("shell", "input", "keyevent", *(["KEYCODE_DPAD_LEFT"] * 20))
+    text_is("TVWallpaperBlurValue", "0%")
+    if target:
+        adb("shell", "input", "keyevent", *(["KEYCODE_DPAD_RIGHT"] * (target // 5)))
+        text_is("TVWallpaperBlurValue", f"{target}%")
 
 
 def screenshot(filename):

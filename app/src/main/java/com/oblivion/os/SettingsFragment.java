@@ -398,13 +398,14 @@ public class SettingsFragment extends Fragment {
         });
         final android.widget.SeekBar sbWallpaperBlur = view.findViewById(R.id.SBWallpaperBlur);
         sbWallpaperBlur.setProgress(wallpaperBlur);
+        sbWallpaperBlur.setKeyProgressIncrement(5);
         sbWallpaperBlur.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
                 wallpaperBlur = HomeWallpaperStore.clampBlur(progress);
                 wallpaperMessage = 0;
                 updateWallpaperControls(view);
             }
-            @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) {}
+            @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) { seekBar.requestFocus(); }
             @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) {}
         });
         updateWallpaperControls(view);
