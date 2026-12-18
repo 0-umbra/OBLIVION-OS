@@ -88,7 +88,7 @@
                         "iconIndex" : -25
                     },
                     {
-                        "name" : "Steam (Legacy)",
+                        "name" : "Steam (Legacy) - Upstream installer",
                         "path" : "Z:/opt/apps/winaddons.exe",
                         "cmdArgs" : "-n \"Steam (Legacy)\" -d \"Steam\" -e \"steam.exe\""
                     }

@@ -1,4 +1,4 @@
-name: File Manager About
+name: Windows guest dialogs (desktop Wine)
 on:
   push:
     branches: ['arena/**']
@@ -6,7 +6,10 @@ on:
       - 'app/src/main/assets/file-explorer/**'
       - 'app/src/main/assets/rootfs_patches.tzst'
       - 'tools/brand_file_explorer.py'
+      - 'app/src/main/assets/wine_startmenu.json'
       - '.github/scripts/check_file_explorer_about.c'
+      - '.github/scripts/check_addon_setup.c'
+      - '.github/scripts/win_dialog_evidence.h'
       - '.github/workflows/file-explorer.yml'
   workflow_dispatch:
 permissions:
@@ -20,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
-          python3 -m pip install --user pefile zstandard
+          python3 -m pip install --user pefile zstandard Pillow
       - name: Verify packaging and open the actual Windows About dialog
         env:
           WINEDEBUG: '-all,err+all'
@@ -33,9 +36,13 @@ jobs:
           verify() (
             set -e
             python3 tools/brand_file_explorer.py --check --runtime-dir "$guest"
-            x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe"
+            x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe" -lgdi32
+            x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -municode .github/scripts/check_addon_setup.c -o "$guest/check-addon.exe" -lgdi32
+            # Use the arguments from the shipped Start Menu shortcut, not an invented invocation.
+            addon_args=$(python3 -c 'import json; menu=json.load(open("app/src/main/assets/wine_startmenu.json")); print(next(i["cmdArgs"] for g in menu for s in g.get("children", []) for i in s.get("children", []) if i.get("path", "").endswith("/winaddons.exe")))')
+            export addon_args
             cd "$guest"
-            timeout 90s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe'
+            timeout 90s xvfb-run -a -e /dev/stderr bash -e -c 'wineboot --init && wine ./check-about.exe && wine ./check-addon.exe "$addon_args"'
           )
           # Expose both success and failure evidence in the job summary.
           export -f verify
@@ -50,3 +57,23 @@ jobs:
             done
           fi
           exit "$status"
+      - name: Package dialog screenshots
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/wfm" <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import sys
+          for path in Path(sys.argv[1]).glob('*.bmp'):
+              image = Image.open(path).convert('RGB')
+              if len(set(image.getdata())) < 10:
+                  raise SystemExit(f'Blank dialog capture: {path.name}')
+              image.save(path.with_suffix('.png'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-wine-dialog-evidence
+          path: |
+            ${{ runner.temp }}/wfm/*.png
+            ${{ runner.temp }}/wfm-about.log

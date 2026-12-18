@@ -26,7 +26,8 @@ def bundled_files():
         return {member.name.rsplit("/", 1)[-1]: tar.extractfile(member).read()
                 for member in tar if member.name in (
                     "./home/xuser/.wine/drive_c/windows/wfm.exe",
-                    "./home/xuser/.wine/drive_c/windows/libcdio.dll") and member.isfile()}
+                    "./home/xuser/.wine/drive_c/windows/libcdio.dll",
+                    "./opt/apps/winaddons.exe") and member.isfile()}
 
 
 def wide(text):
@@ -91,6 +92,7 @@ def main():
         args.runtime_dir.mkdir(parents=True, exist_ok=True)
         (args.runtime_dir / "wfm.exe").write_bytes(branded)
         (args.runtime_dir / "libcdio.dll").write_bytes(files["libcdio.dll"])
+        (args.runtime_dir / "winaddons.exe").write_bytes(files["winaddons.exe"])
 
 
 if __name__ == "__main__":

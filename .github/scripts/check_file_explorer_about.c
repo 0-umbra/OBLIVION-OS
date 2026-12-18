@@ -1,8 +1,7 @@
 /* Exercise the bundled WFM's real Help > About dialog under Wine. */
 #define UNICODE
 #define _UNICODE
-#include <windows.h>
-#include <stdio.h>
+#include "win_dialog_evidence.h"
 #include <wchar.h>
 
 #define ID_HELP_ABOUT 308
@@ -61,6 +60,11 @@ int main(void) {
                 fprintf(stderr, "Unexpected About control %d: %ls\n", 109 + i, actual);
                 result = 1;
             } else printf("Visible About control %d: %ls\n", 109 + i, actual);
+        }
+        Sleep(200);
+        if (!save_dialog(dialog, "file-manager-about-desktop-wine.bmp")) {
+            fputs("Could not capture the actual About window\n", stderr);
+            result = 1;
         }
         PostMessageW(dialog, WM_COMMAND, IDOK, 0);
     }
