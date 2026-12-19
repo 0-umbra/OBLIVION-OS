@@ -8,6 +8,74 @@
 #include <cfgmgr32.h>
 
 typedef struct {
+    HANDLE handle;
+    PHIDP_PREPARSED_DATA preparsed;
+    OVERLAPPED io;
+    char report[1024];
+    USHORT bytes;
+    BOOL pending;
+    const char *name;
+} HidReader;
+
+static void open_hid_reader(HidReader *reader, const char *label, const char *path, USHORT bytes) {
+    if (reader->handle || bytes == 0 || bytes > sizeof(reader->report)) return;
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
+    if (h == INVALID_HANDLE_VALUE) return;
+    if (!HidD_GetPreparsedData(h, &reader->preparsed)) { CloseHandle(h); return; }
+    reader->io.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (!reader->io.hEvent) {
+        HidD_FreePreparsedData(reader->preparsed);
+        CloseHandle(h);
+        return;
+    }
+    reader->handle = h;
+    reader->name = label;
+    reader->bytes = bytes;
+}
+
+static void close_hid_reader(HidReader *reader) {
+    if (!reader->handle) return;
+    if (reader->pending) {
+        DWORD count;
+        CancelIo(reader->handle);
+        GetOverlappedResult(reader->handle, &reader->io, &count, TRUE);
+    }
+    HidD_FreePreparsedData(reader->preparsed);
+    CloseHandle(reader->io.hEvent);
+    CloseHandle(reader->handle);
+    memset(reader, 0, sizeof(*reader));
+}
+
+static void poll_hid(FILE *log, HidReader *reader) {
+    if (!reader->handle) return;
+    DWORD got = 0;
+    if (reader->pending) {
+        if (!GetOverlappedResult(reader->handle, &reader->io, &got, FALSE)) {
+            if (GetLastError() != ERROR_IO_INCOMPLETE) close_hid_reader(reader);
+            return;
+        }
+        reader->pending = FALSE;
+    } else if (!ReadFile(reader->handle, reader->report, reader->bytes, &got, &reader->io)) {
+        if (GetLastError() == ERROR_IO_PENDING) reader->pending = TRUE;
+        else close_hid_reader(reader);
+        return;
+    }
+    if (got != reader->bytes) return;
+    USAGE buttons[32];
+    ULONG length = sizeof(buttons)/sizeof(buttons[0]), x = 0, y = 0;
+    NTSTATUS b = HidP_GetUsages(HidP_Input, 9, 0, buttons, &length, reader->preparsed, reader->report, got);
+    NTSTATUS sx = HidP_GetUsageValue(HidP_Input, 1, 0, 0x30, &x, reader->preparsed, reader->report, got);
+    NTSTATUS sy = HidP_GetUsageValue(HidP_Input, 1, 0, 0x31, &y, reader->preparsed, reader->report, got);
+    unsigned mask = 0;
+    if (b == HIDP_STATUS_SUCCESS) {
+        for (ULONG i = 0; i < length; i++) if (buttons[i] > 0 && buttons[i] <= 16) mask |= 1u << (buttons[i] - 1);
+    }
+    fprintf(log, "%s INPUT buttons=0x%04x rawX=%lu rawY=%lu status=%08lx/%08lx/%08lx\n", reader->name, mask,
+            (unsigned long)x, (unsigned long)y, (unsigned long)b, (unsigned long)sx, (unsigned long)sy);
+}
+
+typedef struct {
     FILE *log;
     HWND window;
     LPDIRECTINPUT8A input;
@@ -20,7 +88,7 @@ typedef struct {
 static const GUID winexinput_interface = {0x6c53d5fd, 0x6480, 0x440f,
                                           {0xb6, 0x18, 0x47, 0x67, 0x50, 0xc5, 0xe1, 0xa6}};
 
-static void enumerate_interfaces(FILE *log, const char *label, const GUID *guid) {
+static void enumerate_interfaces(FILE *log, const char *label, const GUID *guid, HidReader *reader) {
     HDEVINFO devices = SetupDiGetClassDevsA(guid, NULL, NULL, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     if (devices == INVALID_HANDLE_VALUE) {
         fprintf(log, "%s SetupDiGetClassDevs error=%lu\n", label, (unsigned long)GetLastError());
@@ -55,7 +123,12 @@ static void enumerate_interfaces(FILE *log, const char *label, const GUID *guid)
                 if (HidD_GetAttributes(h, &attr) && HidD_GetPreparsedData(h, &prep)) {
                     if (HidP_GetCaps(prep, &caps) == HIDP_STATUS_SUCCESS) {
                         described++;
-                        if (caps.UsagePage == 1 && (caps.Usage == 4 || caps.Usage == 5)) controllers++;
+                        if (caps.UsagePage == 1 && (caps.Usage == 4 || caps.Usage == 5)) {
+                            controllers++;
+                            if ((attr.VendorID == 0xface && attr.ProductID == 9) ||
+                                (attr.VendorID == 0x045e && attr.ProductID == 0x028e))
+                                open_hid_reader(reader, label, detail->DevicePath, caps.InputReportByteLength);
+                        }
                         fprintf(log, "%s CAPS vid=%04x pid=%04x page=%04x usage=%04x report=%u buttonCaps=%u valueCaps=%u\n",
                                 label, attr.VendorID, attr.ProductID, caps.UsagePage, caps.Usage,
                                 caps.InputReportByteLength, caps.NumberInputButtonCaps, caps.NumberInputValueCaps);
@@ -141,8 +214,9 @@ static DWORD WINAPI review_input_stack(void *opaque) {
     fputs("STACK START\n", log);
     GUID hid;
     HidD_GetHidGuid(&hid);
-    enumerate_interfaces(log, "HID", &hid);
-    enumerate_interfaces(log, "WINEXINPUT", &winexinput_interface);
+    HidReader hid_reader = {0}, xinput_reader = {0};
+    enumerate_interfaces(log, "HID", &hid, &hid_reader);
+    enumerate_interfaces(log, "WINEXINPUT", &winexinput_interface, &xinput_reader);
     enumerate_pnp(log);
     HRESULT com = CoInitializeEx(NULL, COINIT_MULTITHREADED);
     const DWORD start = GetTickCount();
@@ -157,8 +231,8 @@ static DWORD WINAPI review_input_stack(void *opaque) {
         DWORD elapsed = GetTickCount() - start;
         if (elapsed >= next_scan) {
             next_scan = elapsed + 12000;
-            enumerate_interfaces(log, "HID", &hid);
-            enumerate_interfaces(log, "WINEXINPUT", &winexinput_interface);
+            enumerate_interfaces(log, "HID", &hid, &hid_reader);
+            enumerate_interfaces(log, "WINEXINPUT", &winexinput_interface, &xinput_reader);
             enumerate_pnp(log);
             if (stack.input) {
                 stack.candidates = 0;
@@ -166,6 +240,8 @@ static DWORD WINAPI review_input_stack(void *opaque) {
                 fprintf(log, "DINPUT SUMMARY controllers=%lu hr=%08lx\n", (unsigned long)stack.candidates, (unsigned long)rc);
             }
         }
+        poll_hid(log, &hid_reader);
+        poll_hid(log, &xinput_reader);
         if (stack.device) {
             DIJOYSTATE2 state = {0};
             IDirectInputDevice8_Poll(stack.device);
@@ -183,6 +259,8 @@ static DWORD WINAPI review_input_stack(void *opaque) {
         }
         Sleep(20);
     }
+    close_hid_reader(&hid_reader);
+    close_hid_reader(&xinput_reader);
     if (stack.device) IDirectInputDevice8_Release(stack.device);
     if (stack.input) IDirectInput8_Release(stack.input);
     if (SUCCEEDED(com)) CoUninitialize();
