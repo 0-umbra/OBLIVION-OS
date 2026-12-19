@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Boot the disposable client with a single host uinput device and verify guest XInput."""
+from collections import Counter
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -101,6 +103,42 @@ def prepare(proc, probe_apk):
     return remote
 
 
+@contextmanager
+def observe_bridge():
+    """Read only the known Windows bridge UDP port on the disposable container's loopback."""
+    pid = subprocess.check_output(["docker", "inspect", "-f", "{{.State.Pid}}", "oblivion-android"], text=True).strip()
+    assert pid.isdigit() and int(pid) > 1, pid
+    path = OUT / "windows-bridge-loopback.txt"
+    with path.open("wb") as log:
+        capture = subprocess.Popen(["sudo", "-n", "nsenter", "--target", pid, "--net", "tcpdump",
+                                    "-i", "lo", "-nn", "-l", "-x", "-s", "96", "-c", "500",
+                                    "ip", "and", "udp", "and", "port", "7947"], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            yield
+        finally:
+            capture.terminate()
+            capture.wait(timeout=8)
+    # IPv4 + UDP header precede the first bridge byte. Summarize metadata
+    # only; the artifact keeps a capped capture for further diagnosis.
+    counts = Counter()
+    devices = Counter()
+    packets = re.split(r"(?m)(?=^\d{2}:\d{2}:\d{2}\.)", path.read_text(errors="replace"))
+    for packet in packets:
+        raw = b"".join(bytes.fromhex(row) for row in re.findall(r"(?m)^\s+0x[0-9a-f]+:\s+([0-9a-f ]+)$", packet))
+        offset = ((raw[0] & 15) * 4) if raw else 0
+        if offset < 20 or len(raw) < offset + 9:
+            continue
+        source = int.from_bytes(raw[offset:offset+2], "big")
+        code = raw[offset+8]
+        if code not in (1, 8, 9):
+            continue
+        direction = "Android->Wine" if source == 7947 else "Wine->Android"
+        counts[direction, code] += 1
+        if direction == "Android->Wine" and code == 8 and len(raw) > offset + 9:
+            devices[raw[offset+9]] += 1
+    print(f"::notice::Loopback bridge INIT/GET_GAMEPAD/GET_GAMEPAD_STATE counts: {dict(counts)}; slot-0 presence bytes: {dict(devices)}", flush=True)
+
+
 def probe(proc, path, remote):
     drive = create_container()
     windows = drive + "/windows"
@@ -177,7 +215,8 @@ def main():
     process = subprocess.Popen(["sudo", "-n", sys.argv[2]], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         remote = prepare(process, sys.argv[3])
-        probe(process, sys.argv[4], remote)
+        with observe_bridge():
+            probe(process, sys.argv[4], remote)
     except Exception as error:
         line = str(error).splitlines()[0] if str(error) else type(error).__name__
         print(f"::error::Guest gamepad verification stopped: {line}", flush=True)

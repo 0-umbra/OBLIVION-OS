@@ -24,7 +24,7 @@ jobs:
       - name: Compile Linux input fixture and Windows XInput probe
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 adb
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 adb tcpdump
           if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
           if [ ! -c /dev/uinput ]; then
             IFS=: read -r major minor < /sys/class/misc/uinput/dev
