@@ -757,6 +757,7 @@ public class SettingsFragment extends Fragment {
             final View child = container.getChildAt(i);
             child.setTag(preferences.getString("gamepad_player"+i, ""));
             final byte slot = (byte)i;
+            child.setContentDescription(getString(R.string.player) + " #" + (slot + 1));
             child.setOnClickListener((v) -> (new GamepadPlayerConfigDialog(child, slot)).show());
         }
     }

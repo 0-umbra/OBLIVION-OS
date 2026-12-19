@@ -368,6 +368,10 @@
     <string name="downloads">Downloads</string>
     <string name="internal_storage">Internal Storage</string>
     <string name="windows_version">Windows Version</string>
+    <string name="selected_controller_connected">Selected controller connected</string>
+    <string name="selected_controller_disconnected">Selected controller disconnected</string>
+    <string name="no_external_controllers_connected">No external controllers connected</string>
+    <string name="external_controllers_available">External controllers available</string>
     <string name="install_component">Install Component</string>
     <string name="component_catalog_unavailable">Could not load the component catalog. Check your connection and try again. Installed components are still available.</string>
     <string name="open_android_browser_from_wine">Open Android Browser from Wine</string>

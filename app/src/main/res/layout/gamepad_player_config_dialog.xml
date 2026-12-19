@@ -38,6 +38,15 @@
                     android:layout_width="match_parent"
                     android:id="@+id/SSource"
                     android:layout_marginTop="8dp" />
+
+                <TextView
+                    android:id="@+id/TVControllerConnection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="?attr/colorSecondaryText"
+                    android:accessibilityLiveRegion="polite"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <TextView

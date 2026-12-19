@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from test_arm64_guest_about import OUT, PKG, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, wait_for
+from test_arm64_guest_about import OUT, PKG, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, ui_tree, wait_for
 
 NAME = "PR9 Review USB Gamepad"
 WINEBUS = "files/rootfs/opt/wine/lib/wine/x86_64-unix/winebus.so"
@@ -254,6 +254,52 @@ def stop_fixture(proc):
     assert proc.wait(timeout=8) == 0, proc.returncode
 
 
+def verify_player_hotplug(fixture, remote, device_id):
+    def pick(resource):
+        tap(wait_for(resource, lambda: ui_target(f"{PKG}:id/{resource}")))
+
+    def status(text):
+        wait_for(text, lambda: ui_target(f"{PKG}:id/TVControllerConnection", text), 25)
+
+    def player_one():
+        for n in ui_tree().iter("node"):
+            if n.get("content-desc") == "Player #1" and n.get("clickable") == "true":
+                x, y, right, bottom = map(int, re.findall(r"\d+", n.get("bounds")))
+                if x < right and y < bottom:
+                    return (x + right) // 2, (y + bottom) // 2
+        return None
+
+    pick("RailSettings")
+    pick("RailControllers")
+    tap(wait_for("Player #1 controller config", player_one))
+    pick("RBExternalController")
+    status("External controllers available")
+    pick("SSource")
+    tap(wait_for("select the synthetic controller in the player draft", lambda: ui_target(text=NAME)))
+    status("Selected controller connected")
+    screenshot("android-player-controller-connected.png")
+    stop_fixture(fixture)
+    adb("shell", "rm", "-f", remote)
+    status("Selected controller disconnected")
+    assert ui_target(text=NAME) is not None, "unplug replaced the player's draft selection"
+    screenshot("android-player-controller-disconnected.png")
+    reconnected = open_fixture("generic")
+    try:
+        report_ready(reconnected, b"ready")
+        node = wait_for("fixture republished while player dialog is open", kernel_node)
+        _, reopened_id = publish_node(node, previous_id=device_id)
+        status("Selected controller connected")
+        assert ui_target(text=NAME) is not None, "replug replaced the player's draft selection"
+        screenshot("android-player-controller-reconnected.png")
+        pick("BTCancel")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        prefs = adb("exec-out", "run-as", PKG, "cat", f"shared_prefs/{PKG}_preferences.xml")
+        assert b'name="gamepad_player0"' not in prefs and b'name="gamepad_model"' not in prefs
+        print(f"::notice::Android player dialog hotplug passed ({device_id} -> {reopened_id}); unsaved selection preserved", flush=True)
+    finally:
+        stop_fixture(reconnected)
+
+
 def observed_dinput(report):
     stages = []
     phase = 0
@@ -307,6 +353,7 @@ def probe(proc, path, remote, device_id, mode):
         fixture.stdin.flush()
         report_ready(fixture, f"sent {key}".encode())
 
+    guest_exited = False
     with (OUT / "android-gamepad-events.txt").open("wb") as log:
         capture = subprocess.Popen(["adb", "shell", "-tt", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -371,13 +418,17 @@ def probe(proc, path, remote, device_id, mode):
                 try:
                     report_ready(replacement, b"ready")
                     new_node = wait_for("reconnected uinput kernel node", kernel_node, 15)
-                    _, new_id = publish_node(new_node, previous_id=device_id)
+                    new_remote, new_id = publish_node(new_node, previous_id=device_id)
                     assert new_id != device_id, (device_id, new_id)
                     mark("RECONNECTED slot=", 30)
                     wait_for("reconnected PnP and DirectInput with the same VID/PID", lambda: interfaces_ready(start), 25)
                     verify_events(replacement, "RECONNECTED slot=", start)
                     screenshot("windows-gamepad-reconnected.png")
                     print(f"::notice::Hotplug passed in the same Windows process: Android input {device_id} -> {new_id}", flush=True)
+                    if mode == "generic":
+                        exit_guest()
+                        guest_exited = True
+                        verify_player_hotplug(replacement, new_remote, new_id)
                 finally:
                     stop_fixture(replacement)
         finally:
@@ -403,7 +454,8 @@ def probe(proc, path, remote, device_id, mode):
                 print(f"::warning::Could not collect final input diagnostics: {error}", flush=True)
     kernel = (OUT / "android-gamepad-events.txt").read_text()
     assert any(label in kernel for label in ("BTN_SOUTH", "BTN_A", "BTN_GAMEPAD")) and "ABS_X" in kernel and "ABS_Y" in kernel, kernel
-    exit_guest()
+    if not guest_exited:
+        exit_guest()
     print("::notice::Verified Android's virtual gamepad and guest XInput A/down-up, right/center, up/center", flush=True)
 
 
