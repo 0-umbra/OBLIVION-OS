@@ -792,7 +792,7 @@ def measured_video(data):
         file.flush()
         info = json.loads(subprocess.check_output([
             "ffprobe", "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height,avg_frame_rate,codec_name,profile,pix_fmt,bit_rate:format=bit_rate",
+            "-show_entries", "stream=width,height,avg_frame_rate,codec_name,profile,pix_fmt,bit_rate,duration:format=bit_rate",
             "-of", "json", file.name,
         ], timeout=20))
     return {**info["streams"][0], "container_bit_rate": info.get("format", {}).get("bit_rate"), "bytes": len(data)}
@@ -868,15 +868,17 @@ def compare_detail_frames(source, prepared, report, tag):
     output_filter = "fps=30:start_time=0,setsar=1,format=yuv420p"
     # Evaluate aligned, same-resolution frames (not a lossless comparison to full source size).
     args = ["ffmpeg", "-nostdin", "-hide_banner", "-filter_complex_threads", "1", "-i", str(source), "-i", str(prepared)]
+    seconds = min(5.0, float(report["source_metadata"]["duration"]), float(output["duration"]))
+    report["metric_window_s"] = seconds
     for metric in ("psnr", "ssim"):
         graph = (f"[0:v]{source_filter}[reference];[1:v]{output_filter}[result];"
                  f"[result][reference]{metric}=shortest=1")
-        proc = subprocess.run(args + ["-filter_complex", graph, "-t", "5", "-f", "null", "-"],
+        proc = subprocess.run(args + ["-filter_complex", graph, "-t", str(seconds), "-f", "null", "-"],
                               check=True, capture_output=True, text=True, timeout=70)
         log = next(line for line in reversed(proc.stderr.splitlines()) if f"Parsed_{metric}" in line)
         key = "average" if metric == "psnr" else "All"
         report[metric] = float(re.search(rf"{key}:([0-9.]+)", log)[1])
-    for timestamp in (1, 3):
+    for timestamp in (1, 3) if seconds > 3.2 else (round(seconds / 4, 2), round(seconds * 3 / 4, 2)):
         for name, path, filters in (("source", source, source_filter), ("prepared", prepared, output_filter)):
             subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", str(timestamp),
                             "-i", str(path), "-vf", filters, "-frames:v", "1", "-q:v", "2",
