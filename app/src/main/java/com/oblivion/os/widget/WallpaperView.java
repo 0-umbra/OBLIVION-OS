@@ -208,7 +208,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             scheduleMemoryCheck(MEMORY.delayBeforeSample(SystemClock.uptimeMillis()));
             if (!memoryPosterNotified) {
                 memoryPosterNotified = true;
-                if (posterFallbackListener != null) posterFallbackListener.call(R.string.wallpaper_video_low_memory);
+                if (posterFallbackListener != null) posterFallbackListener.call(R.string.wallpaper_video_memory_paused);
             }
         }
         if (!visible) {

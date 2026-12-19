@@ -342,7 +342,8 @@ def verify_memory_recovery():
         publish_fixture(source, NAMES[3])
         open_wallpaper()
         choose("BTWallpaperVideo", NAMES[3])
-        assert playable_preview(wait_for(import_outcome, "terminal direct video import", 115))
+        outcome = wait_for(import_outcome, "terminal direct video import", 115)
+        assert playable_preview(outcome), ("Preview was not playable", outcome, media_trace()[-15:])
         evidence["preview_before"] = video_changes("recovery-preview-before")
         evidence["preview_events"] = critical_cycle("preview")
         text_is("TVWallpaperPreviewHint", "Muted looping video")
@@ -350,7 +351,7 @@ def verify_memory_recovery():
         tap_id("BTDialogBack")
         stored = apply(2)
         original = source.read_bytes()
-        assert adb("exec-out", "run-as", PKG, "cat", stored) == original
+        assert adb("exec-out", "run-as", PKG, "cat", stored) == original, "Recovery fixture should keep original bytes"
         adb("shell", "rm", "-f", f"/sdcard/Download/{NAMES[3]}")
         # Fresh process makes the second OS-injected trim independent of any
         # ActivityManager trim level remembered from the Preview case.
@@ -370,6 +371,30 @@ def verify_memory_recovery():
         evidence["home_resume_events"] = trace_since(previous, "home")
         assert adb("exec-out", "run-as", PKG, "cat", stored) == original
         assert preferences()["home_wallpaper_uri"].endswith(stored.split("/")[-1])
+
+        # Repeat with an actual Media3 conversion. Remove the DocumentsUI copy
+        # before recovery so reading the import document cannot satisfy the test.
+        input_video = FIXTURES / "wallpaper-compat" / "avc-1080p60.mp4"
+        publish_fixture(input_video, input_video.name)
+        open_wallpaper()
+        choose("BTWallpaperVideo", input_video.name)
+        outcome = wait_for(import_outcome, "prepared video import", 115)
+        assert playable_preview(outcome), ("Prepared recovery fixture not playable", outcome)
+        tap_id("BTDialogBack")
+        prepared_path = apply(2)
+        prepared = adb("exec-out", "run-as", PKG, "cat", prepared_path)
+        assert prepared != input_video.read_bytes() and len(prepared) > 1000
+        adb("shell", "rm", "-f", f"/sdcard/Download/{input_video.name}")
+        restart_at_home()
+        previous = set(media_trace())
+        # The composited source is abstract, so compare visible pixel changes
+        # rather than expecting the blue/yellow phases of the original fixture.
+        evidence["prepared_before"] = detailed_motion("memory-prepared-before.png")
+        evidence["prepared_events"] = critical_cycle("home")
+        assert not any("compatibility export" in line for line in media_trace() if line not in previous)
+        evidence["prepared_after"] = detailed_motion("memory-prepared-after.png")
+        assert adb("exec-out", "run-as", PKG, "cat", prepared_path) == prepared
+        assert preferences()["home_wallpaper_uri"].endswith(prepared_path.split("/")[-1])
     finally:
         (OUT / "wallpaper-memory-recovery.json").write_text(json.dumps(evidence, indent=2) + "\n")
         (OUT / "wallpaper-memory.log").write_text("\n".join(media_trace()) + "\n")
@@ -1301,7 +1326,11 @@ if "--memory-recovery" in sys.argv[2:]:
     try:
         verify_memory_recovery()
     except Exception as error:
-        print(f"::error::Wallpaper memory recovery failed: {error}", flush=True)
+        traceback = error.__traceback__
+        while traceback.tb_next is not None:
+            traceback = traceback.tb_next
+        detail = f"{type(error).__name__} in {traceback.tb_frame.f_code.co_name}, line {traceback.tb_lineno}: {error!s}"
+        print(f"::error::Wallpaper memory recovery failed: {detail}", flush=True)
         screenshot("memory-recovery-failure.png")
         raise
     sys.exit(0)

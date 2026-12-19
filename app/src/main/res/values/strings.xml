@@ -134,6 +134,7 @@
     <string name="wallpaper_video_hint">Muted looping video</string>
     <string name="wallpaper_video_loading">Waiting for the video to start…</string>
     <string name="wallpaper_video_blurred">Live blur is unavailable on this Android version. Video plays without blur.</string>
+    <string name="wallpaper_video_memory_paused">Paused to save memory. Playback will resume when memory is available.</string>
     <string name="wallpaper_video_low_memory">Showing a still frame to save memory.</string>
     <string name="wallpaper_video_fallback">Could not start video playback. Showing a still frame.</string>
     <string name="wallpaper_blur">Wallpaper blur</string>

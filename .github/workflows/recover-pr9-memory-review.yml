@@ -1,0 +1,52 @@
+# Temporary, branch-scoped relay for artifact redirects the workspace cannot read.
+name: Recover PR 9 memory and guest review evidence
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/recover-pr9-memory-review.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v5
+      - name: Recover evidence and failed assertions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50486602059 -n oblivion-recovery-evidence -D "$RUNNER_TEMP/recovery"
+          gh run download 50486602051 -n file-manager-android-arm64-evidence -D "$RUNNER_TEMP/guest"
+          gh run download 50486742438 -n live-virtual-gamepad-evidence -D "$RUNNER_TEMP/gamepad"
+          gh run view 50486742438 --job 155781209282 --log-failed > "$RUNNER_TEMP/gamepad.log" || true
+          gh run view 50486364852 --job 155779878392 --log-failed > "$RUNNER_TEMP/recovery.log" || true
+          # Keep failed-check details available in annotations even if Git relay cannot push.
+          (grep -E 'modprobe:|AssertionError:|RuntimeError:|OSError:|test_launcher_wallpaper.py.*line [0-9]' \
+            "$RUNNER_TEMP"/{gamepad,recovery}.log || true) | tail -12 | while IFS= read -r line; do echo "::notice::${line//%/%25}"; done
+          cat "$RUNNER_TEMP/recovery/wallpaper-memory-recovery.json" | head -70
+          (grep -E 'trim|fallback|source|first render' "$RUNNER_TEMP/recovery/wallpaper-memory.log" || true) | tail -15 | while IFS= read -r line; do echo "::notice::${line//%/%25}"; done
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          from PIL import Image
+          temp = Path(os.environ['RUNNER_TEMP'])
+          review = Path('screenshots/review/b8d5a06-guest-errors')
+          review.mkdir(parents=True, exist_ok=True)
+          for name in ('wine-startup-error', 'in-session-file-manager-error'):
+              with Image.open(temp/'guest'/f'{name}.png') as src:
+                  shot = src.convert('RGB'); shot.thumbnail((1600,900))
+                  shot.save(review/f'{name}.jpg', quality=93, optimize=True)
+          for name in ('wallpaper-memory-recovery.json',):
+              shutil.copy2(temp/'recovery'/name, f'docs/wallpaper-memory-b8d5a06-{name.removeprefix("wallpaper-memory-")}')
+          PY
+          git fetch origin "$GITHUB_REF_NAME"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add screenshots/review/b8d5a06-guest-errors docs/wallpaper-memory-b8d5a06-recovery.json
+          git commit -m 'ci: preserve real Wine and in-session error screenshots [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"

@@ -88,7 +88,7 @@ jobs:
           api-level: 33
           arch: x86_64
           target: google_apis
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim ${{ matrix.suite == 'recovery' && '-memory 4096' || '' }}
           disable-animations: true
           script: bash .github/scripts/capture_screenshots.sh ${{ matrix.suite }}
 
