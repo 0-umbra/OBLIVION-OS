@@ -7,101 +7,44 @@ permissions:
   contents: read
   actions: read
 jobs:
-  gamepad:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 17
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          name: oblivion-os-debug
-          path: ${{ runner.temp }}/apk
-          run-id: 50490178653
-          github-token: ${{ github.token }}
-      - name: Compile Linux input fixture and Windows XInput probe
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 adb tcpdump
-          if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
-          if [ ! -c /dev/uinput ]; then
-            IFS=: read -r major minor < /sys/class/misc/uinput/dev
-            sudo mknod -m 660 /dev/uinput c "$major" "$minor"
-          fi
-          cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
-          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe"
-      - name: Verify live Android input reaches the Wine guest
-        run: |
-          python3 .github/scripts/review_gamepad_live.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/review-gamepad" \
-            "$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)" "$RUNNER_TEMP/review-gamepad.exe"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: live-virtual-gamepad-evidence
-          path: ${{ runner.temp }}/arm64-evidence
-      - name: Stop disposable Android
-        if: always()
-        run: docker rm -f oblivion-android || true
-  previous-probe-diagnostics:
+  inspect-verified-evidence:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: live-virtual-gamepad-evidence
-          run-id: 50499060317
+          run-id: 50499585060
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/prior-probe
-      - name: Record observed XInput and Android evidence
-        run: |
-          cd "$RUNNER_TEMP/prior-probe"
-          if [ -s windows-xinput-probe.txt ]; then
-            head -12 windows-xinput-probe.txt | while IFS= read -r line; do echo "::notice::Prior Win32 report: $line"; done
-          else
-            echo '::notice::Prior probe did not write a Win32 report.'
-          fi
-          head -15 virtual-android-before.txt | while IFS= read -r line; do echo "::notice::Before publication: $line"; done
-          grep -m3 -E 'Input Reader|Input Dispatcher|Permission Denial' virtual-android-input-reader.txt | while IFS= read -r line; do echo "::notice::Android dumpsys: $line"; done
-  previous-event-diagnostics:
-    runs-on: ubuntu-latest
-    steps:
+          path: ${{ runner.temp }}/prior-bridge
       - uses: actions/download-artifact@v4
         with:
-          name: live-virtual-gamepad-evidence
-          run-id: 50499473485
+          name: oblivion-drive-evidence
+          run-id: 50499060277
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/prior-events
-      - name: Record exact boundary from the previous run
+          path: ${{ runner.temp }}/drive
+      - name: Confirm bridge packet summary, emitted hardware events and saved mapping
         run: |
-          cd "$RUNNER_TEMP/prior-events"
-          for file in windows-xinput-probe.txt android-gamepad-events.txt; do
-            if [ -s "$file" ]; then head -30 "$file" | while IFS= read -r line; do echo "::notice::$file: $line"; done; fi
-          done
-          grep -E 'KeyEvent\(|MotionEvent\(' android-gamepad-dispatch.txt | tail -24 | while IFS= read -r line; do echo "::notice::Dispatcher: $line"; done
-  verify-launcher-traces:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: oblivion-launcher-evidence
-          run-id: 50490178602
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/launcher-evidence
-      - name: Confirm critical release and teardown from the full run
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/launcher-evidence"
-          trace="$evidence/wallpaper-pipeline.log"
-          test -s "$trace"
-          grep -n 'preview.*trim using still, Android level=15' "$trace" | while IFS= read -r line; do echo "::notice::$line"; done
           python3 - <<'PYPROBE'
           from pathlib import Path
-          import os
-          trace = Path(os.environ['RUNNER_TEMP'], 'launcher-evidence', 'wallpaper-pipeline.log')
-          lines = trace.read_text().splitlines()
-          trim = next(i for i, s in enumerate(lines) if 'preview' in s and 'trim using still, Android level=15' in s)
-          # stopVideo() synchronously releases/removes the texture before the
-          # callback logs its trim marker. Match the neighboring fresh teardown.
-          teardown = next(s for s in reversed(lines[max(0, trim-8):trim+1]) if 'preview surface destroyed matched=false' in s)
-          release = next(s for s in reversed(lines[max(0, trim-12):trim+1]) if 'preview release ' in s)
-          print(f'::notice::Preview decoder release: {release}')
-          print(f'::notice::Preview surface teardown: {teardown}')
+          from collections import Counter
+          import os, re, json
+          folder = Path(os.environ['RUNNER_TEMP'])
+          drive = json.loads((folder/'drive/drive-save-persistence.json').read_text())
+          assert drive['reopened_after_process_restart'] and drive['cancelled_unsaved_removal']
+          print(f'::notice::Drive persistence: {json.dumps(drive)}')
+          prior = folder/'prior-bridge'
+          pcap = (prior/'windows-bridge-loopback.txt').read_text(errors='replace')
+          print('::notice::' + ' / '.join(pcap.splitlines()[-3:]))
+          counter = Counter()
+          for packet in re.split(r'(?m)(?=^\d{2}:\d{2}:\d{2}\.)',pcap):
+              raw = b''.join(bytes.fromhex(row) for row in re.findall(r'(?m)^\s+0x[0-9a-f]+:\s+([0-9a-f ]+)$',packet))
+              hdr = (raw[0] & 15)*4 if raw else 0
+              if hdr < 20 or len(raw) < hdr+9: continue
+              port = int.from_bytes(raw[hdr:hdr+2], 'big')
+              code = raw[hdr+8]
+              counter['Android→Wine' if port==7947 else 'Wine→Android',code,raw[hdr+9] if code==8 and port==7947 and len(raw)>hdr+9 else '-'] += 1
+          print(f'::notice::Bridge packets (direction, opcode, presence byte if reply to GET_GAMEPAD): {dict(counter)}')
+          for name in ('windows-xinput-probe.txt','android-gamepad-events.txt'):
+              if (prior/name).exists():
+                  for line in (prior/name).read_text(errors='replace').splitlines()[:24]: print(f'::notice::{name}: {line}')
           PYPROBE
