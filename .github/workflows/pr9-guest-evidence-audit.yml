@@ -12,10 +12,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: guest-input-evidence-xbox-id
-          run-id: 50501957560
+          name: guest-input-evidence-xbox-model
+          run-id: 50502703100
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/xbox
+          path: ${{ runner.temp }}/xbox-model
       - uses: actions/download-artifact@v4
         with:
           name: guest-input-evidence-generic
@@ -29,18 +29,20 @@ jobs:
           python3 - <<'PY'
           import os,re
           from pathlib import Path
-          root = Path(os.environ['RUNNER_TEMP'])/'xbox'
+          root = Path(os.environ['RUNNER_TEMP'])/'xbox-model'
           expected = ['A_DOWN', 'A_UP', 'RIGHT', 'RIGHT_CENTER', 'UP', 'UP_CENTER', 'COMPLETE']
           report = (root/'pr9-gamepad-probe.txt').read_text()
           states = [s for s in report.splitlines() if s.startswith('PASS ')]
           assert [row.split()[1] for row in states] == expected, states
           print('::notice::' + ' | '.join(states))
-          for label in ['xbox','generic']:
+          for label in ['xbox-model','generic']:
               root = Path(os.environ['RUNNER_TEMP'])/label
               stack = list(dict.fromkeys((root/'pr9-wine-input-stack.txt').read_text().splitlines()))
               for group in ['PNP', 'HID', 'WINEXINPUT', 'DINPUT']:
-                  relevant = [r for r in stack if r.startswith(group + ' ') and ' PATH ' not in r]
+                  relevant = [r for r in stack if r.startswith(group + ' ') and ' PATH ' not in r and 'INPUT buttons=' not in r and 'STATE x=' not in r]
                   print(f'::notice::{label} {group}: ' + ' | '.join(relevant[:12]))
+              window_states = [r for r in stack if ' INPUT buttons=' in r or r.startswith('DINPUT STATE')]
+              print(f'::notice::{label} device input: ' + ' | '.join(window_states[:10]))
               report = (root/'pr9-gamepad-probe.txt').read_text()
               print(f'::notice::{label} XInput: ' + ' | '.join(r for r in report.splitlines() if r.startswith(('READY', 'XINPUT', 'FAIL'))))
               for packet in re.split(r'(?m)(?=^\d{2}:\d{2}:\d{2}\.)', (root/'windows-bridge-loopback.txt').read_text()):
