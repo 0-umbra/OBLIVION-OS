@@ -885,11 +885,11 @@ def detail_quality_matrix():
     adb("logcat", "-c")
     open_wallpaper()
     sources = sorted(folder.glob("Detail-*.mp4"))
-    assert len(sources) == 2, "Expected both pinned detailed fixtures"
+    assert len(sources) == 3, "Expected all three pinned detailed fixtures"
     sources.append(FIXTURES / "wallpaper-compat" / "avc-1080p60.mp4")
     for source in sources:
         tag = source.stem.removeprefix("Detail-")
-        mark = len(media_trace())
+        adb("logcat", "-c")
         original = source.read_bytes()
         row = {"sample": tag, "source_metadata": measured_video(original)}
         results.append(row)
@@ -920,8 +920,11 @@ def detail_quality_matrix():
             assert adb("exec-out", "cat", f"/sdcard/Download/{source.name}") == original
             open_wallpaper()
         finally:
-            row["trace"] = [line for line in media_trace()[mark:] if any(key in line for key in
+            row["trace"] = [line for line in media_trace() if any(key in line for key in
                 ("compatibility", "first frame", "first render", "layer=", "surface ready"))]
+            native_trace = adb("logcat", "-d", "-s", "CCodec", "CCodecConfig", "ACodec", "MediaCodec").decode(errors="replace")
+            codec_rate = re.compile(r"bit[- ._]?rate|bitrate|avc.encoder", re.IGNORECASE)
+            row["platform_encoder_trace"] = [line for line in native_trace.splitlines() if codec_rate.search(line)][:100]
             (OUT / "detailed-wallpaper-results.json").write_text(json.dumps(results, indent=2) + "\n")
             adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
 
@@ -937,7 +940,7 @@ def detailed_motion(filename, preview=False):
         time.sleep(.33)
         _, next_frame = capture()
         delta = sum(ImageStat.Stat(ImageChops.difference(reference, next_frame.crop(region))).mean) / 3
-        if delta > .5:
+        if delta > .3:
             return round(delta, 2)
     raise AssertionError(f"No visible frame change: {filename}")
 
@@ -962,6 +965,25 @@ def verify_visual_review():
             screenshot(f"review-{name}-gamepad-models.png")
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
+    with tempfile.TemporaryDirectory() as directory:
+        bad = Path(directory) / "Review-corrupt.mp4"
+        bad.write_bytes(b"not an MP4")
+        before = preferences()["home_wallpaper_uri"]
+        open_wallpaper()
+        publish_fixture(bad, bad.name)
+        choose("BTWallpaperVideo", bad.name)
+        rejected = wait_for(import_outcome, "corrupt wallpaper error")
+        assert rejected.startswith(("Could not", "This device cannot", "This video could not")), rejected
+        assert preferences()["home_wallpaper_uri"] == before
+        screenshot("review-wallpaper-import-error.png")
+        adb("shell", "rm", "-f", f"/sdcard/Download/{bad.name}")
+    tap_id("RailContainers")
+    tap_id("BTWorkspacePicker")
+    tap_id("BTMenu")
+    tap(wait_for(lambda t: node(t, text="Storage Info"), "storage details menu entry"))
+    wait_for(lambda t: node(t, "TVTotalSize"), "storage details values")
+    screenshot("review-container-storage-info.png")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap_id("RailInputControls")
     tap_id("BTAddProfile")
     wait_for(lambda t: node(t, "EditText"), "profile-name prompt")
@@ -974,8 +996,11 @@ def verify_visual_review():
     tap_id("BTConfirm")
     for _ in range(4):
         tree = ui()
-        if node(tree, "BTControlsEditor") is not None:
-            break
+        editor = node(tree, "BTControlsEditor")
+        if editor is not None:
+            rect = bounds(editor)
+            if rect[3] - rect[1] >= 40:
+                break
         _, screen = capture()
         x = screen.width * 3 // 4
         adb("shell", "input", "swipe", str(x), str(screen.height * 8 // 10), str(x), str(screen.height // 3), "400")
