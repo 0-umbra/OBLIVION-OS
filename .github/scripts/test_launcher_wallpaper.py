@@ -711,8 +711,18 @@ if "--native-launcher" in sys.argv[2:]:
         (OUT / "native_launcher_crash.log").write_text(crash)
         playback = adb("logcat", "-d", "-s", "OBLIVION-Wallpaper", "MediaPlayer", "MediaExtractor", "MediaCodec").decode(errors="replace")
         (OUT / "native_launcher_playback.log").write_text(playback)
-        for line in [row for row in playback.splitlines() if "OBLIVION-Wallpaper" in row][-18:]:
-            print("::notice::" + line.replace("%", "%25"), flush=True)
+        # One annotation preserves the latest stages even when Actions caps
+        # the number of annotations from this step. The persistent trace also
+        # survives Android logcat pruning (redroid has noisy service logs).
+        try:
+            private_trace = adb("exec-out", "run-as", PKG, "cat", "files/diagnostics/diagnostic.log").decode(errors="replace")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            private_trace = ""
+        (OUT / "native_launcher_diagnostics.log").write_text(private_trace)
+        lines = [row.split("[WALLPAPER] ", 1)[-1] for row in private_trace.splitlines() if "[WALLPAPER] " in row]
+        if not lines:
+            lines = [row for row in playback.splitlines() if "OBLIVION-Wallpaper" in row]
+        print("::notice::Native wallpaper tail: " + " | ".join(lines[-10:]).replace("%", "%25"), flush=True)
         screenshot("native_launcher_failure.png")
         raise
     sys.exit(0)
