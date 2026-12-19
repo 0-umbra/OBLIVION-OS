@@ -20,11 +20,10 @@ jobs:
           set -euo pipefail
           repo=0-umbra/OBLIVION-OS
           run=''
-          for attempt in {1..48}; do
-            if [ "$(gh api repos/$repo/actions/jobs/155791699887 --jq '.conclusion')" = success ]; then
-              run=50490178602; break
-            elif [ "$(gh api repos/$repo/actions/jobs/155791311112 --jq '.conclusion')" = success ]; then
-              run=50490071896; break
+          for attempt in {1..54}; do
+            candidate=$(gh run list --workflow screenshots.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            if [ -n "$candidate" ] && gh run view "$candidate" --json jobs --jq '.jobs[] | select(.name == "drive") | .conclusion' | grep -Fxq success; then
+              run=$candidate; break
             fi
             sleep 10
           done

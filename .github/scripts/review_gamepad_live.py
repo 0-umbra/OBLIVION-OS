@@ -45,12 +45,30 @@ def prepare(proc, probe_apk):
     os.environ["ANDROID_SERIAL"] = env["ANDROID_SERIAL"]
     subprocess.run(["bash", ".github/scripts/prepare_arm64_android.sh"], check=True, env=env)
     remote = "/dev/input/" + event
+    if adb("shell", f"test -c {remote} && echo present || echo absent").strip() == b"absent":
+        # Android init can recreate /dev after Docker sets up its mounts. In
+        # that case publish only our fixture's known kernel node as root.
+        adb("shell", "mkdir", "-p", "/dev/input")
+        adb("shell", "mknod", "-m", "660", remote, "c", major, minor)
+        adb("shell", "chown", "0:1004", remote)
+        adb("shell", "restorecon", remote)
+        adb("shell", "mv", remote, remote + ".pr9")
+        adb("shell", "mv", remote + ".pr9", remote)
+        print(f"::notice::Republished the exact kernel fixture node as {remote}", flush=True)
     (OUT / "virtual-android-input-nodes.txt").write_bytes(adb("shell", "ls", "-lZ", "/dev/input"))
-    (OUT / "virtual-android-kernel-device.txt").write_bytes(adb("shell", "getevent", "-lp", remote))
+    try:
+        caps = adb("shell", "getevent", "-lp", remote)
+    except subprocess.CalledProcessError as error:
+        reason = b"\n".join((error.output or b"", error.stderr or b"")).strip().decode(errors="replace")
+        (OUT / "virtual-android-kernel-device.txt").write_text(reason + "\n")
+        raise RuntimeError(f"Android cannot read {remote}: {reason or error}") from error
+    (OUT / "virtual-android-kernel-device.txt").write_bytes(caps)
+    assert NAME.encode() in caps, f"{remote} is not the named kernel fixture"
     def device():
         found = adb("shell", "dumpsys", "input")
         (OUT / "virtual-android-input-reader.txt").write_bytes(found)
-        return found if NAME.encode() in found else None
+        reader = found.partition(b"Input Reader State:")[2].partition(b"Input Dispatcher State:")[0]
+        return found if NAME.encode() in reader else None
     wait_for("Android InputReader/Dispatcher enumeration of the bound gamepad", device, 35)
     print("::notice::Android enumerated the exact virtual gamepad", flush=True)
     adb("install", "-g", probe_apk)

@@ -483,8 +483,7 @@
                     android:orientation="horizontal"
                     android:layout_marginHorizontal="16dp"
                     android:layout_marginBottom="4dp"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="6dp">
+                    android:paddingHorizontal="8dp">
 
                     <TextView
                         android:layout_width="104dp"
