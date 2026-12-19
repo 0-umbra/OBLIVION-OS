@@ -1,0 +1,40 @@
+# Temporary relay of measured fixture results through Git for local inspection.
+name: Recover PR 9 video measurements
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/recover-pr9-media-measurements.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-launcher-evidence
+          path: ${{ runner.temp }}/launcher-evidence
+          run-id: 50478895305
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-editor-evidence
+          path: ${{ runner.temp }}/editor-evidence
+          run-id: 50478853209
+          github-token: ${{ github.token }}
+      - name: Preserve measured stream metadata and Android editor dock capture
+        run: |
+          set -euo pipefail
+          matrix="$RUNNER_TEMP/launcher-evidence/wallpaper-compatibility-matrix.json"
+          jq -e 'length==10 and ([.[] | select(.route=="prepared" and .applied_metadata.bit_rate!=null)]|length==5)' "$matrix"
+          cp "$matrix" docs/wallpaper-prepared-verification-72e6120.json
+          mkdir -p screenshots/review/7ff9dce-editor
+          cp "$RUNNER_TEMP/editor-evidence/home_dock_dragged.png" screenshots/review/7ff9dce-editor/
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add docs/wallpaper-prepared-verification-72e6120.json screenshots/review/7ff9dce-editor/home_dock_dragged.png
+          git commit -m 'ci: recover measured video metadata and dock capture [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
