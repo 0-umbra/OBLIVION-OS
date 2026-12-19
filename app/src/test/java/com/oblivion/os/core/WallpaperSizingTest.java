@@ -36,4 +36,12 @@ public class WallpaperSizingTest {
         assertArrayEquals(new int[]{0, 656, 1080, 1263}, WallpaperSizing.centerCrop(1080, 1920, 1920, 1080));
         assertArrayEquals(new int[]{656, 0, 1263, 1080}, WallpaperSizing.centerCrop(1920, 1080, 1080, 1920));
     }
+    @Test
+    public void goBlurBoundsOnlyTheLayerAndZeroBlurRestoresFullViewport() {
+        assertArrayEquals(new int[]{720, 324}, WallpaperSizing.videoLayer(1600, 720, true, true));
+        assertArrayEquals(new int[]{324, 720}, WallpaperSizing.videoLayer(720, 1600, true, true));
+        assertArrayEquals(new int[]{640, 360}, WallpaperSizing.videoLayer(640, 360, true, true));
+        assertArrayEquals(new int[]{1600, 720}, WallpaperSizing.videoLayer(1600, 720, true, false));
+        assertArrayEquals(new int[]{1600, 720}, WallpaperSizing.videoLayer(1600, 720, false, true));
+    }
 }

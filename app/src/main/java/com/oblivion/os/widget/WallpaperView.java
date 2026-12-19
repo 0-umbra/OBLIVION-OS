@@ -17,6 +17,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.LruCache;
+import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -65,6 +66,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private int blur;
     private int imageLimit = WallpaperMedia.MAX_IMAGE_EDGE;
     private boolean playbackAllowed;
+    private boolean playbackInterval;
     private boolean staticFallback;
     private boolean posterLoaded;
     private boolean hostActive = true;
@@ -128,7 +130,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (blur == next) return;
         blur = next;
         updateVisibility();
-        applyLiveBlur();
+        updateVideoLayer();
         showPosterForBlur();
     }
 
@@ -141,7 +143,6 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     public void setPlaybackAllowed(boolean allowed) {
         if (allowed == playbackAllowed) return;
         playbackAllowed = allowed;
-        if (allowed) retryPlayback();
         if (type == HomeWallpaperStore.TYPE_VIDEO) trace("destination", "allowsPlayback=" + allowed);
         updateVisibility();
     }
@@ -149,19 +150,32 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     public void setHostActive(boolean active) {
         if (hostActive == active) return;
         hostActive = active;
-        if (active) retryPlayback();
         if (type == HomeWallpaperStore.TYPE_VIDEO) trace("lifecycle", "hostActive=" + active);
         updateVisibility();
     }
 
-    public static boolean supportsLiveBlur(Context context) {
-        return Build.VERSION.SDK_INT >= 31 && !WallpaperMedia.isLowRam(context);
+    public boolean supportsLiveBlur() {
+        return Build.VERSION.SDK_INT >= 31 && isHardwareAccelerated();
     }
 
-    private void applyLiveBlur() {
-        if (Build.VERSION.SDK_INT >= 31 && video != null && !lowRam) {
-            float radius = 1f + blur * .28f;
-            video.setRenderEffect(blur == 0 ? null : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
+    /** Bound the blur layer, not the source or decoder. At 0% use the full view with no effect. */
+    private void updateVideoLayer() {
+        if (video == null) return;
+        boolean effect = supportsLiveBlur() && blur > 0;
+        int width = getWidth(), height = getHeight();
+        LayoutParams params = (LayoutParams)video.getLayoutParams();
+        if (width > 0 && height > 0 && params != null) {
+            int[] layer = WallpaperSizing.videoLayer(width, height, lowRam, effect);
+            if (params.width != layer[0] || params.height != layer[1]) {
+                video.setLayoutParams(new LayoutParams(layer[0], layer[1], Gravity.CENTER));
+                trace("layer resize", "viewport=" + width + "x" + height + " layer=" + layer[0] + "x" + layer[1] + " blur=" + blur);
+            }
+            video.setScaleX((float)width / layer[0]);
+            video.setScaleY((float)height / layer[1]);
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            float radius = (1f + blur * .28f) / Math.max(video.getScaleX(), video.getScaleY());
+            video.setRenderEffect(effect ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) : null);
         }
     }
 
@@ -169,11 +183,17 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     private boolean canPlay() {
         return type == HomeWallpaperStore.TYPE_VIDEO && source != null && playbackAllowed && visible()
-                && !staticFallback && !HomeWallpaperStore.usesVideoPoster(Build.VERSION.SDK_INT >= 31 && !lowRam, blur) && !videoFailed;
+                && !staticFallback && !HomeWallpaperStore.usesVideoPoster(supportsLiveBlur(), blur) && !videoFailed;
     }
 
     private void updateVisibility() {
-        if (!visible()) {
+        boolean visible = visible();
+        boolean active = visible && playbackAllowed;
+        if (active != playbackInterval) {
+            playbackInterval = active;
+            if (active) retryPlayback();
+        }
+        if (!visible) {
             stopVideo();
             if (registered) clearPoster();
             return;
@@ -186,8 +206,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             // A transparent TextureView can composite its first buffer above the poster,
             // even on renderers that skip updating fully occluded layers.
             video.setOpaque(false);
-            applyLiveBlur();
-            addView(video, 1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            addView(video, 1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            updateVideoLayer();
         }
     }
 
@@ -335,7 +355,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                     surface = new Surface(texture);
                     trace("attach", "valid=" + surface.isValid());
                     if (!surface.isValid()) {
-                        onVideoError("Surface invalid at attach");
+                        // Avoid changing the view hierarchy from a Surface callback.
+                        main.post(() -> { if (request == videoGeneration) recoverSurface("Surface invalid at attach"); });
                         return;
                     }
                     loaded.setSurface(surface);
@@ -385,12 +406,18 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private void checkFrameDeadline() {
         if (decoderTexture == null || !canPlay()) return;
         long remaining = FRAME_TIMEOUT_MS - (SystemClock.uptimeMillis() - lastFrameAt);
-        if (remaining <= 0 && stallRetries++ == 0) {
-            trace("watchdog", "stalled surface; retrying once, latched=" + framesLatched);
-            stopVideo();
-            updateVisibility();
-        } else if (remaining <= 0) onVideoError("Timed out waiting for advancing video frames");
+        if (remaining <= 0) recoverSurface("Timed out waiting for advancing video frames");
         else main.postDelayed(frameWatchdog, remaining);
+    }
+
+    private void recoverSurface(String reason) {
+        if (stallRetries++ > 0) {
+            onVideoError(reason);
+            return;
+        }
+        trace("surface recovery", reason + "; retrying once, latched=" + framesLatched);
+        stopVideo();
+        updateVisibility();
     }
 
     private void onVideoError(String reason) {
@@ -474,6 +501,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         super.onSizeChanged(w, h, oldw, oldh);
         if (type != HomeWallpaperStore.TYPE_VIDEO && (oldw > 0 && oldh > 0)) clearPoster();
         updateVisibility();
+        updateVideoLayer();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -484,6 +512,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     }
     @Override protected void onDetachedFromWindow() {
         registered = false;
+        playbackInterval = false;
         app.unregisterComponentCallbacks(this);
         stopVideo();
         clearPoster();
@@ -510,8 +539,11 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     @Override public void onTrimMemory(int level) {
         // Hidden views already release their decoder and poster. Ignore later cached-process
         // trim levels rather than pinning this view to a still when the launcher resumes.
-        if (level < TRIM_MEMORY_RUNNING_LOW || !visible() || !hasWindowFocus()) return;
-        if (level >= TRIM_MEMORY_UI_HIDDEN) return;
+        if (level < TRIM_MEMORY_RUNNING_LOW || !visible() || level >= TRIM_MEMORY_UI_HIDDEN) return;
+        blurCache.evictAll();
+        // A running-low notification is a hint to drop caches; it is not a
+        // decoder error. Reserve the still fallback for actual critical trim.
+        if (level < TRIM_MEMORY_RUNNING_CRITICAL || !hasWindowFocus()) return;
         if (!staticFallback) {
             staticFallback = true;
             if (type == HomeWallpaperStore.TYPE_VIDEO) trace("trim", "using still, Android level=" + level);
@@ -521,6 +553,5 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             updateVisibility();
             if (hadVideo && posterFallbackListener != null) posterFallbackListener.call(R.string.wallpaper_video_low_memory);
         }
-        else blurCache.evictAll();
     }
 }

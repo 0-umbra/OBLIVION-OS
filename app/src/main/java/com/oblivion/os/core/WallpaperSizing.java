@@ -37,6 +37,11 @@ public final class WallpaperSizing {
         return new int[]{x, y, x + croppedWidth, y + croppedHeight};
     }
 
+    /** Effects on low-RAM devices render in a bounded layer; the decoder source is unchanged. */
+    public static int[] videoLayer(int width, int height, boolean lowRam, boolean blurActive) {
+        return fitInside(width, height, lowRam && blurActive ? 720 : Math.max(width, height));
+    }
+
     public static int[] fitInside(int width, int height, int maxEdge) {
         if (width <= 0 || height <= 0 || maxEdge <= 0) throw new IllegalArgumentException("Invalid media bounds");
         double scale = Math.min(1d, (double)maxEdge / Math.max(width, height));

@@ -28,6 +28,10 @@ REMOTE_XML = "/sdcard/oblivion-wallpaper-ui.xml"
 NAMES = ["Oblivion-wallpaper-4K.png", "Oblivion-wallpaper-1080p.png",
          "Oblivion-wallpaper-broken.png", "Oblivion-wallpaper-1080p.mp4"]
 
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+MATRIX = ("oblivion-baseline-360p15.mp4", "oblivion-main-720p30.mp4", "oblivion-high-720p24.mp4",
+          "oblivion-high10-360p24.mp4")
+
 
 def adb(*args, capture=True):
     return subprocess.run(["adb", *args], check=True, capture_output=capture, timeout=25).stdout
@@ -240,7 +244,9 @@ def video_changes(label):
     # static. Read actual compositor pixels, not timestamps or decoder logs.
     phases = []
     observed = set()
-    end = time.monotonic() + 14
+    start = time.monotonic()
+    end = start + 14
+    phase_times = []
     while time.monotonic() < end:
         data, frame = capture()
         x, y = frame.width // 2, frame.height * 53 // 100
@@ -251,12 +257,13 @@ def video_changes(label):
         phase = "blue" if b - r > 12 else "yellow" if r - b > 30 and g - b > 18 else None
         if phase and (not phases or phase != phases[-1]):
             phases.append(phase)
+            phase_times.append(round(time.monotonic() - start, 2))
             evidence = OUT / "motion"
             evidence.mkdir(exist_ok=True)
             (evidence / f"{label}-{len(phases)}-{phase}.png").write_bytes(data)
             if len(phases) == 4:
                 print(f"::notice::{label} composited video frames: {' → '.join(phases)}", flush=True)
-                return
+                return {"displayed_phases": phases, "capture_times_s": phase_times}
         time.sleep(.18)
     pid = adb("shell", "pidof", PKG).decode().strip()
     events = adb("logcat", "-d", "--pid", pid, "-s", "OBLIVION-Wallpaper:D").decode().splitlines()[-10:]
@@ -521,6 +528,19 @@ def test(files):
     assert adb("shell", "pidof", PKG).strip() == pid, "Expected a same-process resume"
     wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "Containers after resume")
     video_changes("home-after-background-resume")
+    open_wallpaper()
+    tap_id("RailContainers")
+    video_changes("home-after-settings")
+    adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+    time.sleep(1)
+    power = adb("shell", "dumpsys", "power")
+    (OUT / "wallpaper-locked-power.txt").write_bytes(power)
+    assert b"mWakefulness=Asleep" in power or b"mWakefulness=Dozing" in power, "Display did not enter sleep/doze"
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    foreground_launcher()
+    wait_for(lambda tree: node(tree, "BTSelectedLaunch"), "Containers after waking display")
+    video_changes("home-after-display-wake")
     restart_at_home()
     video_changes("home-after-process-restart")
     open_wallpaper()
@@ -576,6 +596,69 @@ def test(files):
     assert b"Process: " + PKG.encode() + b"," not in adb("logcat", "-b", "crash", "-d")
     print("Missing private video and default reset passed", flush=True)
     verify_android_about()
+    profile_matrix()
+
+
+def media_trace():
+    return adb("logcat", "-d", "-s", "OBLIVION-Wallpaper:D").decode(errors="replace").splitlines()
+
+
+def import_outcome(tree):
+    state = node(tree, "TVWallpaperState")
+    if state is None:
+        return None
+    text = state.get("text", "")
+    if text.startswith(("Preview ready", "Could not", "This device cannot", "This video exceeds", "The video did not", "Not enough memory")):
+        return text
+    return None
+
+
+def profile_matrix():
+    # This suite runs in a fresh CI emulator, never on an existing user phone.
+    # Keep one accepted source in place for testing rollback of the optional High 10 clip.
+    matrix_file = OUT / "wallpaper-profile-matrix.json"
+    results = []
+    for filename in MATRIX:
+        clip = FIXTURES / filename
+        report = {"fixture": filename}
+        results.append(report)
+        before = media_trace()
+        previous_uri = preferences().get("home_wallpaper_uri")
+        try:
+            publish_fixture(clip, filename)
+            assert adb("exec-out", "cat", f"/sdcard/Download/{filename}") == clip.read_bytes()
+            choose("BTWallpaperVideo", filename)
+            outcome = wait_for(import_outcome, "terminal import result", 40)
+            report["import"] = outcome
+            if not outcome.startswith("Preview ready"):
+                assert filename == MATRIX[-1], f"Mandatory fixture rejected: {filename}: {outcome}"
+                assert preferences().get("home_wallpaper_uri") == previous_uri
+                tap_id("RailContainers")
+                report["previous_wallpaper_home"] = video_changes(f"{clip.stem}-rollback")
+                print(f"::notice::{filename}: unsupported on this host; prior wallpaper still moving", flush=True)
+            else:
+                tap_id("BTWallpaperPreview")
+                text_is("TVWallpaperPreviewHint", "Muted looping video")
+                report["preview"] = video_changes(f"{clip.stem}-preview")
+                tap_id("BTDialogBack")
+                stored = apply(2)
+                assert adb("exec-out", "run-as", PKG, "cat", stored) == clip.read_bytes()
+                tap_id("RailContainers")
+                report["home"] = video_changes(f"{clip.stem}-home")
+                # Allow the trace to capture and report a complete quality sample.
+                time.sleep(1.5)
+                pid = adb("shell", "pidof", PKG).strip()
+                adb("shell", "input", "keyevent", "KEYCODE_HOME")
+                time.sleep(1)
+                foreground_launcher()
+                assert adb("shell", "pidof", PKG).strip() == pid
+                report["resume"] = video_changes(f"{clip.stem}-resume")
+            open_wallpaper()
+        finally:
+            end = media_trace()
+            report["pipeline_trace"] = end[len(before):] if end[:len(before)] == before else end
+            matrix_file.write_text(json.dumps(results, indent=2) + "\n")
+            adb("shell", "rm", "-f", f"/sdcard/Download/{filename}")
 
 
 def native_launcher():
@@ -673,4 +756,5 @@ with tempfile.TemporaryDirectory(prefix="oblivion-wallpaper-fixtures-") as direc
         screenshot("99_wallpaper_test_failure.png")
         raise
     finally:
+        (OUT / "wallpaper-pipeline.log").write_text("\n".join(media_trace()) + "\n")
         adb("shell", "rm", "-f", REMOTE_XML, *(f"/sdcard/Download/{name}" for name in NAMES))

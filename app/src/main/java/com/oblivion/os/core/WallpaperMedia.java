@@ -317,27 +317,22 @@ public final class WallpaperMedia {
                 String preferred = decoderCandidates(context, format);
                 WallpaperTrace.event(context, "codec preferred", preferred == null ? "none advertised" : preferred);
                 boolean lowRam = isLowRam(context);
-                Bitmap poster;
                 if (lowRam && !fitsLowRam(format)) {
-                    // Keep the original import, but do not allocate source-sized decoder
-                    // buffers merely to extract a still on a constrained device.
-                    WallpaperTrace.event(context, "import policy", "over low-RAM source budget; still only");
+                    WallpaperTrace.event(context, "import policy", "over low-RAM source budget; previous selection retained");
+                    throw new MediaFailure(R.string.wallpaper_video_budget);
+                }
+                WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(context, asset);
+                if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
+                if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
+                if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(preferred != null
+                        ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
+                Bitmap poster;
+                try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
+                catch (IOException | RuntimeException | OutOfMemoryError failure) {
+                    // MediaPlayer already produced a frame. A separate retriever
+                    // failure must not reject a playable video or change its bytes.
+                    reportFailure(context, "Video poster unavailable; using default artwork", failure);
                     poster = decodeImage(context, null, 480);
-                } else {
-                    // Metadata/codec-list checks are useful for an error message,
-                    // but the first-frame probe is the validation authority.
-                    WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(context, asset);
-                    if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
-                    if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
-                    if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(preferred != null
-                            ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
-                    try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
-                    catch (IOException | RuntimeException | OutOfMemoryError failure) {
-                        // MediaPlayer already produced a frame. A separate retriever
-                        // failure must not reject a playable video or change its bytes.
-                        reportFailure(context, "Video poster unavailable; using default artwork", failure);
-                        poster = decodeImage(context, null, 480);
-                    }
                 }
                 writeBitmap(poster, posterFile(asset));
                 WallpaperTrace.event(context, "import ready", "original bytes retained; poster saved");
