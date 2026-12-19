@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from test_arm64_guest_about import OUT, PKG, adb, create_container, exit_guest, foreground_guest, screenshot, wait_for
+from test_arm64_guest_about import OUT, PKG, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, wait_for
 
 NAME = "PR9 Review USB Gamepad"
 
@@ -208,8 +208,25 @@ def verify_guest_drive(apk, path):
     exit_guest()
 
 
-def probe(proc, path, remote):
-    windows = launch_probe(create_container(), path)
+def set_xbox_bridge_model():
+    def pick(label, resource=None, text=None):
+        tap(wait_for(label, lambda: ui_target(f"{PKG}:id/{resource}" if resource else None, text)))
+    pick("Settings rail", "RailSettings")
+    pick("Controllers rail", "RailControllers")
+    pick("gamepad model chooser", "SGamepadModel")
+    pick("existing Xbox 360 controller option", text="Xbox 360 For Windows")
+    pick("save existing controller settings", "BTConfirm")
+    wait_for("container list after saving gamepad model", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"))
+    prefs = adb("exec-out", "run-as", PKG, "cat", f"shared_prefs/{PKG}_preferences.xml")
+    assert b'name="gamepad_model">VID_045E&amp;PID_028E</string>' in prefs, "Xbox 360 bridge model was not saved"
+    print("::notice::Saved the existing Xbox 360 model via Settings; the host fixture remains FACE:0009", flush=True)
+
+
+def probe(proc, path, remote, mode):
+    drive = create_container()
+    if mode == "xbox-model":
+        set_xbox_bridge_model()
+    windows = launch_probe(drive, path)
 
     def mark(phrase, timeout=22):
         def read():
@@ -298,13 +315,13 @@ def main():
             print(f"::error::Native drive verification stopped: {line}", flush=True)
             raise
         return
-    assert mode in ("generic", "xbox-id"), mode
+    assert mode in ("generic", "xbox-id", "xbox-model"), mode
     extra = [mode] if mode == "xbox-id" else []
     process = subprocess.Popen(["sudo", "-n", sys.argv[2], *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         remote = prepare(process, sys.argv[3])
         with observe_bridge():
-            probe(process, sys.argv[4], remote)
+            probe(process, sys.argv[4], remote, mode)
     except Exception as error:
         line = str(error).splitlines()[0] if str(error) else type(error).__name__
         print(f"::error::Guest gamepad verification stopped: {line}", flush=True)

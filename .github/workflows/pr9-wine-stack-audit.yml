@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [generic, xbox-id, drive]
+        mode: [xbox-model]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
