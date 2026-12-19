@@ -914,7 +914,7 @@ public class SettingsFragment extends Fragment {
         });
         preview.setSource(wallpaperUri, wallpaperType);
         preview.setDimPercent(wallpaperDim);
-        preview.setBlurPercent(validate && android.os.Build.VERSION.SDK_INT < 31 ? 0 : wallpaperBlur);
+        preview.setBlurPercent(wallpaperBlur);
         preview.setPlaybackAllowed(true);
         dialog.setOnDismissListener(ignored -> { if (previewDialog == dialog) previewDialog = null; });
         dialog.show();

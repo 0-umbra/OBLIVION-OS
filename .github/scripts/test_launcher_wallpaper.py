@@ -568,17 +568,17 @@ def test(files):
     screenshot("12_corrupt_video_rollback.png")
     adb("shell", "rm", f"/sdcard/Download/{corrupt.name}")
     print("::notice::Corrupt MP4 rejected without replacing the applied video", flush=True)
-    set_blur(25)
-    tap_id("BTWallpaperPreview")
-    text_is("TVWallpaperPreviewHint", "Muted looping video")
-    video_changes("preview-blurred")
-    tap_id("BTDialogBack")
-    apply(2, blur=25)
-    tap_id("RailContainers")
-    video_changes("home-blurred")
-    open_wallpaper()
-    set_blur(0)
-    apply(2)
+    for strength in (25, 50, 0):
+        set_blur(strength)
+        tap_id("BTWallpaperPreview")
+        text_is("TVWallpaperPreviewHint", "Muted looping video")
+        video_changes(f"preview-blur-{strength}")
+        tap_id("BTDialogBack")
+        assert apply(2, blur=strength) == stored, "Blur must not rewrite the applied video"
+        assert adb("exec-out", "run-as", PKG, "cat", stored) == files[3].read_bytes()
+        tap_id("RailContainers")
+        video_changes(f"home-blur-{strength}")
+        open_wallpaper()
 
     # Test a fresh playback interval. The preceding image/video and UI-dump
     # workload can trigger its own genuine low-memory notification in CI.

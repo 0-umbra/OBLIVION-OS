@@ -263,12 +263,17 @@ public final class WallpaperMedia {
                 formatInt(format, MediaFormat.KEY_HEIGHT, 0), frameRate(format));
     }
 
-    private static String videoDescription(MediaFormat format) {
+    private static String videoDescription(MediaFormat format, long bytes) {
+        long duration = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+        long estimatedBitrate = bytes > 0 && duration > 0 ? bytes * 8_000_000L / duration : -1;
         return "mime=" + format.getString(MediaFormat.KEY_MIME) + " dimensions=" +
                 formatInt(format, MediaFormat.KEY_WIDTH, 0) + "x" + formatInt(format, MediaFormat.KEY_HEIGHT, 0) +
                 " fps=" + frameRate(format) + " profile=" + formatInt(format, MediaFormat.KEY_PROFILE, -1) +
                 " level=" + formatInt(format, MediaFormat.KEY_LEVEL, -1) +
-                " colorFormat=" + formatInt(format, MediaFormat.KEY_COLOR_FORMAT, -1);
+                " colorFormat=" + formatInt(format, MediaFormat.KEY_COLOR_FORMAT, -1) +
+                " rotation=" + formatInt(format, MediaFormat.KEY_ROTATION, 0) +
+                " trackBitrate=" + formatInt(format, MediaFormat.KEY_BIT_RATE, -1) +
+                " averageContainerBitrate=" + estimatedBitrate + " bytes=" + bytes;
     }
 
     private static String decoderCandidates(Context context, MediaFormat format) {
@@ -299,8 +304,54 @@ public final class WallpaperMedia {
         return preferred;
     }
 
-    public static boolean videoFitsLowRam(Context context, Uri uri) throws IOException {
+    private static boolean videoFitsLowRam(Context context, Uri uri) throws IOException {
         return fitsLowRam(readVideoFormat(context, uri, localFile(context, uri)));
+    }
+
+    /** The surface displays this exact asset; metadata is read off the UI thread. */
+    public static boolean inspectPlayback(Context context, Uri uri, String role, boolean lowRam) throws IOException {
+        File file = localFile(context, uri);
+        try {
+            MediaFormat format = readVideoFormat(context, uri, file);
+            WallpaperTrace.event(context, "playback source " + role, videoDescription(format, file == null ? -1 : file.length()));
+            return !lowRam || fitsLowRam(format);
+        } catch (IOException | RuntimeException failure) {
+            if (lowRam) throw failure;
+            WallpaperTrace.event(context, "playback metadata unavailable " + role, failure.getClass().getSimpleName());
+            return true; // Metadata is diagnostic-only on the non-low-RAM playback path.
+        }
+    }
+
+    private static void prepareVideo(Context context, File source, File output, int width, int height,
+                                     float fps, boolean lowRam, ImportObserver observer) throws IOException {
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        android.view.WindowManager wm = (android.view.WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if (wm != null) wm.getDefaultDisplay().getRealMetrics(metrics);
+        int legacyHeight = WallpaperVideoPolicy.outputHeight(width, height, lowRam);
+        int target = WallpaperVideoPolicy.outputHeight(width, height, false);
+        if (target > legacyHeight && WallpaperVideoPolicy.tryDisplayQuality(lowRam, metrics.widthPixels, metrics.heightPixels)) {
+            try {
+                exportVideo(context, source, output, width, height, fps, target, false, observer);
+                WallpaperVideoProbe.Result check = WallpaperVideoProbe.firstFrame(context, output);
+                if (check == WallpaperVideoProbe.Result.FRAME) return;
+                if (check == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
+                WallpaperTrace.event(context, "resolution fallback", "display-quality output probe=" + check);
+            } catch (WallpaperVideoPreparation.EncoderFailure failure) {
+                WallpaperTrace.event(context, "resolution fallback", "display-quality encoder refused requested output");
+            }
+            // Retry from the staged original, never from the first encoded output.
+            if (output.exists() && !output.delete()) throw new IOException("Could not discard previous export attempt");
+        }
+        exportVideo(context, source, output, width, height, fps, legacyHeight, lowRam, observer);
+    }
+
+    private static void exportVideo(Context context, File source, File output, int width, int height, float fps,
+                                    int outputHeight, boolean legacy, ImportObserver observer) throws IOException {
+        int bitrate = WallpaperVideoPolicy.targetBitrate(width, height, outputHeight, fps, legacy);
+        WallpaperTrace.event(context, "encode request", "target=" + Math.round((double)width * outputHeight / height)
+                + "x" + outputHeight + " fpsCap=" + WallpaperVideoPolicy.MAX_FPS + " targetBitrate=" + bitrate
+                + " mode=VBR profile=encoder-negotiated input=surface HDR=SDR legacyLowRamTier=" + legacy);
+        WallpaperVideoPreparation.prepare(context, source, output, outputHeight, bitrate, observer);
     }
 
     private static String containerSignature(File file) throws IOException {
@@ -348,7 +399,7 @@ public final class WallpaperMedia {
                 WallpaperTrace.event(context, "import copied", "bytes=" + bytes + " container=" + containerSignature(asset));
                 if (bytes == 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
                 MediaFormat format = readVideoFormat(context, null, asset);
-                WallpaperTrace.event(context, "metadata", videoDescription(format));
+                WallpaperTrace.event(context, "metadata", videoDescription(format, bytes));
                 long duration = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
                 WallpaperTrace.event(context, "import duration", "microseconds=" + duration);
                 if (!WallpaperVideoPolicy.validDuration(duration)) throw new MediaFailure(duration > 0
@@ -373,10 +424,10 @@ public final class WallpaperMedia {
                         observer.onProgress(-1);
                         int rotation = formatInt(format, MediaFormat.KEY_ROTATION, 0);
                         boolean portraitRotation = Math.abs(rotation) % 180 == 90;
-                        WallpaperVideoPreparation.prepare(context, asset, prepared,
-                                portraitRotation ? height : width, portraitRotation ? width : height, lowRam, observer);
+                        prepareVideo(context, asset, prepared,
+                                portraitRotation ? height : width, portraitRotation ? width : height, fps, lowRam, observer);
                         MediaFormat output = readVideoFormat(context, null, prepared);
-                        WallpaperTrace.event(context, "compatibility output", videoDescription(output));
+                        WallpaperTrace.event(context, "compatibility output", videoDescription(output, prepared.length()));
                         if (!"video/avc".equals(output.getString(MediaFormat.KEY_MIME)) || !fitsLowRam(output)
                                 || !output.containsKey(MediaFormat.KEY_DURATION)
                                 || !WallpaperVideoPolicy.validDuration(output.getLong(MediaFormat.KEY_DURATION)))
@@ -405,7 +456,8 @@ public final class WallpaperMedia {
                     }
                 }
                 writeBitmap(poster, posterFile(asset));
-                WallpaperTrace.event(context, "import staged", "compatibilityCopy=" + normalized + "; requiresPreview=true");
+                WallpaperTrace.event(context, "import staged", "display=" + (normalized ? "prepared" : "original bytes")
+                        + " compatibilityCopy=" + normalized + "; requiresPreview=true");
             }
             else {
                 // Preserve the encoded original (including orientation) and render from the

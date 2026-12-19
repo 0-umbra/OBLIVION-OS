@@ -64,6 +64,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private Bitmap sharp;
     private int type;
     private int blur;
+    private int dimPercent;
     private int imageLimit = WallpaperMedia.MAX_IMAGE_EDGE;
     private boolean playbackAllowed;
     private boolean playbackInterval;
@@ -122,7 +123,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     }
 
     public void setDimPercent(int percent) {
-        dim.setBackgroundColor((HomeWallpaperStore.clampDim(percent) * 255 / 100) << 24);
+        dimPercent = HomeWallpaperStore.clampDim(percent);
+        dim.setBackgroundColor((dimPercent * 255 / 100) << 24);
     }
 
     public void setBlurPercent(int percent) {
@@ -183,7 +185,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     private boolean canPlay() {
         return type == HomeWallpaperStore.TYPE_VIDEO && source != null && playbackAllowed && visible()
-                && !staticFallback && !HomeWallpaperStore.usesVideoPoster(supportsLiveBlur(), blur) && !videoFailed;
+                && !staticFallback && !videoFailed;
     }
 
     private void updateVisibility() {
@@ -319,15 +321,15 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         final Uri uri = source;
         final int request = ++videoGeneration;
         WallpaperTrace.device(app);
-        trace("request", "surface=" + video.getWidth() + "x" + video.getHeight() +
-                " blur=" + blur + " lowRam=" + lowRam + " hardwareCanvas=" + isHardwareAccelerated());
+        trace("request", renderDescription() + " lowRam=" + lowRam + " hardwareCanvas=" + isHardwareAccelerated());
+        final String role = playbackRole;
         decoderTexture = texture;
         lastFrameAt = SystemClock.uptimeMillis();
         main.postDelayed(frameWatchdog, FRAME_TIMEOUT_MS);
         videoLoad = WallpaperMedia.PLAYBACK_IO.submit(() -> {
             MediaPlayer incoming = null;
             try {
-                if (lowRam && !WallpaperMedia.videoFitsLowRam(app, uri)) {
+                if (!WallpaperMedia.inspectPlayback(app, uri, role, lowRam)) {
                     main.post(() -> {
                         if (request != videoGeneration) return;
                         onVideoError("Video dimensions or frame rate exceed the low-RAM budget");
@@ -391,6 +393,15 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                 catch (RuntimeException failure) { onVideoError("Could not prepare video surface"); }
             });
         });
+    }
+
+    // TextureView exposes its view dimensions, not the producer's negotiated buffer allocation.
+    private String renderDescription() {
+        return "viewport=" + getWidth() + "x" + getHeight()
+                + " textureView=" + (video == null ? "none" : video.getWidth() + "x" + video.getHeight())
+                + " decoded=" + (player == null ? "unknown" : player.getVideoWidth() + "x" + player.getVideoHeight())
+                + " blur=" + blur + " dim=" + dimPercent
+                + " effect=" + (blur == 0 ? "none" : supportsLiveBlur() ? "live-blur" : "unsupported");
     }
 
     private void scaleVideo(int width, int height) {
@@ -462,7 +473,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) { prepareVideo(texture); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
-        if (player != null && videoShown) scaleVideo(player.getVideoWidth(), player.getVideoHeight());
+        if (player != null && videoStarted) scaleVideo(player.getVideoWidth(), player.getVideoHeight());
     }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
         if (texture == decoderTexture) {
@@ -480,14 +491,14 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         framesLatched++;
         if (!advancing) {
             firstFrameAt = now;
-            trace("first texture latch", "timestampNs=" + timestamp);
+            trace("first texture latch", "timestampNs=" + timestamp + " " + renderDescription());
         } else maxFrameGapMs = Math.max(maxFrameGapMs, now - lastFrameAt);
         lastFrameTimestamp = timestamp;
         lastFrameAt = now;
         if (!sampledInterval && now - firstFrameAt >= 4000) {
             sampledInterval = true;
             trace("four-second sample", "latched=" + framesLatched + " maxGapMs=" + maxFrameGapMs +
-                    " timestampNs=" + timestamp + " " + WallpaperTrace.playerMetrics(player));
+                    " timestampNs=" + timestamp + " " + renderDescription() + " " + WallpaperTrace.playerMetrics(player));
         }
         if (advancing && !videoShown) {
             videoShown = true;

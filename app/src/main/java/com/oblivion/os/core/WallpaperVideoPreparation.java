@@ -41,8 +41,12 @@ final class WallpaperVideoPreparation {
 
     private WallpaperVideoPreparation() {}
 
-    static void prepare(Context context, File source, File output, int width, int height,
-                        boolean lowRam, WallpaperMedia.ImportObserver observer) throws IOException {
+    static final class EncoderFailure extends IOException {
+        EncoderFailure(ExportException cause) { super("Wallpaper encoder failed", cause); }
+    }
+
+    static void prepare(Context context, File source, File output, int outputHeight,
+                        int bitrate, WallpaperMedia.ImportObserver observer) throws IOException {
         if (observer.isCancelled()) throw new IOException("Wallpaper preparation cancelled");
         if (!EXPORT_ACTIVE.compareAndSet(false, true)) throw new IOException("A previous codec export is still stopping");
         HandlerThread thread = new HandlerThread("wallpaper-codecs", android.os.Process.THREAD_PRIORITY_BACKGROUND);
@@ -88,7 +92,7 @@ final class WallpaperVideoPreparation {
                         EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
                                 .setRemoveAudio(true)
                                 .setEffects(new Effects(Collections.emptyList(), Arrays.asList(
-                                        Presentation.createForHeight(WallpaperVideoPolicy.outputHeight(width, height, lowRam)),
+                                        Presentation.createForHeight(outputHeight),
                                         FrameDropEffect.createDefaultFrameDropEffect(WallpaperVideoPolicy.MAX_FPS))))
                                 .build();
                         Composition composition = new Composition.Builder(new EditedMediaItemSequence.Builder(item).build())
@@ -100,7 +104,7 @@ final class WallpaperVideoPreparation {
                                 .setMaxDelayBetweenMuxerSamplesMs(15_000)
                                 .setEncoderFactory(new DefaultEncoderFactory.Builder(context)
                                         .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder()
-                                                .setBitrate(lowRam ? 1_500_000 : 2_800_000).build()).build())
+                                                .setBitrate(bitrate).build()).build())
                                 .addListener(new Transformer.Listener() {
                                     @Override public void onCompleted(Composition ignored, ExportResult result) {
                                         WallpaperTrace.event(context, "compatibility export", "frames=" + result.videoFrameCount
@@ -112,7 +116,10 @@ final class WallpaperVideoPreparation {
 
                                     @Override public void onError(Composition ignored, ExportResult result, ExportException error) {
                                         WallpaperTrace.event(context, "compatibility export failed", error.getErrorCodeName());
-                                        finish(new IOException("Device codec could not prepare this wallpaper", error), false);
+                                        finish(error.errorCode == ExportException.ERROR_CODE_ENCODER_INIT_FAILED
+                                                || error.errorCode == ExportException.ERROR_CODE_ENCODING_FAILED
+                                                ? new EncoderFailure(error)
+                                                : new IOException("Device codec could not prepare this wallpaper", error), false);
                                     }
                                 }).build();
                         transformer.start(composition, output.getAbsolutePath());
