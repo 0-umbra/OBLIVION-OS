@@ -105,7 +105,9 @@ final class WallpaperVideoPreparation {
                                     @Override public void onCompleted(Composition ignored, ExportResult result) {
                                         WallpaperTrace.event(context, "compatibility export", "frames=" + result.videoFrameCount
                                                 + " bytes=" + output.length() + " durationMs=" + result.durationMs
-                                                + " decoder=" + result.videoDecoderName + " encoder=" + result.videoEncoderName);
+                                                + " decoder=" + (result.processedInputs.isEmpty() ? "unreported"
+                                                        : result.processedInputs.get(0).videoDecoderName)
+                                                + " encoder=" + result.videoEncoderName);
                                         finish(result.videoFrameCount >= 2 && output.length() > 0 && output.length() <= OUTPUT_LIMIT
                                                 ? null : new IOException("Incomplete wallpaper export"), false);
                                     }
