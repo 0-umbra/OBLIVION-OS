@@ -1,0 +1,50 @@
+name: PR 9 guest compatibility
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths:
+      - '.github/workflows/pr9-guest-compatibility.yml'
+      - '.github/scripts/review_guest_compatibility.py'
+      - '.github/scripts/review_guest_compatibility.c'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [overlay, dpi, component]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          # Exact previous release artifact; no new APK is required to run these probes.
+          name: oblivion-os-debug
+          run-id: 50506948686
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - name: Build Windows probes and boot the ARM64 Android host
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 zstd
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/gamepad.exe" -ldinput8 -ldxguid -lsetupapi -lhid -lole32 -lcfgmgr32
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_guest_compatibility.c -o "$RUNNER_TEMP/compat.exe" -lgdi32
+          bash .github/scripts/prepare_arm64_android.sh
+      - name: Verify native guest compatibility
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "052ce9d8b999bcf43b15e550a052858f5531ddac059ae18daf2d6637b6c1fb09  $apk" | sha256sum -c -
+          python3 .github/scripts/review_guest_compatibility.py "$RUNNER_TEMP/arm64-evidence" "$apk" \
+            "$RUNNER_TEMP/gamepad.exe" "$RUNNER_TEMP/compat.exe" "${{ matrix.mode }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-compatibility-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
+      - name: Stop native Android
+        if: always()
+        run: docker rm -f oblivion-android || true
