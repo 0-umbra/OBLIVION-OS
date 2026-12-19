@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.Menu;
 import android.view.View;
+import android.widget.GridLayout;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
@@ -310,6 +311,8 @@ public class MainActivity extends AppCompatActivity {
         if (getSupportFragmentManager().isStateSaved() || isFinishing() || destinationDialog != null) return;
         if (currentFragment instanceof ContainersFragment) ((ContainersFragment)currentFragment).dismissPicker();
         View navigation = getLayoutInflater().inflate(R.layout.launcher_navigation, null);
+        GridLayout destinations = navigation.findViewById(R.id.LauncherDestinationGrid);
+        if (getResources().getConfiguration().screenWidthDp < 480) destinations.setColumnCount(1);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.launcher_navigation_title)
                 .setView(navigation)

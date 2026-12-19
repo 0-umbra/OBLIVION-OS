@@ -1,25 +1,32 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    <GridLayout android:id="@+id/LauncherDestinationGrid" android:columnCount="2"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:paddingHorizontal="14dp">
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/RailContainers" style="@style/LauncherNavigationRow"
+            android:layout_width="0dp" android:layout_columnWeight="1"
             android:text="@string/containers" app:drawableStartCompat="@drawable/icon_container" />
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/RailShortcuts" style="@style/LauncherNavigationRow"
+            android:layout_width="0dp" android:layout_columnWeight="1"
             android:text="@string/shortcuts" app:drawableStartCompat="@drawable/icon_shortcut" />
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/RailInputControls" style="@style/LauncherNavigationRow"
+            android:layout_width="0dp" android:layout_columnWeight="1"
             android:text="@string/input_controls" app:drawableStartCompat="@drawable/icon_input_controls" />
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/RailSettings" style="@style/LauncherNavigationRow"
+            android:layout_width="0dp" android:layout_columnWeight="1"
             android:text="@string/settings" app:drawableStartCompat="@drawable/icon_settings" />
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/RailDiagnostics" style="@style/LauncherNavigationRow"
+            android:layout_width="0dp" android:layout_columnWeight="1"
             android:text="@string/diagnostics" app:drawableStartCompat="@drawable/icon_debug" />
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/RailAbout" style="@style/LauncherNavigationRow"
+            android:layout_width="0dp" android:layout_columnWeight="1"
             android:text="@string/about" app:drawableStartCompat="@drawable/icon_about" />
-    </LinearLayout>
+    </GridLayout>
 </ScrollView>

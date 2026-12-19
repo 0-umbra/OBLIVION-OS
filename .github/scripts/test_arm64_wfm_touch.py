@@ -8,6 +8,7 @@ import csv
 import io
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from collections import defaultdict
@@ -153,6 +154,25 @@ def drawer_geometry(left, right):
         assert root[2] - r[2] < width * .12 and r[0] > root[0] + width * .55, (r, root)
 
 
+def verify_navigation():
+    for destination, target, dismiss in (
+        ("Shortcuts", "menu_item_view_style", None),
+        ("InputControls", "BTImportProfile", None),
+        ("Settings", "SettingsScroll", None),
+        ("Diagnostics", "TVDiagnosticLog", "BTDialogBack"),
+        ("About", "BTOpenLicenses", "BTDialogBack"),
+        ("Containers", "BTWorkspacePicker", None),
+    ):
+        tap_view("LauncherSettings")
+        if destination == "Shortcuts":
+            screenshot("release-launcher-navigation.png")
+        tap_view("Rail" + destination)
+        wait_for(destination + " view", lambda: ui_target(f"{PKG}:id/{target}"))
+        if dismiss:
+            tap_view(dismiss)
+    notice("Launcher gear opened all six existing destinations and returned to Containers")
+
+
 def verify_drawers():
     tap_view("ToggleInputDrawer")
     tap_view("ToggleSessionDrawer")
@@ -168,17 +188,27 @@ def verify_drawers():
     tap_view("ToggleSessionDrawer")
     drawer_geometry(False, False)
     notice("Both guest drawers independently toggled, with the center unoccupied")
-    for toggle, action, result in (
-        ("ToggleInputDrawer", "active_windows", "LLWindowList"),
-        ("ToggleInputDrawer", "screen_effect", "SBBrightness"),
-        ("ToggleSessionDrawer", "diagnostics", "TVDiagnosticLog"),
-        ("ToggleSessionDrawer", "legal_notices", "TVLegalBody"),
+    for toggle, action, result, dismiss in (
+        ("ToggleInputDrawer", "active_windows", "BTConfirm", "BTConfirm"),
+        ("ToggleInputDrawer", "screen_effect", "SBBrightness", "BTCancel"),
+        ("ToggleInputDrawer", "magnifier", "BTHide", "BTHide"),
+        ("ToggleInputDrawer", "touchpad_help", "BTConfirm", "BTConfirm"),
+        ("ToggleSessionDrawer", "task_manager", "BTConfirm", "BTConfirm"),
+        ("ToggleSessionDrawer", "diagnostics", "TVDiagnosticLog", "BTDialogBack"),
+        ("ToggleSessionDrawer", "legal_notices", "TVLegalBody", "BTDialogBack"),
     ):
         tap_view(toggle)
         tap_view("menu_item_" + action)
-        wait_for(action + " dialog", lambda: ui_target(f"{PKG}:id/{result}"))
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    notice("Active Windows, Screen Effect, Diagnostics and Legal actions opened their existing dialogs")
+        wait_for(action + " dialog or overlay", lambda: ui_target(f"{PKG}:id/{result}"))
+        tap_view(dismiss)
+        if action == "touchpad_help":
+            tap_view(toggle)
+        notice("Opened and dismissed original " + action + " action")
+    for _ in range(2):
+        tap_view("ToggleInputDrawer")
+        tap_view("menu_item_toggle_fullscreen")
+        drawer_geometry(False, False)
+    notice("Toggled fullscreen twice without ending the guest session")
 
 
 def open_drawer_wfm():
@@ -251,6 +281,8 @@ def main():
     assert not view_bounds(tree, "BTMoveWorkspace") and not view_bounds(tree, "TVSelectedState")
     assert not any(n.get("text") == "Stopped" for n in tree.iter("node"))
     screenshot("release-launcher.png")
+    verify_navigation()
+    subprocess.run([sys.executable, ".github/scripts/test_launcher_wallpaper.py", str(OUT), "--dock-only"], check=True)
     source, copied, moved, launch_check = (base + "/" + part for part in ("Source", "Copied", "Moved", "LaunchCheck"))
     adb("shell", "run-as", PKG, "mkdir", "-p", source, copied, moved, launch_check)
     import io as binary_io

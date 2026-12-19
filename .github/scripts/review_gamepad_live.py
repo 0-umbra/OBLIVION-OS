@@ -229,7 +229,8 @@ def verify_guest_drive(apk, path):
 def set_xbox_bridge_model():
     def pick(label, resource=None, text=None):
         tap(wait_for(label, lambda: ui_target(f"{PKG}:id/{resource}" if resource else None, text)))
-    pick("Settings rail", "RailSettings")
+    pick("Launcher settings and navigation", "LauncherSettings")
+    pick("Settings destination", "RailSettings")
     pick("Controllers rail", "RailControllers")
     pick("gamepad model chooser", "SGamepadModel")
     pick("existing Xbox 360 controller option", text="Xbox 360 For Windows")
@@ -269,6 +270,7 @@ def verify_player_hotplug(fixture, remote, device_id):
                     return (x + right) // 2, (y + bottom) // 2
         return None
 
+    pick("LauncherSettings")
     pick("RailSettings")
     pick("RailControllers")
     tap(wait_for("Player #1 controller config", player_one))

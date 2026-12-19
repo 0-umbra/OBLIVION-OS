@@ -548,6 +548,9 @@ def verify_movable_dock():
     assert node(still, text="Choose a container") is None
     assert center(bounds(node(still, "BTSelectedLaunch"))) == old_launch, "quick movement dragged the dock"
     ex, ey = endpoint
+    adb("shell", f"input motionevent DOWN {x} {y}; sleep 1.2; "
+                 f"input motionevent MOVE {ex} {ey}; input motionevent UP {ex} {ey}")
+    assert center(bounds(node(ui(), "BTSelectedLaunch"))) == old_launch, "1.2s hold dragged too early"
     adb("shell", f"input motionevent DOWN {x} {y}; sleep 2.2; "
                  f"input motionevent MOVE {ex} {ey}; input motionevent UP {ex} {ey}")
 
@@ -1688,6 +1691,11 @@ if "--native-launcher" in sys.argv[2:]:
         print("::notice::Native wallpaper tail: " + " | ".join(lines[-10:]).replace("%", "%25"), flush=True)
         screenshot("native_launcher_failure.png")
         raise
+    sys.exit(0)
+
+
+if "--dock-only" in sys.argv[2:]:
+    verify_movable_dock()
     sys.exit(0)
 
 
