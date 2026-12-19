@@ -1292,8 +1292,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             boolean direct = (format.kind == GuestLaunchFormat.Kind.PE && extension.equals("exe")) ||
                     (format.kind == GuestLaunchFormat.Kind.DOCUMENT && (extension.equals("bat") || extension.equals("cmd")));
             if (!format.blocksOpen(extension) && direct && isGuestOpenPath(path)) {
-                return "C:\\windows\\winhandler.exe /dir " + StringUtils.escapeDOSPath(FileUtils.getDirname(path))
+                String command = "C:\\windows\\winhandler.exe /dir " + StringUtils.escapeDOSPath(FileUtils.getDirname(path))
                         + " \"" + FileUtils.getName(path) + "\"";
+                if (overrideEnvVars != null && overrideEnvVars.has("EXTRA_EXEC_ARGS")) {
+                    command += " " + overrideEnvVars.get("EXTRA_EXEC_ARGS");
+                    overrideEnvVars.remove("EXTRA_EXEC_ARGS");
+                }
+                return command;
             }
         }
         if (raw != null || getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false)) {

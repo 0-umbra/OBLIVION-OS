@@ -36,11 +36,16 @@ public class GuestLaunchFormatTest {
     }
 
     @Test public void validatesPeHeadersAndMachineAndPreservesDocumentRouting() throws Exception {
-        byte[] pe = new byte[208];
+        byte[] pe = new byte[240];
         pe[0]='M'; pe[1]='Z'; pe[60]=64; pe[64]='P'; pe[65]='E'; pe[68]=0x64; pe[69]=(byte)0x86;
-        pe[84]=112; pe[86]=2; pe[88]=0xb; pe[89]=2;
+        pe[70]=1; pe[84]=112; pe[86]=2; pe[88]=0xb; pe[89]=2;
         assertFalse(inspect("win.bin", pe).blocksOpen("bin"));
-        pe[69]=(byte)0xaa;
+        pe[87]=0x20;
+        assertTrue(inspect("library.exe", pe).blocksOpen("exe"));
+        pe[87]=0;
+        pe[68]=0x4c; pe[69]=1; pe[84]=96; pe[89]=1;
+        assertFalse(inspect("win32.exe", pe).blocksOpen("exe"));
+        pe[68]=0x64; pe[69]=(byte)0xaa; pe[84]=112; pe[89]=2;
         GuestLaunchFormat arm = inspect("arm64.exe", pe);
         assertEquals("ARM64", arm.architecture());
         assertTrue(arm.blocksOpen("exe"));

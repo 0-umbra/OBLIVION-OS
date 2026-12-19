@@ -14,12 +14,18 @@ static LaunchFormat inspect(unsigned char *p, size_t n) {
     Sample s = {p, n}; return inspect_launch_format(read_sample, &s);
 }
 int main(void) {
-    unsigned char pe[208] = {'M', 'Z', [60] = 64, [64] = 'P', [65] = 'E', [68] = 0x64, [69] = 0x86,
+    unsigned char pe[240] = {'M', 'Z', [60] = 64, [64] = 'P', [65] = 'E', [68] = 0x64, [69] = 0x86, [70] = 1,
                              [84] = 112, [86] = 2, [88] = 0xb, [89] = 2};
     LaunchFormat f = inspect(pe, sizeof(pe)); assert(f.kind == LAUNCH_PE && f.runnable && f.machine == 0x8664);
-    pe[68] = 0x64; pe[69] = 0xaa;
+    pe[87] = 0x20;
+    assert(!inspect(pe, sizeof(pe)).runnable); // DLL
+    pe[87] = 0;
+    pe[68] = 0x4c; pe[69] = 1; pe[84] = 96; pe[89] = 1;
+    f = inspect(pe, sizeof(pe)); assert(f.kind == LAUNCH_PE && f.runnable && f.machine == 0x14c);
+    pe[68] = 0x64; pe[69] = 0xaa; pe[84] = 112; pe[89] = 2;
     f = inspect(pe, sizeof(pe)); assert(f.kind == LAUNCH_PE && !f.runnable && f.machine == 0xaa64);
     assert(inspect(pe, 90).kind == LAUNCH_INVALID);
+    assert(inspect(pe, 200).kind == LAUNCH_INVALID); // no complete section table
     pe[63] = 0xff; assert(inspect(pe, sizeof(pe)).kind == LAUNCH_INVALID);
     unsigned char renamed_exe[64] = {127,'E','L','F',2,1,1,[18]=62};
     f = inspect(renamed_exe, sizeof(renamed_exe)); assert(f.kind == LAUNCH_ELF && f.machine == 62);

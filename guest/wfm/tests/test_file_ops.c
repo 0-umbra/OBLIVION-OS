@@ -411,8 +411,11 @@ static bool exercise_windows(void) {
     fixture = _wfopen(elf, L"rb");
     CHECK(fixture && fread(actual, 1, sizeof(actual), fixture) == sizeof(actual) && !memcmp(actual, header, sizeof(actual)));
     CHECK(fclose(fixture) == 0 && IsWindow(a) && IsWindow(notepad));
+    DWORD_PTR reply;
+    CHECK(SendMessageTimeoutW(a, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 2000, &reply));
+    CHECK(SendMessageTimeoutW(notepad, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 2000, &reply));
     CHECK(DeleteFileW(elf)); // This is only the disposable test fixture.
-    note("PASS: renamed Linux x86-64 ELF blocked; File Manager and independent Notepad window survived");
+    note("PASS: renamed Linux x86-64 ELF blocked; File Manager and independent Notepad window remained responsive");
 
     CHECK(launch(exe, L"", dst, &second));
     HWND b = wait_window(L"WFM-MainWnd", L"target", second.dwProcessId);

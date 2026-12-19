@@ -19,9 +19,9 @@ LaunchFormat inspect_launch_format(LaunchRead read, void *source) {
         if (offset < 64 || offset > 16 * 1024 * 1024 || read(source, offset, pe, sizeof(pe)) != sizeof(pe) ||
                 memcmp(pe, "PE\0\0", 4)) return (LaunchFormat){LAUNCH_INVALID, 0, 0};
         uint16_t machine = le16(pe + 4), flags = le16(pe + 22), optional = le16(pe + 20);
-        uint16_t magic = le16(pe + 24);
-        if (optional < (magic == 0x20b ? 112 : 96) || (magic != 0x10b && magic != 0x20b) ||
-                read(source, offset + 24 + optional - 1, &last, 1) != 1)
+        uint16_t magic = le16(pe + 24), sections = le16(pe + 6);
+        if (!sections || sections > 96 || optional < (magic == 0x20b ? 112 : 96) || (magic != 0x10b && magic != 0x20b) ||
+                read(source, offset + 24 + optional + sections * 40 - 1, &last, 1) != 1)
             return (LaunchFormat){LAUNCH_INVALID, machine, 0};
         return (LaunchFormat){LAUNCH_PE, machine, (flags & 0x0002) && !(flags & 0x3000) &&
                 ((machine == 0x8664 && magic == 0x20b) || (machine == 0x014c && magic == 0x10b))};

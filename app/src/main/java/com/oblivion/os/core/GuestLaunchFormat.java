@@ -51,8 +51,9 @@ public final class GuestLaunchFormat {
                 input.readFully(pe);
                 if (!matches(pe, pe.length, 0, 'P', 'E', 0, 0)) return as(Kind.INVALID);
                 int id = le16(pe, 4), optional = le16(pe, 20), flags = le16(pe, 22), magic = le16(pe, 24);
-                if (optional < (magic == 0x20b ? 112 : 96) || (magic != 0x10b && magic != 0x20b)
-                        || offset + 24 + optional > input.length()) return as(Kind.INVALID);
+                int sections = le16(pe, 6);
+                if (sections < 1 || sections > 96 || optional < (magic == 0x20b ? 112 : 96) || (magic != 0x10b && magic != 0x20b)
+                        || offset + 24 + optional + sections * 40 > input.length()) return as(Kind.INVALID);
                 return new GuestLaunchFormat(Kind.PE, id, (flags & 2) != 0 && (flags & 0x3000) == 0 &&
                         ((id == 0x8664 && magic == 0x20b) || (id == 0x14c && magic == 0x10b)));
             }
