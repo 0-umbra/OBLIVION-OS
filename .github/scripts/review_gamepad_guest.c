@@ -13,6 +13,7 @@ int main(void) {
     if (!log) return 1;
     setvbuf(log, NULL, _IONBF, 0);
     const char *const libraries[] = {"xinput1_3.dll", "xinput1_4.dll", "xinput9_1_0.dll"};
+    fputs("START Win32 guest XInput probe\n", log);
     HMODULE dll = NULL;
     read_pad get_state = NULL;
     for (size_t i = 0; i < sizeof(libraries)/sizeof(libraries[0]); i++) {
@@ -32,6 +33,7 @@ int main(void) {
     DWORD slot = XUSER_MAX_COUNT;
     DWORD begin = GetTickCount();
     unsigned stage = 0;
+    BOOL reported_slots = FALSE;
     BOOL have_previous = FALSE;
     XINPUT_GAMEPAD previous = {0};
     while (GetTickCount() - begin < 120000) {
@@ -44,7 +46,11 @@ int main(void) {
         XINPUT_STATE state;
         if (slot == XUSER_MAX_COUNT) {
             for (DWORD i = 0; i < XUSER_MAX_COUNT; i++) {
-                if (get_state(i, &state) == ERROR_SUCCESS && state.Gamepad.wButtons == 0 &&
+                DWORD code = get_state(i, &state);
+                if (!reported_slots) {
+                    fprintf(log, "XINPUT slot=%lu result=%lu\n", (unsigned long)i, (unsigned long)code);
+                }
+                if (code == ERROR_SUCCESS && state.Gamepad.wButtons == 0 &&
                     abs(state.Gamepad.sThumbLX) < 3000 && abs(state.Gamepad.sThumbLY) < 3000) {
                     slot = i;
                     fprintf(log, "READY slot=%lu\n", (unsigned long)slot);
@@ -52,6 +58,7 @@ int main(void) {
                     break;
                 }
             }
+            reported_slots = TRUE;
         } else if (get_state(slot, &state) == ERROR_SUCCESS) {
             XINPUT_GAMEPAD pad = state.Gamepad;
             if (!have_previous || memcmp(&pad, &previous, sizeof(pad))) {

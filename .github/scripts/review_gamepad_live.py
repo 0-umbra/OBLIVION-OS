@@ -107,7 +107,9 @@ def probe(proc, path, remote):
     target = windows + "/pr9-gamepad-probe.exe"
     adb("push", path, "/data/local/tmp/pr9-gamepad-probe.exe")
     adb("shell", "run-as", PKG, "cp", "/data/local/tmp/pr9-gamepad-probe.exe", target)
-    adb("shell", "am", "start", "-n", f"{PKG}/.XServerDisplayActivity", "--ei", "container_id", "1", "--es", "exec_path", target)
+    launch = adb("shell", "am", "start", "-n", f"{PKG}/.XServerDisplayActivity", "--ei", "container_id", "1", "--es", "exec_path", target)
+    print(launch.decode(errors="replace").strip(), flush=True)
+    assert b"Error" not in launch and b"Exception" not in launch, launch
     wait_for("Wine probe's guest Activity", foreground_guest, 65)
 
     def mark(phrase, timeout=22):
@@ -119,17 +121,32 @@ def probe(proc, path, remote):
             return report if phrase in report else None
         return wait_for(f"Windows XInput event {phrase}", read, timeout)
 
+    def send(key):
+        proc.stdin.write((key + "\n").encode())
+        proc.stdin.flush()
+        report_ready(proc, f"sent {key}".encode())
+
     with (OUT / "android-gamepad-events.txt").open("wb") as log:
         capture = subprocess.Popen(["adb", "shell", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
         try:
-            mark("READY slot=", 65)
+            try:
+                mark("READY slot=", 65)
+            except (RuntimeError, AssertionError):
+                report = OUT / "windows-xinput-probe.txt"
+                if report.is_file():
+                    for line in report.read_text().splitlines()[-12:]:
+                        print(f"::notice::Guest probe: {line}", flush=True)
+                else:
+                    print("::notice::No Windows probe report was found", flush=True)
+                # Capture Android's real routing independently from guest slot
+                # negotiation. These events cannot make the guest test pass.
+                for key in ("a", "r", "u"):
+                    send(key)
+                raise
             screenshot("windows-gamepad-ready.png")
             for key, expected in (("a", "A_UP"), ("r", "RIGHT_CENTER"), ("u", "UP_CENTER")):
-                proc.stdin.write((key + "\n").encode())
-                proc.stdin.flush()
-                report_ready(proc, f"sent {key}".encode())
+                send(key)
                 mark("PASS " + expected)
-            (OUT / "android-gamepad-dispatch.txt").write_bytes(adb("shell", "dumpsys", "input"))
             result = mark("PASS COMPLETE")
             print(result, flush=True)
             for line in result.splitlines():
@@ -139,6 +156,16 @@ def probe(proc, path, remote):
         finally:
             capture.terminate()
             capture.wait(timeout=6)
+            try:
+                dispatch = adb("shell", "dumpsys", "input")
+                (OUT / "android-gamepad-dispatch.txt").write_bytes(dispatch)
+                (OUT / "windows-probe-android-startup.txt").write_bytes(adb("shell", "logcat", "-d", "-s", "OBLIVION-Startup", "AndroidRuntime"))
+                for row in dispatch.decode(errors="replace").splitlines():
+                    if ("KeyEvent(" in row and ("BUTTON_A" in row or "keyCode=96" in row)) or ("MotionEvent(" in row and "source=0x01000010" in row):
+                        print(f"::notice::Android input dispatch: {row.strip()}", flush=True)
+                screenshot("windows-gamepad-last-state.png")
+            except (subprocess.SubprocessError, OSError) as error:
+                print(f"::warning::Could not collect final input diagnostics: {error}", flush=True)
     kernel = (OUT / "android-gamepad-events.txt").read_text()
     assert ("BTN_SOUTH" in kernel or "BTN_A" in kernel) and "ABS_X" in kernel and "ABS_Y" in kernel, kernel
     exit_guest()

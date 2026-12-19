@@ -41,6 +41,25 @@ jobs:
       - name: Stop disposable Android
         if: always()
         run: docker rm -f oblivion-android || true
+  previous-probe-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: live-virtual-gamepad-evidence
+          run-id: 50499060317
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-probe
+      - name: Record observed XInput and Android evidence
+        run: |
+          cd "$RUNNER_TEMP/prior-probe"
+          if [ -s windows-xinput-probe.txt ]; then
+            head -12 windows-xinput-probe.txt | while IFS= read -r line; do echo "::notice::Prior Win32 report: $line"; done
+          else
+            echo '::notice::Prior probe did not write a Win32 report.'
+          fi
+          head -15 virtual-android-before.txt | while IFS= read -r line; do echo "::notice::Before publication: $line"; done
+          grep -m3 -E 'Input Reader|Input Dispatcher|Permission Denial' virtual-android-input-reader.txt | while IFS= read -r line; do echo "::notice::Android dumpsys: $line"; done
   verify-launcher-traces:
     runs-on: ubuntu-latest
     steps:
