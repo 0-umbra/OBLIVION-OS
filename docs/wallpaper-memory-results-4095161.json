@@ -1,0 +1,146 @@
+{
+  "preview_before": {
+    "displayed_phases": [
+      "blue",
+      "yellow",
+      "blue",
+      "yellow"
+    ],
+    "capture_times_s": [
+      0.38,
+      0.91,
+      2.09,
+      3.4
+    ]
+  },
+  "preview_events": [
+    "surface remove generation=1 available=true",
+    "release latched=74 maxGapMs=249 codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "surface destroyed matched=false generation=2",
+    "trim using still, Android level=15",
+    "trim hold pressure=false availableMiB=2066 thresholdMiB=216 nextMs=3000",
+    "trim recovery resuming saved source; availableMiB=2071",
+    "layer resize viewport=1472x328 layer=1472x328 blur=0",
+    "request generation=3 viewport=1472x328 textureView=1472x328 decoded=unknown blur=0 dim=14 effect=none lowRam=false hardwareCanvas=true",
+    "attach generation=3 valid=true",
+    "output size 1920x1080",
+    "geometry viewport=1472x328 textureView=1472x328 decoded=1920x1080 blur=0 dim=14 effect=none fill=0.7667 layerFill=0.7667 cropSource=1920.0x427.8 sampling=platform-texture",
+    "prepared video=1920x1080",
+    "output size 1920x1080",
+    "decoder first render codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "first texture latch timestampNs=0 viewport=1472x328 textureView=1472x328 decoded=1920x1080 blur=0 dim=14 effect=none",
+    "advancing texture timestampNs=146166692000; poster hidden; generation=3"
+  ],
+  "preview_after": {
+    "displayed_phases": [
+      "blue",
+      "yellow",
+      "blue",
+      "yellow"
+    ],
+    "capture_times_s": [
+      0.4,
+      0.88,
+      2.1,
+      3.25
+    ]
+  },
+  "home_before": {
+    "displayed_phases": [
+      "blue",
+      "yellow",
+      "blue",
+      "yellow"
+    ],
+    "capture_times_s": [
+      0.48,
+      0.97,
+      2.22,
+      2.75
+    ]
+  },
+  "home_events": [
+    "surface remove generation=1 available=true",
+    "release latched=64 maxGapMs=337 codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "surface destroyed matched=false generation=2",
+    "trim using still, Android level=15",
+    "trim hold pressure=false availableMiB=2027 thresholdMiB=216 nextMs=3000",
+    "trim recovery resuming saved source; availableMiB=2029",
+    "layer resize viewport=1600x720 layer=1600x720 blur=0",
+    "request generation=3 viewport=1600x720 textureView=1600x720 decoded=unknown blur=0 dim=14 effect=none lowRam=false hardwareCanvas=true",
+    "attach generation=3 valid=true",
+    "output size 1920x1080",
+    "geometry viewport=1600x720 textureView=1600x720 decoded=1920x1080 blur=0 dim=14 effect=none fill=0.8333 layerFill=0.8333 cropSource=1920.0x864.0 sampling=platform-texture",
+    "prepared video=1920x1080",
+    "first texture latch timestampNs=0 viewport=1600x720 textureView=1600x720 decoded=1920x1080 blur=0 dim=14 effect=none",
+    "output size 1920x1080",
+    "decoder first render codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "advancing texture timestampNs=178816942000; poster hidden; generation=3"
+  ],
+  "home_after": {
+    "displayed_phases": [
+      "yellow",
+      "blue",
+      "yellow",
+      "blue"
+    ],
+    "capture_times_s": [
+      0.27,
+      1.63,
+      2.08,
+      3.06
+    ]
+  },
+  "home_resume": {
+    "displayed_phases": [
+      "blue",
+      "yellow",
+      "blue",
+      "yellow"
+    ],
+    "capture_times_s": [
+      0.27,
+      0.72,
+      1.78,
+      2.71
+    ]
+  },
+  "home_resume_events": [
+    "surface remove generation=3 available=true",
+    "release latched=53 maxGapMs=404 codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "surface destroyed matched=false generation=4",
+    "lifecycle hostActive=false",
+    "lifecycle hostActive=true",
+    "layer resize viewport=1600x720 layer=1600x720 blur=0",
+    "request generation=5 viewport=1600x720 textureView=1600x720 decoded=unknown blur=0 dim=14 effect=none lowRam=false hardwareCanvas=true",
+    "attach generation=5 valid=true",
+    "output size 1920x1080",
+    "geometry viewport=1600x720 textureView=1600x720 decoded=1920x1080 blur=0 dim=14 effect=none fill=0.8333 layerFill=0.8333 cropSource=1920.0x864.0 sampling=platform-texture",
+    "prepared video=1920x1080",
+    "output size 1920x1080",
+    "decoder first render codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "first texture latch timestampNs=0 viewport=1600x720 textureView=1600x720 decoded=1920x1080 blur=0 dim=14 effect=none",
+    "advancing texture timestampNs=184610938000; poster hidden; generation=5",
+    "four-second sample latched=44 maxGapMs=226 timestampNs=188621097000 viewport=1600x720 textureView=1600x720 decoded=1920x1080 blur=0 dim=14 effect=none codec=c2.goldfish.h264.decoder frames=-1 dropped=-1"
+  ],
+  "prepared_before": 0.88,
+  "prepared_events": [
+    "surface remove generation=1 available=true",
+    "release latched=108 maxGapMs=461 codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "surface destroyed matched=false generation=2",
+    "trim using still, Android level=15",
+    "trim hold pressure=false availableMiB=2059 thresholdMiB=216 nextMs=3000",
+    "trim recovery resuming saved source; availableMiB=2059",
+    "layer resize viewport=1600x720 layer=1600x720 blur=0",
+    "request generation=3 viewport=1600x720 textureView=1600x720 decoded=unknown blur=0 dim=14 effect=none lowRam=false hardwareCanvas=true",
+    "attach generation=3 valid=true",
+    "output size 1280x720",
+    "geometry viewport=1600x720 textureView=1600x720 decoded=1280x720 blur=0 dim=14 effect=none fill=1.2500 layerFill=1.2500 cropSource=1280.0x576.0 sampling=platform-texture",
+    "prepared video=1280x720",
+    "output size 1280x720",
+    "first texture latch timestampNs=0 viewport=1600x720 textureView=1600x720 decoded=1280x720 blur=0 dim=14 effect=none",
+    "decoder first render codec=c2.goldfish.h264.decoder frames=-1 dropped=-1",
+    "advancing texture timestampNs=247221094000; poster hidden; generation=3"
+  ],
+  "prepared_after": 0.88
+}
