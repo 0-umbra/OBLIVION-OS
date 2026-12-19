@@ -14,7 +14,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 from test_arm64_guest_about import PKG, OUT, adb, create_container, exit_guest, open_session_drawer, foreground_guest, screenshot, tap, ui_target, ui_tree, wait_for
 
 FIRST = b"alpha\r\nunchanged\x00bytes\xff"
@@ -165,6 +165,7 @@ def verify_navigation():
     ):
         tap_view("LauncherSettings")
         if destination == "Shortcuts":
+            wait_for("navigation panel fully visible", lambda: ui_target(f"{PKG}:id/RailAbout"))
             screenshot("release-launcher-navigation.png")
         tap_view("Rail" + destination)
         wait_for(destination + " view", lambda: ui_target(f"{PKG}:id/{target}"))
@@ -174,10 +175,14 @@ def verify_navigation():
 
 
 def verify_drawers():
+    desktop = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB")
     tap_view("ToggleInputDrawer")
     tap_view("ToggleSessionDrawer")
     drawer_geometry(True, True)
-    screenshot("release-drawers-both.png")
+    both = Image.open(io.BytesIO(screenshot("release-drawers-both.png"))).convert("RGB")
+    w, h = desktop.size
+    center = (w * 45 // 100, h // 3, w * 55 // 100, h * 2 // 3)
+    assert max(ImageStat.Stat(ImageChops.difference(desktop.crop(center), both.crop(center))).mean) < 4, "guest center was dimmed or covered"
     tap_view("ToggleSessionDrawer")
     drawer_geometry(True, False)
     screenshot("release-drawer-input-left.png")

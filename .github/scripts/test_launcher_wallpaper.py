@@ -1295,6 +1295,14 @@ def verify_visual_details():
         tap_id("RailContainers")
         tap_id("BTWorkspacePicker")
         tap_id("BTMenu")
+        menu = ui()
+        if node(menu, text="Storage Info") is None:
+            # The popup can fit only some rows when anchored near the bottom.
+            listing = next((n for n in menu.iter("node") if n.get("scrollable") == "true"), None)
+            if listing is not None:
+                x1, y1, x2, y2 = bounds(listing)
+                x = (x1 + x2) // 2
+                adb("shell", "input", "swipe", str(x), str(y2 - 12), str(x), str(y1 + 12), "350")
         tap(wait_for(lambda t: node(t, text="Storage Info"), "Storage Info menu"))
         item = wait_for(lambda t: node(t, "TVDriveCSize"), "Storage Info value")
         assert item.get("text"), item.attrib

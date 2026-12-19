@@ -12,21 +12,24 @@
         android:visibility="gone">
         <com.google.android.material.navigation.NavigationView android:id="@+id/NavigationView"
             style="@style/SessionActionPane" android:layout_gravity="left|top"
-            android:layout_marginTop="52dp" android:layout_marginBottom="6dp" android:visibility="invisible"
+            android:layout_marginTop="6dp" android:layout_marginBottom="72dp" android:visibility="invisible"
             android:elevation="4dp" app:headerLayout="@layout/session_input_header"
             app:menu="@menu/xserver_menu" />
         <com.google.android.material.navigation.NavigationView android:id="@+id/SessionActions"
             style="@style/SessionActionPane" android:layout_gravity="right|top"
-            android:layout_marginTop="52dp" android:layout_marginBottom="6dp" android:visibility="invisible"
+            android:layout_marginTop="6dp" android:layout_marginBottom="72dp" android:visibility="invisible"
             android:elevation="4dp" app:headerLayout="@layout/session_workspace_header"
             app:menu="@menu/xserver_session_menu" />
+        <!-- Edge buttons stay below guest title bars/toolbars and above the taskbar. -->
         <ImageButton android:id="@+id/ToggleInputDrawer" style="@style/BaseImageButton"
-            android:layout_gravity="left|top" android:layout_margin="4dp" android:elevation="6dp"
+            android:layout_gravity="left|bottom" android:layout_marginLeft="4dp"
+            android:layout_marginBottom="20dp" android:elevation="6dp"
             android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
             android:src="@drawable/icon_input_controls" app:tint="@color/oblivion_moon"
             android:contentDescription="@string/show_input_drawer" />
         <ImageButton android:id="@+id/ToggleSessionDrawer" style="@style/BaseImageButton"
-            android:layout_gravity="right|top" android:layout_margin="4dp" android:elevation="6dp"
+            android:layout_gravity="right|bottom" android:layout_marginRight="4dp"
+            android:layout_marginBottom="20dp" android:elevation="6dp"
             android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
             android:src="@drawable/icon_task_manager" app:tint="@color/oblivion_moon"
             android:contentDescription="@string/show_session_drawer" />
