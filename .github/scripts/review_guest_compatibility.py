@@ -185,13 +185,22 @@ def verify_component(drive, exe):
     exit_guest()
     setup()
     wait_for('downloaded component still selected', lambda: spinner_contains(BOX64))
-    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
-    adb('shell', 'svc', 'wifi', 'disable')
-    adb('shell', 'svc', 'data', 'disable')
+    # redroid uses the container's Ethernet bridge; toggling Android Wi-Fi
+    # and mobile data does not cut that link. Isolate only this app's outbound
+    # connections in the disposable host, leaving ADB and the runner online.
+    uid = adb('shell', 'run-as', PKG, 'id', '-u').decode().strip()
+    assert uid.isdecimal() and int(uid) >= 10000, uid
+    rule = ('OUTPUT', '-m', 'owner', '--uid-owner', uid, '-j', 'REJECT')
+    blocked = []
     try:
+        for firewall in ('iptables', 'ip6tables'):
+            adb('shell', firewall, '-I', *rule)
+            blocked.append(firewall)
+        print('::notice::Offline test blocked app egress on both IP families without disabling ADB', flush=True)
         pick('BTInstallBox64')
         pick(text='Download File')
-        pick(text='Could not load the component catalog. Check your connection and try again. Installed components are still available.')
+        tap(wait_for('offline catalog error', lambda: ui_target(text='Could not load the component catalog. '
+                     'Check your connection and try again. Installed components are still available.'), 45))
         screenshot('component-installed-offline-error.png')
         pick('BTConfirm')
         wait_for('downloaded component still selected after offline error', lambda: spinner_contains(BOX64))
@@ -203,9 +212,8 @@ def verify_component(drive, exe):
         back()
         print('::notice::Offline catalog failure preserved built-in and installed Box64 inventory and archive bytes', flush=True)
     finally:
-        adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
-        adb('shell', 'svc', 'wifi', 'enable')
-        adb('shell', 'svc', 'data', 'enable')
+        for firewall in reversed(blocked):
+            adb('shell', firewall, '-D', *rule)
 
 
 def main():
