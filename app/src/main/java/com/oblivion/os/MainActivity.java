@@ -13,7 +13,7 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.Menu;
 import android.view.View;
-import android.widget.GridLayout;
+import android.widget.LinearLayout;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
@@ -311,8 +311,17 @@ public class MainActivity extends AppCompatActivity {
         if (getSupportFragmentManager().isStateSaved() || isFinishing() || destinationDialog != null) return;
         if (currentFragment instanceof ContainersFragment) ((ContainersFragment)currentFragment).dismissPicker();
         View navigation = getLayoutInflater().inflate(R.layout.launcher_navigation, null);
-        GridLayout destinations = navigation.findViewById(R.id.LauncherDestinationGrid);
-        if (getResources().getConfiguration().screenWidthDp < 480) destinations.setColumnCount(1);
+        if (getResources().getConfiguration().screenWidthDp < 480) {
+            LinearLayout rows = navigation.findViewById(R.id.LauncherDestinationRows);
+            for (int i = 0; i < rows.getChildCount(); i++) {
+                LinearLayout pair = (LinearLayout)rows.getChildAt(i);
+                pair.setOrientation(LinearLayout.VERTICAL);
+                for (int j = 0; j < pair.getChildCount(); j++) {
+                    pair.getChildAt(j).setLayoutParams(new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                }
+            }
+        }
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.launcher_navigation_title)
                 .setView(navigation)
