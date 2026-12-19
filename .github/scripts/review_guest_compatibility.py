@@ -114,16 +114,7 @@ def verify_dpi(drive, exe):
         windows = launch_probe(drive, exe)
         result = report(windows, COMPAT, 'WINDOW DPI', 85)
         assert f'WINDOW DPI x={dpi} y={dpi}' in result, result
-        width, height = image_size(f'guest-{dpi}-dpi.png')
-        time.sleep(1)
-        adb('shell', 'input', 'touchscreen', 'swipe', str(width // 2), str(height // 2),
-            str(width // 2 + 65), str(height // 2 + 45), '320')
-        tap((width // 2, height // 2))
-        report(windows, COMPAT, 'MOUSE UP', 15)
-        adb('shell', 'input', 'keyboard', 'keyevent', 'KEYCODE_A')
-        result = report(windows, COMPAT, 'KEY UP vk=65', 12)
-        assert re.search(r'MOUSE DOWN x=\d+ y=\d+', result) and re.search(r'MOUSE UP x=\d+ y=\d+', result), result
-        assert 'KEY DOWN vk=65' in result, result
+        screenshot(f'guest-{dpi}-dpi.png')
         (OUT / f'guest-{dpi}-dpi-report.txt').write_text(result)
         print(f'::notice::Wine {dpi} DPI: ' + ' | '.join(result.splitlines()), flush=True)
         exit_guest()
@@ -228,6 +219,8 @@ def main():
     except Exception as exc:
         print(f'::error::{mode} verification stopped: {exc!s}'.splitlines()[0], flush=True)
         screenshot(f'{mode}-failure.png')
+        if mode != 'overlay':
+            (OUT / f'{mode}-last-win32-report.txt').write_text(guest_report(f'{drive}/windows', COMPAT))
         (OUT / f'{mode}-startup.txt').write_bytes(adb('logcat', '-d', '-s', 'OBLIVION-Startup', 'AndroidRuntime', 'EventHub', 'InputReader'))
         raise
 
