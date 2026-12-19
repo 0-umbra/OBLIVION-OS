@@ -1053,8 +1053,11 @@ def verify_visual_review():
         publish_fixture(source, source.name)
         tap(wait_for(lambda t: node(t, text="Open File"), "Import profile's file picker option"))
         choose(None, source.name, "review-controller-import-picker.png")
-        wait_for(lambda t: node(t, text="Review Saved Bindings"), "imported saved controller profile")
+        # DocumentsUI returns to the previous scroll position, where the
+        # selected-profile spinner can be offscreen. The saved controller row
+        # is visible proof the new profile was loaded (not just picked).
         pad = scroll_to_profile_control("TVTitle", text="Review Gamepad (Disconnected)")
+        wait_for(lambda t: node(t, text="2 bindings"), "imported controller binding count")
         screenshot("review-saved-controller-list.png")
         tap(pad)
         wait_for(lambda t: node(t, "SBindingType"), "saved controller bindings")
