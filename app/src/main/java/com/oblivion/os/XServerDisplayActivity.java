@@ -16,9 +16,11 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 
 import androidx.annotation.NonNull;
@@ -61,6 +63,7 @@ import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.core.ProcessHelper;
 import com.oblivion.os.core.StringUtils;
 import com.oblivion.os.core.TarCompressorUtils;
+import com.oblivion.os.core.UnitUtils;
 import com.oblivion.os.core.Win32AppWorkarounds;
 import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.core.WineInstaller;
@@ -204,13 +207,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         NavigationView navigationView = findViewById(R.id.NavigationView);
-        AppUtils.padForDisplayCutout(navigationView);
+        NavigationView sessionActions = findViewById(R.id.SessionActions);
+        LinearLayout sessionDrawer = findViewById(R.id.SessionDrawer);
+        AppUtils.padForDisplayCutout(sessionDrawer);
+        sessionDrawer.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            boolean sideBySide = right - left >= UnitUtils.dpToPx(488);
+            int orientation = sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+            if (sessionDrawer.getOrientation() == orientation) return;
+            sessionDrawer.setOrientation(orientation);
+            for (View pane : new View[]{navigationView, sessionActions}) {
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)pane.getLayoutParams();
+                params.width = sideBySide ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+                params.height = sideBySide ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+                pane.setLayoutParams(params);
+            }
+        });
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
-        Menu menu = navigationView.getMenu();
+        Menu menu = sessionActions.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
         menu.findItem(R.id.menu_item_file_explorer).setVisible(!isGenerateWineprefix());
         navigationView.setNavigationItemSelectedListener(this);
+        sessionActions.setNavigationItemSelectedListener(this);
 
         rootFS = RootFS.find(this);
         if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");

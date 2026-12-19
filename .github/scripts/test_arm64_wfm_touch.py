@@ -130,7 +130,9 @@ def verify(path, data):
 
 def open_drawer_wfm():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap(wait_for("File Explorer drawer action", lambda: ui_target(f"{PKG}:id/menu_item_file_explorer"), 25))
+    explorer = wait_for("File Explorer drawer action", lambda: ui_target(f"{PKG}:id/menu_item_file_explorer"), 25)
+    screenshot("in-session-action-panes.png")
+    tap(explorer)
     locate("Name", label="drawer-wfm", timeout=45)
 
 

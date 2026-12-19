@@ -769,6 +769,13 @@ public class SettingsFragment extends Fragment {
         TextView title = root.findViewById(R.id.TVSettingsSectionTitle);
         int[] titles = {R.string.mouse, R.string.settings_controllers, R.string.sound, R.string.system, R.string.advanced, R.string.wallpaper};
         title.setText(titles[index]);
+        TextView summary = root.findViewById(R.id.TVSettingsSectionSummary);
+        int[] summaries = {R.string.cursor_settings_summary, R.string.controller_settings_summary,
+                R.string.sound_settings_summary, R.string.system_settings_summary, R.string.advanced_settings_summary,
+                R.string.wallpaper_settings_summary};
+        // Keep the wallpaper panel compact: the inline preview and actions already explain this section.
+        summary.setVisibility(index == 5 ? View.GONE : View.VISIBLE);
+        summary.setText(summaries[index]);
         View column = root.findViewById(R.id.SettingsColumn);
         column.setPadding(column.getPaddingLeft(), column.getPaddingTop(), column.getPaddingRight(),
                 (int)com.oblivion.os.core.UnitUtils.dpToPx(index == 5 ? 8 : 64));

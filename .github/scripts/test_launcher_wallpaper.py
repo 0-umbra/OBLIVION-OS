@@ -96,6 +96,25 @@ def text_is(id, text, timeout=28):
     return wait_for(lambda tree: node(tree, id, text=text), text, timeout)
 
 
+def container_row(name):
+    """The height-bounded picker intentionally shows only a few rows at once."""
+    tree = wait_for(lambda t: t if node(t, "RecyclerView") is not None else None, "opened container picker")
+    for _ in range(12):
+        row = node(tree, "TVTitle", text=name)
+        if row is not None:
+            return row
+        x1, y1, x2, y2 = bounds(node(tree, "RecyclerView"))
+        x = (x1 + x2) // 2
+        distance = y2 - y1
+        assert distance > 20, "Container picker has no scrollable viewport"
+        adb("shell", "input", "swipe", str(x), str(y2 - distance // 5), str(x), str(y1 + distance // 5), "320")
+        time.sleep(.3)
+        tree = ui()
+        if node(tree, "RecyclerView") is None:
+            tree = wait_for(lambda t: t if node(t, "RecyclerView") is not None else None, "picker after scroll")
+    raise AssertionError(f"Container {name!r} was missing after scrolling the picker")
+
+
 def document_point(tree, name):
     enabled = [n for n in tree.iter("node") if n.get("enabled") == "true"]
     title = next((n for n in enabled if n.get("text") in (name, Path(name).stem)), None)
@@ -424,7 +443,7 @@ def verify_editor():
                 tap_id("BTConfirm")
                 wait_for(lambda t: node(t, "BTWorkspacePicker"), "container dock after save", 60)
                 tap_id("BTWorkspacePicker")
-                row = text_is("TVTitle", saved_name, timeout=60)
+                row = container_row(saved_name)
                 data = adb("exec-out", "run-as", PKG, "cat", f"files/rootfs/home/xuser-{identifier}/.container")
                 assert json.loads(data)["name"] == saved_name, data
                 screenshot(f"container_picker_{operation}_{orientation}.png")
@@ -433,7 +452,7 @@ def verify_editor():
                     text_is("TVSelectedName", created)
                 else:
                     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-                wait_for(lambda t: t if node(t, "ContainerListPanel") is None else None,
+                wait_for(lambda t: t if node(t, text="Choose a container") is None else None,
                          "closed picker after selection or Back")
                 text_is("TVSelectedState", "Stopped")
                 screenshot(f"home_dock_{operation}_{orientation}.png")

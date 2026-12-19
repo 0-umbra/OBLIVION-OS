@@ -235,8 +235,13 @@ adb shell input keyevent KEYCODE_BACK
 STEP="nav_shortcuts"; tap_id "RailShortcuts"
 shot "02_navigation_shortcuts.png"
 STEP="nav_controls"; tap_id "RailInputControls"
+shot "15_input_profiles.png"
 STEP="nav_settings"; tap_id "RailSettings"
 shot "03_settings_mouse.png"
+for rail in Controllers Sound System Advanced; do
+  STEP="settings_$rail"; tap_id "Rail$rail"
+  shot "16_settings_$rail.png"
+done
 STEP="nav_wallpaper"; tap_id "RailWallpaper"
 shot "04_settings_wallpaper.png"
 STEP="wallpaper_preview"; tap_id "BTWallpaperPreview"

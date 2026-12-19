@@ -12,13 +12,15 @@
         android:orientation="horizontal"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="8dp"
-        android:background="@drawable/input_controls_toolbar"
+        android:background="@drawable/workspace_glass"
         android:gravity="center_vertical"
         android:padding="4dp">
 
         <ImageButton
             android:id="@+id/BTMove"
+            android:contentDescription="@string/move_controls_toolbar"
             style="@style/ToolButton"
+            android:tint="@color/oblivion_moon"
             android:src="@drawable/icon_move"  />
 
         <LinearLayout
@@ -39,7 +41,8 @@
             <TextView
                 android:id="@+id/TVProfileName"
                 android:layout_width="wrap_content"
-                android:textColor="?attr/colorAccent"
+                android:textColor="@color/oblivion_moon"
+                android:maxWidth="136dp" android:maxLines="2" android:ellipsize="end"
                 android:textSize="14sp"
                 android:layout_height="wrap_content" />
         </LinearLayout>
@@ -48,17 +51,23 @@
 
         <ImageButton
             android:id="@+id/BTAddElement"
+            android:contentDescription="@string/add"
             style="@style/ToolButton"
+            android:tint="@color/oblivion_moon"
             android:src="@drawable/icon_add"  />
 
         <ImageButton
             android:id="@+id/BTRemoveElement"
+            android:contentDescription="@string/remove"
             style="@style/ToolButton"
+            android:tint="@color/oblivion_moon"
             android:src="@drawable/icon_remove"  />
 
         <ImageButton
             android:id="@+id/BTElementSettings"
+            android:contentDescription="@string/element_settings_action"
             style="@style/ToolButton"
+            android:tint="@color/oblivion_moon"
             android:src="@drawable/icon_settings"  />
     </LinearLayout>
 </FrameLayout>
