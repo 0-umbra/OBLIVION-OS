@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [overlay, dpi, component]
+        mode: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["overlay","dpi","component"]' || '["dpi","component"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4

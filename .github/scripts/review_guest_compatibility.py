@@ -101,7 +101,7 @@ def set_dpi_fixture(drive, dpi):
     end = data.find('\n[', start)
     assert end > start
     section = re.sub(r'^"LogPixels"=.*\n?', '', data[start:end], flags=re.M)
-    text = data[:start] + f'"LogPixels"=dword:{dpi:08x}\n' + section + data[end:]
+    text = data[:start] + section.rstrip("\n") + f'\n"LogPixels"=dword:{dpi:08x}\n' + data[end:]
     file = OUT / f'dpi-{dpi}-desktop-registry.txt'
     file.write_text(text[start:text.find('\n[', start)])
     subprocess.run(['adb', 'shell', '-T', f'run-as {PKG} tee {registry} >/dev/null'], input=text.encode(), check=True)
@@ -110,13 +110,18 @@ def set_dpi_fixture(drive, dpi):
 def verify_dpi(drive, exe):
     for dpi in (120, 144):
         set_dpi_fixture(drive, dpi)
+        adb("shell", "run-as", PKG, "rm", "-f", f"{drive}/windows/{COMPAT}")
         windows = launch_probe(drive, exe)
         result = report(windows, COMPAT, 'WINDOW DPI', 85)
         assert f'WINDOW DPI x={dpi} y={dpi}' in result, result
         width, height = image_size(f'guest-{dpi}-dpi.png')
+        time.sleep(1)
+        adb('shell', 'input', 'touchscreen', 'swipe', str(width // 2), str(height // 2),
+            str(width // 2 + 65), str(height // 2 + 45), '320')
         tap((width // 2, height // 2))
-        adb('shell', 'input', 'keyevent', 'KEYCODE_A')
-        result = report(windows, COMPAT, 'KEY UP vk=65', 20)
+        report(windows, COMPAT, 'MOUSE UP', 15)
+        adb('shell', 'input', 'keyboard', 'keyevent', 'KEYCODE_A')
+        result = report(windows, COMPAT, 'KEY UP vk=65', 12)
         assert re.search(r'MOUSE DOWN x=\d+ y=\d+', result) and re.search(r'MOUSE UP x=\d+ y=\d+', result), result
         assert 'KEY DOWN vk=65' in result, result
         (OUT / f'guest-{dpi}-dpi-report.txt').write_text(result)
@@ -141,6 +146,12 @@ def verify_component(drive, exe):
     def setup():
         pick('RailSettings')
         pick('RailAdvanced')
+    # Prime the container: first launch applies the existing RootFS defaults.
+    initial = launch_probe(drive, exe)
+    report(initial, COMPAT, 'WINDOW DPI', 90)
+    baseline = hashlib.sha256(adb('exec-out', 'run-as', PKG, 'cat', BOX_LIVE)).hexdigest()
+    exit_guest()
+    adb('shell', 'run-as', PKG, 'rm', '-f', f'{initial}/{COMPAT}')
     setup()
     wait_for('bundled inventory', lambda: spinner_contains('0.4.4'))
     pick('BTInstallBox64')
@@ -161,11 +172,22 @@ def verify_component(drive, exe):
     archive_digest = hashlib.sha256(archive).hexdigest()
     screenshot('component-downloaded-selected.png')
     pick('BTConfirm')
+    wait_for('settings saved', lambda: ui_target(f'{PKG}:id/BTSelectedLaunch'))
+    assert f'name="box64_version">{BOX64}</string>'.encode() in adb('exec-out', 'run-as', PKG, 'cat', PREFS)
     windows = launch_probe(drive, exe)
     report(windows, COMPAT, 'WINDOW DPI', 95)
     live = hashlib.sha256(adb('exec-out', 'run-as', PKG, 'cat', BOX_LIVE)).hexdigest()
-    assert digest == live, (digest, live)
-    summary = f'Box64 {BOX64} archive SHA-256 {archive_digest}; active guest executable SHA-256 {live}; Win32 window started'
+    # The app deliberately rewrites the two legacy RootFS prefixes in the
+    # extracted ELF. Read its actual alias marker and prove exact byte equality
+    # after that one normal relocation, not just that some Box64 is present.
+    marker = adb('exec-out', 'run-as', PKG, 'cat', 'files/rootfs/.winlator/.oblivion-path-relocation-v1')
+    alias = marker.strip().rsplit(b'|', 1)[-1]
+    previous = b'/data/data/com.winlator/files/rootfs'
+    assert len(previous) == len(alias) and alias.endswith(b'f') and b'/com.oblivion.os/.r' in alias, marker
+    expected_live = hashlib.sha256(executable.replace(previous, alias)).hexdigest()
+    assert expected_live == live and live != baseline, (digest, expected_live, live, baseline, marker)
+    summary = (f'Box64 {BOX64} archive SHA-256 {archive_digest}; relocated active executable SHA-256 {live}; '
+               f'replaced prior {baseline}; Win32 window started')
     print(f'::notice::{summary}', flush=True)
     (OUT / 'component-installed.txt').write_text(summary + '\n')
     screenshot('component-installed-win32-window.png')
