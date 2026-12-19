@@ -43,6 +43,12 @@ jobs:
               port = int.from_bytes(raw[hdr:hdr+2], 'big')
               code = raw[hdr+8]
               counter['Android→Wine' if port==7947 else 'Wine→Android',code,raw[hdr+9] if code==8 and port==7947 and len(raw)>hdr+9 else '-'] += 1
+              if port == 7947 and code == 9 and len(raw) >= hdr+17:
+                  data = raw[hdr+9:]
+                  buttons = int.from_bytes(data[1:3], 'little')
+                  x = int.from_bytes(data[4:6], 'little', signed=True)
+                  y = int.from_bytes(data[6:8], 'little', signed=True)
+                  print(f'::notice::Android emitted Wine bridge state: slot={data[0]} buttons=0x{buttons:04x} lx={x} ly={y}')
           print(f'::notice::Bridge packets (direction, opcode, presence byte if reply to GET_GAMEPAD): {dict(counter)}')
           for name in ('windows-xinput-probe.txt','android-gamepad-events.txt'):
               if (prior/name).exists():

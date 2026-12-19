@@ -126,6 +126,7 @@ def summarize_bridge(path):
     # only; the artifact keeps a capped capture for further diagnosis.
     counts = Counter()
     devices = Counter()
+    states = []
     packets = re.split(r"(?m)(?=^\d{2}:\d{2}:\d{2}\.)", path.read_text(errors="replace"))
     for packet in packets:
         raw = b"".join(bytes.fromhex(row) for row in re.findall(r"(?m)^\s+0x[0-9a-f]+:\s+([0-9a-f ]+)$", packet))
@@ -140,7 +141,17 @@ def summarize_bridge(path):
         counts[direction, code] += 1
         if direction == "Android->Wine" and code == 8 and len(raw) > offset + 9:
             devices[raw[offset+9]] += 1
+        if direction == "Android->Wine" and code == 9 and len(raw) >= offset + 17:
+            data = raw[offset+9:]
+            buttons = int.from_bytes(data[1:3], "little")
+            x = int.from_bytes(data[4:6], "little", signed=True)
+            y = int.from_bytes(data[6:8], "little", signed=True)
+            state = f"slot={data[0]} buttons=0x{buttons:04x} lx={x} ly={y}"
+            if not states or states[-1] != state:
+                states.append(state)
     print(f"::notice::Loopback bridge INIT/GET_GAMEPAD/GET_GAMEPAD_STATE counts: {dict(counts)}; slot-0 presence bytes: {dict(devices)}", flush=True)
+    for state in states[:16]:
+        print(f"::notice::Android emitted Wine bridge state: {state}", flush=True)
 
 
 def probe(proc, path, remote):
@@ -169,7 +180,7 @@ def probe(proc, path, remote):
         report_ready(proc, f"sent {key}".encode())
 
     with (OUT / "android-gamepad-events.txt").open("wb") as log:
-        capture = subprocess.Popen(["adb", "shell", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
+        capture = subprocess.Popen(["adb", "shell", "-tt", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
         try:
             try:
                 mark("START Win32", 100)
@@ -212,7 +223,7 @@ def probe(proc, path, remote):
             except (subprocess.SubprocessError, OSError) as error:
                 print(f"::warning::Could not collect final input diagnostics: {error}", flush=True)
     kernel = (OUT / "android-gamepad-events.txt").read_text()
-    assert ("BTN_SOUTH" in kernel or "BTN_A" in kernel) and "ABS_X" in kernel and "ABS_Y" in kernel, kernel
+    assert any(label in kernel for label in ("BTN_SOUTH", "BTN_A", "BTN_GAMEPAD")) and "ABS_X" in kernel and "ABS_Y" in kernel, kernel
     exit_guest()
     print("::notice::Verified Android's virtual gamepad and guest XInput A/down-up, right/center, up/center", flush=True)
 
