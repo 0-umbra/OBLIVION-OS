@@ -1117,15 +1117,18 @@ def review_drive_dialogs():
     tap_id("BTSelectedEdit")
     for _ in range(4):
         tree = ui()
-        tab = node(tree, text="Drives")
-        if tab is not None and bounds(tab)[2] - bounds(tab)[0] >= 60:
+        tab = next((item for item in tree.iter("node") if item.get("enabled") == "true"
+                    and any(item.get(attribute, "").casefold() == "drives" for attribute in ("text", "content-desc"))
+                    and bounds(item)[2] - bounds(item)[0] >= 60), None)
+        if tab is not None:
             tap(tab)
             break
         x1, y1, x2, y2 = bounds(node(tree, "TabLayout"))
         y = (y1 + y2) // 2
         adb("shell", "input", "swipe", str(x2 - 70), str(y), str(x1 + 80), str(y), "350")
     else:
-        raise AssertionError("Drive mapping tab is not reachable")
+        (OUT / "review-drive-tabs.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
+        raise AssertionError("Drive mapping tab is not reachable by accessible text or description")
     tap_id("BTSearch")
     locations = wait_for(lambda t: node(t, text="Locations"), "drive locations submenu")
     screenshot("review-drive-search-menu.png")
@@ -1310,6 +1313,16 @@ def native_launcher():
         assert any(value.startswith("moving") for value in observed.values()), "No native ARM64 wallpaper fixture moved; full pipeline evidence retained"
         if drag_failure is not None:
             raise drag_failure
+
+
+if "--drive-review" in sys.argv[2:]:
+    try:
+        review_drive_dialogs()
+    except Exception as error:
+        print(f"::error::Drive dialog review failed: {error!s}", flush=True)
+        screenshot("drive-review-failure.png")
+        raise
+    sys.exit(0)
 
 
 if "--visual-review" in sys.argv[2:]:

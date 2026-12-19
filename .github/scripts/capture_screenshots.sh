@@ -234,6 +234,10 @@ if [ "$ready" != 1 ]; then
 fi
 pid="$(adb shell pidof "$PKG" | tr -d '\r')"
 case "${1:-launcher}" in
+  drive)
+    STEP="drive_dialogs_review"
+    python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --drive-review
+    exit 0 ;;
   editor)
     STEP="container_editor_integration"
     python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --editor-only
