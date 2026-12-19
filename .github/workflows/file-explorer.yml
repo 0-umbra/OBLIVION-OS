@@ -30,6 +30,10 @@ jobs:
         with:
           path: ~/.cache/zig
           key: guest-wfm-zig-0.14.1-${{ runner.os }}-${{ runner.arch }}
+      - name: Test content signatures without running the fixtures
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iguest/wfm/include guest/wfm/tests/test_launch_format.c guest/wfm/src/launch_format.c -o "$RUNNER_TEMP/test-launch-format"
+          "$RUNNER_TEMP/test-launch-format"
       - name: Verify the shipped Windows executable against its source
         run: python3 tools/build_guest_wfm.py --zig "$(python3 -c 'import ziglang; from pathlib import Path; print(Path(ziglang.__file__).parent / "zig")')"
       - name: Verify packaging and open the actual Windows About dialog

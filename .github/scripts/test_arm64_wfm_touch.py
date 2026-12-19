@@ -99,14 +99,14 @@ def folder(name):
     double_tap(point)
 
 
-def enter_fixture():
+def enter_fixture(folder_name="Source"):
     # OCR of short drive labels depends on device DPI and often mistakes the
     # drive icon plus C: for letters. Drive the normal address edit instead.
     _, top = locate("Name")
     crumb = locate("Computer", label="computer-address", last=True,
                    region=lambda p: 0 < top - p[1] < 55)
     tap((crumb[0] + 100, crumb[1]))
-    adb("shell", "input", "text", r"'C:\TouchFixture\Source'")
+    adb("shell", "input", "text", f"'C:\\TouchFixture\\{folder_name}'")
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
 
 
@@ -164,22 +164,59 @@ def test_virtual_cursor():
     relative_mode(False)
 
 
+ELF_FIXTURE = bytes([127, 69, 76, 70, 2, 1, 1] + [0] * 11 + [62, 0] + [0] * 44)
+
+
+def safe_open_checks(directory):
+    enter_fixture("LaunchCheck")
+    # Both entry points exercise the same on-screen File Manager in the same running guest.
+    for route in ("double-tap", "context-open"):
+        row = locate("LinuxProof.exe", label="elf-row-" + route)
+        if route == "double-tap":
+            double_tap(row)
+        else:
+            menu(row, "Open", "elf-menu")
+        locate("Linux/Unix ELF", label="elf-warning-" + route)
+        locate("x86-64", label="elf-warning-" + route)
+        tap(locate("OK", label="elf-warning-" + route))
+        assert foreground_guest(), "unsafe Open closed the guest"
+        verify(directory + "/LinuxProof.exe", ELF_FIXTURE)
+    double_tap(locate("BlenderTest.tar.xz", label="archive-row"))
+    locate("XZ", label="archive-extraction-offer")
+    tap(locate("No", label="archive-extraction-offer"))
+    assert foreground_guest()
+    screenshot("safe-open-existing-guest-alive.png")
+    notice("ELF double-tap and context Open were blocked without changing bytes; XZ offered extraction; same guest stayed alive")
+
+
 def main():
     base = create_container() + "/" + LABEL
-    source, copied, moved = (base + "/" + part for part in ("Source", "Copied", "Moved"))
-    adb("shell", "run-as", PKG, "mkdir", "-p", source, copied, moved)
+    source, copied, moved, launch_check = (base + "/" + part for part in ("Source", "Copied", "Moved", "LaunchCheck"))
+    adb("shell", "run-as", PKG, "mkdir", "-p", source, copied, moved, launch_check)
+    import io as binary_io
+    import tarfile
+    archive = binary_io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:xz") as tar:
+        entry = tarfile.TarInfo("readme.txt")
+        entry.size = 4
+        tar.addfile(entry, binary_io.BytesIO(b"test"))
     with tempfile.TemporaryDirectory() as tmp:
-        for name, bytes_ in (("Alpha.txt", FIRST), ("Bravo.txt", SECOND)):
+        for name, bytes_, directory in (("Alpha.txt", FIRST, source), ("Bravo.txt", SECOND, source),
+                                         ("LinuxProof.exe", ELF_FIXTURE, launch_check),
+                                         ("BlenderTest.tar.xz", archive.getvalue(), launch_check)):
             local = Path(tmp) / name
             local.write_bytes(bytes_)
             remote = "/data/local/tmp/oblivion-" + name
             adb("push", str(local), remote)
-            adb("shell", "run-as", PKG, "cp", remote, source + "/" + name)
+            adb("shell", "run-as", PKG, "cp", remote, directory + "/" + name)
     tap(wait_for("the selected container launch", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch")))
     wait_for("guest desktop", foreground_guest, 80)
     time.sleep(8)
     open_drawer_wfm()
-    enter_fixture()
+    safe_open_checks(launch_check)
+    verify(launch_check + "/BlenderTest.tar.xz", archive.getvalue())
+    back_to(LABEL)
+    folder("Source")
 
     point = locate("Alpha.txt", label="touch-source")
     hold(point)

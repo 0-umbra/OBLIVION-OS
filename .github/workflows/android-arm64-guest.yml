@@ -37,7 +37,7 @@ jobs:
             .github/scripts/check_file_explorer_about.c -o "$RUNNER_TEMP/check-about.exe" -lgdi32
           x86_64-w64-mingw32-gcc -O2 -DUNICODE -D_UNICODE -DWINVER=0x0600 -DOBLIVION_ANDROID_GUEST \
             -Iguest/wfm/include guest/wfm/tests/test_file_ops.c guest/wfm/src/safe_ops.c \
-            guest/wfm/src/open_document.c -o "$RUNNER_TEMP/test-file-ops.exe" -lshlwapi -lole32 -lgdi32
+            guest/wfm/src/open_document.c guest/wfm/src/launch_format.c -o "$RUNNER_TEMP/test-file-ops.exe" -lshlwapi -lole32 -lgdi32
       - uses: actions/upload-artifact@v4
         with:
           name: wfm-win32-probe

@@ -96,7 +96,7 @@ def file_operations(windows):
 
     def collect():
         for name in ("wfm-file-context", "wfm-pdf-no-handler", "wfm-after-reopen", "wfm-batch-move",
-                     "wfm-text-open-failure", *(f"wfm-{verb}-{choice}"
+                     "wfm-text-open-failure", "wfm-linux-elf-blocked", *(f"wfm-{verb}-{choice}"
                      for verb in ("copy", "move") for choice in ("replace", "keep-both", "cancel"))):
             try:
                 pixels = adb("exec-out", "run-as", PKG, "cat", f"{windows}/{name}.bmp")

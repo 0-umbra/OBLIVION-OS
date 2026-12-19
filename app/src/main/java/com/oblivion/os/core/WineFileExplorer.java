@@ -18,7 +18,7 @@ import java.security.NoSuchAlgorithmException;
 public final class WineFileExplorer {
     public static final String MANAGED_NAME = "oblivion-wfm.exe";
     public static final String LEGACY_NAME = "wfm.exe";
-    private static final String MANAGED_SHA = "bce8c5b595ce7b4f69fced87bda0b50dda339ac34364831372e4a6c2810cb5be";
+    private static final String MANAGED_SHA = "7c012b040466a71f8061f8563d105b18c933e614312b89562aa72c90abeb3f2f";
     private static final String FIRST_MANAGED_SHA = "bce8c5b595ce7b4f69fced87bda0b50dda339ac34364831372e4a6c2810cb5be";
     private static final String PREVIOUS_MANAGED_SHA = "96bd48a47b705acabb1c035271767982e688cbd9c3e2d7d8a5f0f08ea144e352";
     private static final int STOCK_SIZE = 308736;

@@ -53,6 +53,7 @@ import com.oblivion.os.core.GuestRuntimeLease;
 import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.GuestLaunchFormat;
 import com.oblivion.os.core.GeneralComponents;
 import com.oblivion.os.core.KeyValueSet;
 import com.oblivion.os.core.LocaleHelper;
@@ -1281,12 +1282,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private String getWineStartCommand() {
         String cmdArgs = "";
-        if (getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false)) {
-            String raw = getIntent().getStringExtra("exec_path");
-            String path = raw == null ? "" : WineUtils.unixToDOSPath(raw, container);
-            if (WineFileExplorer.MANAGED_NAME.equals(guestFileManager) && path.length() >= 4
-                    && path.charAt(1) == ':' && path.indexOf('"') < 0
-                    && path.chars().noneMatch(c -> c < 32)) {
+        String raw = getIntent().getStringExtra("exec_path");
+        String path = raw == null ? "" : WineUtils.unixToDOSPath(raw, container);
+        if (raw != null && !getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false) && shortcut == null) {
+            // Defense in depth for internal raw-path callers, and a recheck before direct dispatch.
+            File selected = new File(raw);
+            String extension = FileUtils.getExtension(selected.getName()).toLowerCase(java.util.Locale.ROOT);
+            GuestLaunchFormat format = GuestLaunchFormat.inspect(selected);
+            boolean direct = (format.kind == GuestLaunchFormat.Kind.PE && extension.equals("exe")) ||
+                    (format.kind == GuestLaunchFormat.Kind.DOCUMENT && (extension.equals("bat") || extension.equals("cmd")));
+            if (!format.blocksOpen(extension) && direct && isGuestOpenPath(path)) {
+                return "C:\\windows\\winhandler.exe /dir " + StringUtils.escapeDOSPath(FileUtils.getDirname(path))
+                        + " \"" + FileUtils.getName(path) + "\"";
+            }
+        }
+        if (raw != null || getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false)) {
+            if (WineFileExplorer.MANAGED_NAME.equals(guestFileManager) && isGuestOpenPath(path)) {
                 return "C:\\windows\\winhandler.exe /dir C:\\windows \"" + guestFileManager
                         + "\" --show-and-open \"" + path + "\"";
             }
@@ -1304,17 +1315,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 cmdArgs = "\""+shortcut.path+"\""+execArgs;
             }
             else execPath = shortcut.path;
-        }
-        else {
-            Intent intent = getIntent();
-            if (intent.hasExtra("exec_path")) {
-                execPath = WineUtils.unixToDOSPath(intent.getStringExtra("exec_path"), container);
-
-                if (execPath.endsWith(".lnk")) {
-                    cmdArgs = "\""+execPath+"\"";
-                    execPath = null;
-                }
-            }
         }
 
         if (execPath != null) {
@@ -1335,6 +1335,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             overrideEnvVars.remove("EXTRA_EXEC_ARGS");
         }
         return "C:\\windows\\winhandler.exe "+cmdArgs;
+    }
+
+    private static boolean isGuestOpenPath(String path) {
+        return path.length() >= 4 && path.charAt(1) == ':' && path.indexOf('"') < 0
+                && path.chars().noneMatch(c -> c < 32);
     }
 
     public XServer getXServer() {

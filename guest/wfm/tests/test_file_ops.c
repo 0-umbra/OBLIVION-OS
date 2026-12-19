@@ -163,6 +163,16 @@ static bool has_open_warning(HWND dialog) {
     return false;
 }
 
+static bool linux_warning(HWND dialog) {
+    HWND child = NULL;
+    wchar_t text[680];
+    while ((child = FindWindowExW(dialog, child, L"Static", NULL))) {
+        SendMessageW(child, WM_GETTEXT, 680, (LPARAM)text);
+        if (wcsstr(text, L"Linux/Unix ELF (x86-64)") && wcsstr(text, L"cannot be launched")) return true;
+    }
+    return false;
+}
+
 static bool navigate(HWND manager, const wchar_t *location, const wchar_t *title) {
     HWND bar = GetDlgItem(manager, IDC_PATH_NAVBAR);
     HWND edit = GetDlgItem(GetDlgItem(bar, IDC_PATH_WRAPPER), IDC_PATH_EDIT);
@@ -381,6 +391,28 @@ static bool exercise_windows(void) {
     CloseHandle(opener.hProcess);
     CHECK(IsWindow(a) && IsWindow(notepad) && exists(pdf));
     note("PASS: representative PDF and unknown type are unsupported; file and other Windows apps survived");
+
+    wchar_t elf[MAX_PATH];
+    path(elf, src, L"renamed-blender.exe");
+    unsigned char header[64] = {127, 'E', 'L', 'F', 2, 1, 1, [18] = 62};
+    FILE *fixture = _wfopen(elf, L"wb");
+    CHECK(fixture && fwrite(header, 1, sizeof(header), fixture) == sizeof(header));
+    CHECK(fclose(fixture) == 0 && launch(exe, L"--open", elf, &opener));
+    dialog = wait_window(L"#32770", L"OBLIVION OS File Manager", opener.dwProcessId);
+    CHECK(dialog && linux_warning(dialog));
+    Sleep(200);
+    CHECK(save_dialog(dialog, "wfm-linux-elf-blocked.bmp"));
+    PostMessageW(dialog, WM_COMMAND, IDOK, 0);
+    CHECK(WaitForSingleObject(opener.hProcess, 4000) == WAIT_OBJECT_0);
+    CHECK(GetExitCodeProcess(opener.hProcess, &status) && status == 1);
+    CloseHandle(opener.hThread);
+    CloseHandle(opener.hProcess);
+    unsigned char actual[64];
+    fixture = _wfopen(elf, L"rb");
+    CHECK(fixture && fread(actual, 1, sizeof(actual), fixture) == sizeof(actual) && !memcmp(actual, header, sizeof(actual)));
+    CHECK(fclose(fixture) == 0 && IsWindow(a) && IsWindow(notepad));
+    CHECK(DeleteFileW(elf)); // This is only the disposable test fixture.
+    note("PASS: renamed Linux x86-64 ELF blocked; File Manager and independent Notepad window survived");
 
     CHECK(launch(exe, L"", dst, &second));
     HWND b = wait_window(L"WFM-MainWnd", L"target", second.dwProcessId);

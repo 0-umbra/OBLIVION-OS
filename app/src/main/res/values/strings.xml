@@ -477,4 +477,11 @@
     <string name="about_product_title">About OBLIVION OS</string>
     <string name="about_product_description">A focused Android workspace for running compatible Windows software.</string>
     <string name="container_platform_version">Container platform %1$s</string>
+    <item type="id" name="container_file_open" />
+    <string name="container_file_open">Open</string>
+    <string name="container_launch_blocked">File not launched</string>
+    <string name="container_launch_elf">Detected: Linux/Unix ELF (%1$s). Linux executables cannot run through the Windows Wine/Box64 path. Use the Windows x64 build if available. Your file was not changed.</string>
+    <string name="container_launch_pe">Detected: Windows PE (%1$s). This is not a supported x86/x64 Windows application image.</string>
+    <string name="container_launch_archive">Detected: %1$s archive or compressed file. Open the container File Manager to use 7-Zip, or extract it to a separate folder with another trusted archive utility. Linux applications inside it are still unsupported. The original file was not changed.</string>
+    <string name="container_launch_unknown">Unsupported or malformed executable format. Choose a valid Windows x86/x64 program.</string>
 </resources>
