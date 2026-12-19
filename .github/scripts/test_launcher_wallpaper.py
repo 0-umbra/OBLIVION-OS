@@ -1258,6 +1258,148 @@ def review_drive_contrast():
     verify_drive_save()
 
 
+def verify_visual_details():
+    # Populate the actual Android Shortcuts/File Manager with disposable
+    # container files; do not launch an ARM64 guest from this UI-only APK.
+    root = "files/rootfs/home/xuser-1/.wine/drive_c"
+    desktop = root + "/users/xuser/Desktop"
+    adb("shell", "run-as", PKG, "mkdir", "-p", desktop + "/Review Tools", root + "/Projects")
+    for name in ("First Review Utility", "Second Review Utility with a deliberately long display name", "Third Review Utility"):
+        subprocess.run(["adb", "shell", "-T", f"run-as {PKG} tee '{desktop}/{name}.desktop'"],
+                       input=b"[Desktop Entry]\nType=Application\nExec=wine notepad.exe\n", check=True, capture_output=True)
+    for name in ("A-review-notes.txt", "B-release-checklist.txt", "C-long-filename-for-scaled-file-manager.txt"):
+        subprocess.run(["adb", "shell", "-T", f"run-as {PKG} tee '{root}/{name}'"],
+                       input=b"dummy review file\n" * 100, check=True, capture_output=True)
+
+    def back():
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    def storage(theme, ink):
+        tap_id("RailContainers")
+        tap_id("BTWorkspacePicker")
+        tap_id("BTMenu")
+        tap(wait_for(lambda t: node(t, text="Storage Info"), "Storage Info menu"))
+        item = wait_for(lambda t: node(t, "TVDriveCSize"), "Storage Info value")
+        assert item.get("text"), item.attrib
+        data, shot = capture()
+        fg = tuple(bytes.fromhex(ink))
+        crop = shot.convert("RGB").crop(bounds(item))
+        colors = crop.getcolors(crop.width * crop.height)
+        assert sum(count for count, color in colors if max(abs(a - b) for a, b in zip(color, fg)) < 5) >= 4, (theme, fg)
+        bg = max(colors)[1]
+        def luminance(rgb):
+            return sum(w * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+                       for w, v in zip((.2126, .7152, .0722), (n / 255 for n in rgb)))
+        light, dark = sorted((luminance(bg), luminance(fg)), reverse=True)
+        ratio = (light + .05) / (dark + .05)
+        assert ratio >= 4.5, (theme, ratio, fg, bg)
+        (OUT / f"details-storage-{theme}.png").write_bytes(data)
+        print(f"::notice::Storage {theme} numeric foreground/background contrast {ratio:.2f}:1", flush=True)
+        tap_id("BTConfirm")
+        restart_at_home()
+
+    def title_on_screen(title):
+        for _ in range(5):
+            tree = ui()
+            match = node(tree, "TVTitle", text=title)
+            if match is not None:
+                return match
+            area = node(tree, "RecyclerView")
+            if area is None:
+                time.sleep(.4)
+                continue
+            a, b, c, d = bounds(area)
+            x = (a + c) // 2
+            adb("shell", "input", "swipe", str(x), str(b + (d-b)*4//5), str(x), str(b + (d-b)//5), "400")
+        return wait_for(lambda t: node(t, "TVTitle", text=title), title)
+
+    def row_control(title, control):
+        return wait_for(lambda tree: next((node(parent, control) for parent in tree.iter("node")
+                        if node(parent, "TVTitle", text=title) is not None and node(parent, control) is not None
+                        and len([n for n in parent.iter("node") if node(n, "TVTitle") is n]) == 1), None),
+                        f"{control} for {title}")
+
+    def show_shortcuts(tag, second=True):
+        tap_id("RailShortcuts")
+        title_on_screen("First Review Utility")
+        if second:
+            assert len([n for n in ui().iter("node") if n.get("resource-id") == f"{PKG}:id/TVTitle"]) >= 2
+        screenshot(f"details-shortcuts-{tag}.png")
+
+    def open_android_files():
+        tap_id("RailContainers")
+        tap_id("BTWorkspacePicker")
+        tap_id("BTMenu")
+        tap(wait_for(lambda t: node(t, text="OBLIVION OS File Manager"), "Android File Manager"))
+        tap(row_control("Drive (C:)", "BTRun"))
+        title_on_screen("A-review-notes.txt")
+
+    storage("light", "17171f")
+    show_shortcuts("grid")
+    tap(row_control("First Review Utility", "BTMenu"))
+    wait_for(lambda t: node(t, text="Settings"), "shortcut context actions")
+    screenshot("details-shortcuts-context.png")
+    back()
+    open_android_files()
+    screenshot("details-file-grid.png")
+    tap(wait_for(lambda t: next((n for n in t.iter("node") if n.get("resource-id") == f"{PKG}:id/menu_item_view_style" or n.get("content-desc") == "View Style"), None), "file view-style action"))
+    title_on_screen("A-review-notes.txt")
+    screenshot("details-file-list.png")
+    tap(row_control("A-review-notes.txt", "BTMenu"))
+    screenshot("details-file-context.png")
+    back()
+    restart_at_home()
+
+    tap_id("RailSettings")
+    tap_id("RailSystem")
+    tap_id("RBDark")
+    tap_id("BTConfirm")
+    wait_for(lambda t: node(t, "BTSelectedLaunch"), "dark theme applied")
+    storage("dark", "e4e1ec")
+
+    tap_id("RailSettings")
+    tap_id("RailAdvanced")
+    current = wait_for(lambda t: node(t, "SBox64Version"), "installed Box64 selector")
+    selected = next(n.get("text") for n in current.iter("node") if n.get("text"))
+    tap(current)
+    screenshot("details-component-inventory.png")
+    back()
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+    adb("shell", "svc", "wifi", "disable")
+    adb("shell", "svc", "data", "disable")
+    try:
+        tap_id("BTInstallBox64")
+        tap(wait_for(lambda t: node(t, text="Download File"), "component download menu"))
+        text_is("TVMessage", "Could not load the component catalog. Check your connection and try again. Installed components are still available.", 45)
+        screenshot("details-component-offline.png")
+        tap_id("BTConfirm")
+        restored = wait_for(lambda t: node(t, "SBox64Version"), "installed component after offline error")
+        assert selected in [n.get("text") for n in restored.iter("node")], selected
+        screenshot("details-component-offline-return.png")
+    finally:
+        adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
+        adb("shell", "svc", "wifi", "enable")
+        adb("shell", "svc", "data", "enable")
+
+    previous_scale = adb("shell", "settings", "get", "system", "font_scale").decode().strip()
+    try:
+        adb("shell", "wm", "size", "1280x640")
+        adb("shell", "settings", "put", "system", "font_scale", "1.3")
+        restart_at_home()
+        show_shortcuts("compact-large-text", second=False)
+        open_android_files()
+        screenshot("details-file-compact-large-text.png")
+        restart_at_home()
+        storage("dark-scaled", "e4e1ec")
+    finally:
+        adb("shell", "wm", "size", "1600x720")
+        if previous_scale == "null":
+            adb("shell", "settings", "delete", "system", "font_scale")
+        else:
+            adb("shell", "settings", "put", "system", "font_scale", previous_scale)
+    print("::notice::Populated launcher lists, component offline recovery and compact 130% text captured", flush=True)
+
+
 def verify_visual_review():
     with tempfile.TemporaryDirectory() as directory:
         for name, colors in (("Bright", [(250, 248, 218), (213, 242, 250), (255,255,255)]),
@@ -1437,6 +1579,16 @@ if "--drive-review" in sys.argv[2:]:
     except Exception as error:
         print(f"::error::Drive dialog review failed: {error!s}", flush=True)
         screenshot("drive-review-failure.png")
+        raise
+    sys.exit(0)
+
+
+if "--visual-details" in sys.argv[2:]:
+    try:
+        verify_visual_details()
+    except Exception as error:
+        print(f"::error::Visual details failed: {error}", flush=True)
+        screenshot("details-failure.png")
         raise
     sys.exit(0)
 

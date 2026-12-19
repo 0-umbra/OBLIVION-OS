@@ -75,6 +75,11 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View rootView = inflater.inflate(R.layout.base_file_manager_fragment, container, false);
         recyclerView = rootView.findViewById(R.id.RecyclerView);
+        recyclerView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft && recyclerView.getLayoutManager() instanceof GridLayoutManager) {
+                ((GridLayoutManager) recyclerView.getLayoutManager()).setSpanCount(gridSpanCount());
+            }
+        });
         emptyTextView = rootView.findViewById(R.id.TVEmptyText);
 
         pasteButton = rootView.findViewById(R.id.BTPaste);
@@ -145,11 +150,16 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
                 recyclerView.addItemDecoration(itemDecoration);
             }
             else if (viewStyle == ViewStyle.GRID) {
-                int spanCount = Math.max(2, (int)(AppUtils.getScreenWidth() / UnitUtils.dpToPx(200)));
-                recyclerView.setLayoutManager(new GridLayoutManager(context, spanCount));
+                recyclerView.setLayoutManager(new GridLayoutManager(context, gridSpanCount()));
             }
             viewStyleNeedsUpdate = false;
         }
+    }
+
+    private int gridSpanCount() {
+        int available = recyclerView.getWidth() - recyclerView.getPaddingLeft() - recyclerView.getPaddingRight();
+        float cellWidth = UnitUtils.dpToPx(200) * Math.max(1f, getResources().getConfiguration().fontScale);
+        return Math.max(1, (int) (available / cellWidth));
     }
 
     protected void pasteFiles() {

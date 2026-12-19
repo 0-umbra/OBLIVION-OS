@@ -250,6 +250,10 @@ case "${1:-launcher}" in
     STEP="detailed_wallpaper_measurements"
     python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --detail-quality
     exit 0 ;;
+  details)
+    STEP="visual_detail_acceptance"
+    python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --visual-details
+    exit 0 ;;
   visual)
     STEP="extended_visual_review"
     python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --visual-review

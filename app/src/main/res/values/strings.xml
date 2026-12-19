@@ -369,6 +369,7 @@
     <string name="internal_storage">Internal Storage</string>
     <string name="windows_version">Windows Version</string>
     <string name="install_component">Install Component</string>
+    <string name="component_catalog_unavailable">Could not load the component catalog. Check your connection and try again. Installed components are still available.</string>
     <string name="open_android_browser_from_wine">Open Android Browser from Wine</string>
     <string name="use_android_clipboard_on_Wine">Use Android Clipboard on Wine</string>
     <string name="enable_background_protection">Enable Background Protection</string>

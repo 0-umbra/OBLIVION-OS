@@ -361,6 +361,8 @@
                             <ImageButton
                                 style="@style/ListMenuButton"
                                 android:src="@drawable/icon_install"
+                                android:id="@+id/BTInstallBox64"
+                                android:contentDescription="@string/install_component"
                                 android:tag="install" />
 
                             <ImageButton
