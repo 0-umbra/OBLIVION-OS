@@ -262,13 +262,13 @@ def capture():
     return data, Image.open(BytesIO(data)).convert("RGB")
 
 
-def video_changes(label):
+def video_changes(label, timeout=32):
     # The fixture's center bar alternates blue/yellow; the two outer bars are
     # static. Read actual compositor pixels, not timestamps or decoder logs.
     phases = []
     observed = set()
     start = time.monotonic()
-    end = start + 14
+    end = start + timeout
     phase_times = []
     while time.monotonic() < end:
         data, frame = capture()
@@ -292,6 +292,87 @@ def video_changes(label):
     events = adb("logcat", "-d", "--pid", pid, "-s", "OBLIVION-Wallpaper:D").decode().splitlines()[-10:]
     raise AssertionError(f"{label}: expected four alternating displayed frames, saw {phases}; "
                          f"RGB samples {sorted(observed)[:24]}; frame log {events}")
+
+
+def trace_since(previous, role):
+    return [line.split(f": {role} ", 1)[1] for line in media_trace()
+            if line not in previous and f": {role} " in line]
+
+
+def wait_trace(previous, role, text, timeout=45):
+    end = time.monotonic() + timeout
+    while True:
+        events = trace_since(previous, role)
+        result = next((event for event in events if text in event), None)
+        if result is not None:
+            return result
+        assert time.monotonic() < end, (role, text, events)
+        time.sleep(.25)
+
+
+def critical_cycle(role):
+    previous = set(media_trace())
+    out = adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL").decode()
+    assert "error" not in out.lower(), out
+    wait_trace(previous, role, "trim using still, Android level=15", 10)
+    # The buffer must be destroyed, not just covered by the poster.
+    wait_trace(previous, role, "surface destroyed matched=false", 10)
+    # Check that the critical path really releases before any recreation.
+    time.sleep(1.5)
+    assert not any(line.startswith("attach ") for line in trace_since(previous, role))
+    wait_trace(previous, role, "trim recovery resuming saved source")
+    wait_trace(previous, role, "advancing texture")
+    events = trace_since(previous, role)
+    for stage in ("release ", "trim using still", "trim recovery", "attach ", "advancing texture"):
+        assert any(line.startswith(stage) for line in events), (stage, events)
+    indices = [next(i for i, row in enumerate(events) if row.startswith(stage)) for stage in (
+        "release ", "trim using still", "trim recovery", "attach ", "advancing texture")]
+    assert indices == sorted(indices), events
+    assert "valid=true" in events[indices[3]], events
+    assert not any("compatibility export" in line for line in events), events
+    print(f"::notice::{role} critical trim released decoder/texture, waited for memory, then latched fresh frames", flush=True)
+    return events
+
+
+def verify_memory_recovery():
+    source = FIXTURES / "launcher-wallpaper.mp4"
+    evidence = {}
+    try:
+        publish_fixture(source, NAMES[3])
+        open_wallpaper()
+        choose("BTWallpaperVideo", NAMES[3])
+        assert playable_preview(wait_for(import_outcome, "terminal direct video import", 115))
+        evidence["preview_before"] = video_changes("recovery-preview-before")
+        evidence["preview_events"] = critical_cycle("preview")
+        text_is("TVWallpaperPreviewHint", "Muted looping video")
+        evidence["preview_after"] = video_changes("recovery-preview-after")
+        tap_id("BTDialogBack")
+        stored = apply(2)
+        original = source.read_bytes()
+        assert adb("exec-out", "run-as", PKG, "cat", stored) == original
+        adb("shell", "rm", "-f", f"/sdcard/Download/{NAMES[3]}")
+        # Fresh process makes the second OS-injected trim independent of any
+        # ActivityManager trim level remembered from the Preview case.
+        restart_at_home()
+        pid = adb("shell", "pidof", PKG).strip()
+        evidence["home_before"] = video_changes("recovery-home-before")
+        evidence["home_events"] = critical_cycle("home")
+        evidence["home_after"] = video_changes("recovery-home-after")
+        previous = set(media_trace())
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        wait_trace(previous, "home", "surface destroyed", 12)
+        foreground_launcher()
+        assert adb("shell", "pidof", PKG).strip() == pid
+        wait_for(lambda t: node(t, "BTSelectedLaunch"), "Home restored after background")
+        wait_trace(previous, "home", "advancing texture")
+        evidence["home_resume"] = video_changes("recovery-home-resumed")
+        evidence["home_resume_events"] = trace_since(previous, "home")
+        assert adb("exec-out", "run-as", PKG, "cat", stored) == original
+        assert preferences()["home_wallpaper_uri"].endswith(stored.split("/")[-1])
+    finally:
+        (OUT / "wallpaper-memory-recovery.json").write_text(json.dumps(evidence, indent=2) + "\n")
+        (OUT / "wallpaper-memory.log").write_text("\n".join(media_trace()) + "\n")
+        adb("shell", "rm", "-f", f"/sdcard/Download/{NAMES[3]}")
 
 
 def compare_sharp_image(original):
@@ -1145,6 +1226,16 @@ if "--visual-review" in sys.argv[2:]:
     except Exception as error:
         print(f"::error::Extended visual review failed: {error}", flush=True)
         screenshot("review-failure.png")
+        raise
+    sys.exit(0)
+
+
+if "--memory-recovery" in sys.argv[2:]:
+    try:
+        verify_memory_recovery()
+    except Exception as error:
+        print(f"::error::Wallpaper memory recovery failed: {error}", flush=True)
+        screenshot("memory-recovery-failure.png")
         raise
     sys.exit(0)
 

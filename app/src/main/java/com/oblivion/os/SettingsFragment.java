@@ -152,8 +152,22 @@ public class SettingsFragment extends Fragment {
         }
     }
 
+    private void setPreviewHostActive(boolean active) {
+        if (previewDialog != null) {
+            WallpaperView view = previewDialog.findViewById(R.id.DialogWallpaperPreview);
+            if (view != null) view.setHostActive(active);
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        setPreviewHostActive(true);
+    }
+
     @Override
     public void onStop() {
+        setPreviewHostActive(false);
         if (wallpaperImportCancelled != null) wallpaperImportCancelled.set(true);
         super.onStop();
     }

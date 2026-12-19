@@ -238,6 +238,10 @@ case "${1:-launcher}" in
     STEP="container_editor_integration"
     python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --editor-only
     exit 0 ;;
+  recovery)
+    STEP="wallpaper_memory_recovery"
+    python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --memory-recovery
+    exit 0 ;;
   quality)
     STEP="detailed_wallpaper_measurements"
     python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --detail-quality

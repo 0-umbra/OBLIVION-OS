@@ -1,5 +1,6 @@
 package com.oblivion.os.widget;
 
+import android.app.ActivityManager;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -31,6 +32,7 @@ import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.HomeWallpaperStore;
 import com.oblivion.os.core.WallpaperBlur;
 import com.oblivion.os.core.WallpaperMedia;
+import com.oblivion.os.core.WallpaperMemoryRecovery;
 import com.oblivion.os.core.WallpaperSizing;
 import com.oblivion.os.core.WallpaperTrace;
 
@@ -46,6 +48,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private final View dim;
     private final boolean lowRam;
     private final LruCache<Integer, Bitmap> blurCache = new LruCache<>(3);
+    private static final WallpaperMemoryRecovery MEMORY = new WallpaperMemoryRecovery();
     private static final long FRAME_TIMEOUT_MS = 8_000;
     private final Runnable frameWatchdog = this::checkFrameDeadline;
     private long lastFrameTimestamp = Long.MIN_VALUE;
@@ -68,7 +71,10 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private int imageLimit = WallpaperMedia.MAX_IMAGE_EDGE;
     private boolean playbackAllowed;
     private boolean playbackInterval;
-    private boolean staticFallback;
+    private final Runnable recoverMemory = this::checkMemory;
+    private boolean memoryCheckPending;
+    private long memoryPollMs = WallpaperMemoryRecovery.SAMPLE_INTERVAL_MS;
+    private boolean memoryPosterNotified;
     private boolean posterLoaded;
     private boolean hostActive = true;
     private int stallRetries;
@@ -185,7 +191,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     private boolean canPlay() {
         return type == HomeWallpaperStore.TYPE_VIDEO && source != null && playbackAllowed && visible()
-                && !staticFallback && !videoFailed;
+                && !MEMORY.isBlocked() && !videoFailed;
     }
 
     private void updateVisibility() {
@@ -194,6 +200,14 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (active != playbackInterval) {
             playbackInterval = active;
             if (active) retryPlayback();
+        }
+        if (!active || type != HomeWallpaperStore.TYPE_VIDEO || source == null) cancelMemoryCheck();
+        else if (MEMORY.isBlocked()) {
+            scheduleMemoryCheck(MEMORY.delayBeforeSample(SystemClock.uptimeMillis()));
+            if (!memoryPosterNotified) {
+                memoryPosterNotified = true;
+                if (posterFallbackListener != null) posterFallbackListener.call(R.string.wallpaper_video_low_memory);
+            }
         }
         if (!visible) {
             stopVideo();
@@ -210,6 +224,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             video.setOpaque(false);
             addView(video, 1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));
             updateVideoLayer();
+        } else if (decoderTexture == null && video.isAvailable()) {
+            prepareVideo(video.getSurfaceTexture());
         }
     }
 
@@ -218,7 +234,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         final Uri uri = source;
         final int sourceType = type;
         final int width = getWidth(), height = getHeight();
-        final int maxEdge = lowRam || staticFallback ? Math.min(imageLimit, 640) : imageLimit;
+        final int maxEdge = lowRam || MEMORY.isBlocked() ? Math.min(imageLimit, 640) : imageLimit;
         posterLoad = WallpaperMedia.IO.submit(() -> {
             Bitmap image = null;
             int failureMessage = 0;
@@ -317,11 +333,11 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     }
 
     private void prepareVideo(SurfaceTexture texture) {
-        if (!canPlay() || video == null || video.getSurfaceTexture() != texture || player != null || videoLoad != null) return;
+        if (texture == null || !canPlay() || video == null || video.getSurfaceTexture() != texture || player != null || videoLoad != null) return;
         final Uri uri = source;
         final int request = ++videoGeneration;
         WallpaperTrace.device(app);
-        trace("request", renderDescription() + " lowRam=" + lowRam + " hardwareCanvas=" + isHardwareAccelerated());
+        trace("request", "generation=" + request + " " + renderDescription() + " lowRam=" + lowRam + " hardwareCanvas=" + isHardwareAccelerated());
         final String role = playbackRole;
         decoderTexture = texture;
         lastFrameAt = SystemClock.uptimeMillis();
@@ -355,7 +371,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
                 player = loaded;
                 try {
                     surface = new Surface(texture);
-                    trace("attach", "valid=" + surface.isValid());
+                    trace("attach", "generation=" + request + " valid=" + surface.isValid());
                     if (!surface.isValid()) {
                         // Avoid changing the view hierarchy from a Surface callback.
                         main.post(() -> { if (request == videoGeneration) recoverSurface("Surface invalid at attach"); });
@@ -417,7 +433,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private void checkFrameDeadline() {
         if (decoderTexture == null || !canPlay()) return;
         long remaining = FRAME_TIMEOUT_MS - (SystemClock.uptimeMillis() - lastFrameAt);
-        if (remaining <= 0) recoverSurface("Timed out waiting for advancing video frames");
+        if (remaining <= 0) recoverSurface("Timed out waiting for advancing video frames; stage="
+                + (videoStarted ? "started" : player != null ? "prepare" : "open") + " generation=" + videoGeneration);
         else main.postDelayed(frameWatchdog, remaining);
     }
 
@@ -465,6 +482,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     private void stopVideo() {
         if (video == null) return;
+        trace("surface remove", "generation=" + videoGeneration + " available=" + video.isAvailable());
         releaseDecoder();
         TextureView old = video;
         video = null;
@@ -476,8 +494,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (player != null && videoStarted) scaleVideo(player.getVideoWidth(), player.getVideoHeight());
     }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+        trace("surface destroyed", "matched=" + (texture == decoderTexture) + " generation=" + videoGeneration);
         if (texture == decoderTexture) {
-            trace("surface destroyed", "releasing active decoder");
             releaseDecoder();
         }
         return true;
@@ -503,7 +521,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         if (advancing && !videoShown) {
             videoShown = true;
             poster.setVisibility(INVISIBLE);
-            trace("advancing texture", "timestampNs=" + timestamp + "; poster hidden");
+            trace("advancing texture", "timestampNs=" + timestamp + "; poster hidden; generation=" + videoGeneration);
             if (videoPreviewResult != null) videoPreviewResult.call(true);
         }
     }
@@ -524,6 +542,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     @Override protected void onDetachedFromWindow() {
         registered = false;
         playbackInterval = false;
+        cancelMemoryCheck();
         app.unregisterComponentCallbacks(this);
         stopVideo();
         clearPoster();
@@ -539,30 +558,63 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private void retryPlayback() {
         videoFailed = false;
         stallRetries = 0;
-        if (staticFallback) {
-            // Memory fallback applies to the previous playback interval, not the saved source.
-            staticFallback = false;
-            clearPoster();
+    }
+
+    private void scheduleMemoryCheck(long delay) {
+        if (memoryCheckPending) return;
+        memoryCheckPending = true;
+        main.postDelayed(recoverMemory, delay);
+    }
+
+    private void cancelMemoryCheck() {
+        main.removeCallbacks(recoverMemory);
+        memoryCheckPending = false;
+        memoryPollMs = WallpaperMemoryRecovery.SAMPLE_INTERVAL_MS;
+        memoryPosterNotified = false;
+    }
+
+    private void checkMemory() {
+        memoryCheckPending = false;
+        if (!visible() || !playbackAllowed || source == null || type != HomeWallpaperStore.TYPE_VIDEO) {
+            cancelMemoryCheck();
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        long quiet = MEMORY.delayBeforeSample(now);
+        if (MEMORY.isBlocked() && quiet > 0) {
+            scheduleMemoryCheck(quiet);
+            return;
+        }
+        ActivityManager manager = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        if (manager != null) manager.getMemoryInfo(memory);
+        if (MEMORY.sample(now, memory.lowMemory, memory.availMem, memory.threshold)) {
+            trace("trim recovery", "resuming saved source; availableMiB=" + (memory.availMem >> 20));
+            cancelMemoryCheck();
+            retryPlayback();
+            updateVisibility();
+        } else {
+            trace("trim hold", "pressure=" + memory.lowMemory + " availableMiB=" + (memory.availMem >> 20)
+                    + " thresholdMiB=" + (memory.threshold >> 20) + " nextMs=" + memoryPollMs);
+            scheduleMemoryCheck(memoryPollMs);
+            memoryPollMs = Math.min(memoryPollMs * 2, WallpaperMemoryRecovery.MAX_POLL_MS);
         }
     }
     @Override public void onConfigurationChanged(Configuration config) { super.onConfigurationChanged(config); }
     @Override public void onLowMemory() { onTrimMemory(TRIM_MEMORY_RUNNING_CRITICAL); }
     @Override public void onTrimMemory(int level) {
-        // Hidden views already release their decoder and poster. Ignore later cached-process
-        // trim levels rather than pinning this view to a still when the launcher resumes.
-        if (level < TRIM_MEMORY_RUNNING_LOW || !visible() || level >= TRIM_MEMORY_UI_HIDDEN) return;
+        // Background/hidden trim does not imply foreground critical pressure.
+        if (level < TRIM_MEMORY_RUNNING_LOW || level >= TRIM_MEMORY_UI_HIDDEN) return;
         blurCache.evictAll();
-        // A running-low notification is a hint to drop caches; it is not a
-        // decoder error. Reserve the still fallback for actual critical trim.
-        if (level < TRIM_MEMORY_RUNNING_CRITICAL || !hasWindowFocus()) return;
-        if (!staticFallback) {
-            staticFallback = true;
-            if (type == HomeWallpaperStore.TYPE_VIDEO) trace("trim", "using still, Android level=" + level);
-            boolean hadVideo = video != null;
-            stopVideo();
-            clearPoster();
-            updateVisibility();
-            if (hadVideo && posterFallbackListener != null) posterFallbackListener.call(R.string.wallpaper_video_low_memory);
-        }
+        if (level < TRIM_MEMORY_RUNNING_CRITICAL) return;
+        // Receiving this callback can race a window focus or lifecycle change.
+        // Record pressure even then, so a reopened Preview cannot bypass the hold.
+        MEMORY.critical(SystemClock.uptimeMillis());
+        boolean hadVideo = video != null;
+        stopVideo();
+        if (registered) clearPoster();
+        cancelMemoryCheck();
+        if (hadVideo) trace("trim", "using still, Android level=" + level);
+        updateVisibility();
     }
 }
