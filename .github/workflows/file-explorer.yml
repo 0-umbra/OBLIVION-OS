@@ -1,3 +1,4 @@
+# Standalone desktop Wine regression; native Android jobs do not substitute for it.
 name: Windows guest dialogs (desktop Wine)
 on:
   push:
