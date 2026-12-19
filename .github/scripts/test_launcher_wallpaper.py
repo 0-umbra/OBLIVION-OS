@@ -1116,7 +1116,7 @@ def detailed_motion(filename, preview=False):
     raise AssertionError(f"Not enough visible frame changes: {filename}, observed={changes}")
 
 
-def review_drive_dialogs():
+def review_drive_dialogs(label="", dialogs=True):
     tap_id("RailContainers")
     tap_id("BTSelectedEdit")
     for _ in range(4):
@@ -1133,6 +1133,13 @@ def review_drive_dialogs():
     else:
         (OUT / "review-drive-tabs.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
         raise AssertionError("Drive mapping tab is not reachable by accessible text or description")
+    form = wait_for(lambda t: t if node(t, "BTSearch") is not None else None, "drive mapping form")
+    paths = [n.get("text") for n in form.iter("node") if n.get("resource-id") == f"{PKG}:id/EditText"]
+    assert "/storage/emulated/0/Download" in paths, paths
+    screenshot(f"review-drive-mapping-form{label}.png")
+    if not dialogs:
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        return
     tap_id("BTSearch")
     locations = wait_for(lambda t: node(t, text="Locations"), "drive locations submenu")
     screenshot("review-drive-search-menu.png")
@@ -1150,6 +1157,21 @@ def review_drive_dialogs():
     wait_for(lambda t: node(t, "BTSearch"), "return to unchanged drive mappings")
     screenshot("review-drive-mapping-form.png")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+
+def review_drive_contrast():
+    with tempfile.TemporaryDirectory() as directory:
+        for name, colors in (("bright", [(250, 248, 218), (213, 242, 250), (255, 255, 255)]),
+                             ("dark", [(16, 21, 35), (38, 27, 64), (8, 8, 16)])):
+            image_file = Path(directory) / f"DriveReview-{name}.png"
+            image(image_file, 1440, 720, colors)
+            publish_fixture(image_file, image_file.name)
+            open_wallpaper()
+            choose("BTWallpaperImage", image_file.name)
+            text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
+            apply(1)
+            review_drive_dialogs(f"-{name}", dialogs=name == "bright")
+            adb("shell", "rm", "-f", f"/sdcard/Download/{image_file.name}")
 
 
 def verify_visual_review():
@@ -1321,7 +1343,7 @@ def native_launcher():
 
 if "--drive-review" in sys.argv[2:]:
     try:
-        review_drive_dialogs()
+        review_drive_contrast()
     except Exception as error:
         print(f"::error::Drive dialog review failed: {error!s}", flush=True)
         screenshot("drive-review-failure.png")

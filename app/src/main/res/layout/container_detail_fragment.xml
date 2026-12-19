@@ -61,7 +61,7 @@
         app:tabMode="scrollable"
         app:tabInlineLabel="true"
         app:tabIndicatorColor="?attr/colorAccent"
-        app:tabSelectedTextColor="?attr/colorAccent">
+        app:tabSelectedTextColor="?attr/colorSecondaryAccent">
 
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
@@ -479,19 +479,26 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/tab_layout_background"
                     android:orientation="horizontal"
-                    android:paddingLeft="20dp"
-                    android:paddingRight="20dp"
-                    android:layout_marginBottom="4dp">
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginBottom="4dp"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp">
 
                     <TextView
-                        android:layout_width="100dp"
+                        android:layout_width="104dp"
                         android:layout_height="wrap_content"
+                        android:textColor="?attr/colorPrimaryText"
+                        android:textStyle="bold"
                         android:text="@string/letter" />
 
                     <TextView
-                        android:layout_width="100dp"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
                         android:layout_height="wrap_content"
+                        android:textColor="?attr/colorPrimaryText"
+                        android:textStyle="bold"
                         android:text="@string/target_path" />
                 </LinearLayout>
 
