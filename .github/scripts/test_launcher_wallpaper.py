@@ -1298,26 +1298,40 @@ def verify_visual_details():
         tap_id("BTConfirm")
         restart_at_home()
 
-    def title_on_screen(title):
-        for _ in range(5):
+    def find_in_list(predicate, description):
+        for _ in range(7):
             tree = ui()
-            match = node(tree, "TVTitle", text=title)
+            match = predicate(tree)
             if match is not None:
-                return match
+                x1, y1, x2, y2 = bounds(match)
+                if x2 - x1 >= 30 and y2 - y1 >= 32:
+                    return match
             area = node(tree, "RecyclerView")
             if area is None:
                 time.sleep(.4)
                 continue
             a, b, c, d = bounds(area)
             x = (a + c) // 2
-            adb("shell", "input", "swipe", str(x), str(b + (d-b)*4//5), str(x), str(b + (d-b)//5), "400")
-        return wait_for(lambda t: node(t, "TVTitle", text=title), title)
+            # Advance by part of a viewport so a partly visible tile becomes tappable.
+            adb("shell", "input", "swipe", str(x), str(b + (d-b)*4//5), str(x), str(b + (d-b)*2//5), "450")
+        return wait_for(predicate, description)
+
+    def title_on_screen(title):
+        return find_in_list(lambda t: node(t, "TVTitle", text=title), title)
 
     def row_control(title, control):
-        return wait_for(lambda tree: next((node(parent, control) for parent in tree.iter("node")
-                        if node(parent, "TVTitle", text=title) is not None and node(parent, control) is not None
-                        and len([n for n in parent.iter("node") if node(n, "TVTitle") is n]) == 1), None),
-                        f"{control} for {title}")
+        def find(tree):
+            for parent in tree.iter("node"):
+                titles = [n for n in parent.iter("node") if n.get("resource-id") == f"{PKG}:id/TVTitle"]
+                if len(titles) == 1 and titles[0].get("text") == title:
+                    button = node(parent, control)
+                    if button is not None:
+                        return button
+            return None
+        return find_in_list(find, f"{control} for {title}")
+
+    def switch_view_style():
+        tap(wait_for(lambda t: next((n for n in t.iter("node") if n.get("resource-id") == f"{PKG}:id/menu_item_view_style" or n.get("content-desc") == "View Style"), None), "file view-style action"))
 
     def show_shortcuts(tag, second=True):
         tap_id("RailShortcuts")
@@ -1336,13 +1350,16 @@ def verify_visual_details():
 
     storage("light", "17171f")
     show_shortcuts("grid")
+    switch_view_style()
+    title_on_screen("First Review Utility")
+    screenshot("details-shortcuts-list.png")
     tap(row_control("First Review Utility", "BTMenu"))
     wait_for(lambda t: node(t, text="Settings"), "shortcut context actions")
     screenshot("details-shortcuts-context.png")
     back()
     open_android_files()
     screenshot("details-file-grid.png")
-    tap(wait_for(lambda t: next((n for n in t.iter("node") if n.get("resource-id") == f"{PKG}:id/menu_item_view_style" or n.get("content-desc") == "View Style"), None), "file view-style action"))
+    switch_view_style()
     title_on_screen("A-review-notes.txt")
     screenshot("details-file-list.png")
     tap(row_control("A-review-notes.txt", "BTMenu"))
