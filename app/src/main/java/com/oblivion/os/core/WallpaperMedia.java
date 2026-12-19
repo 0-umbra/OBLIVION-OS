@@ -21,7 +21,6 @@ import android.os.Build;
 import androidx.preference.PreferenceManager;
 
 import com.oblivion.os.R;
-import com.oblivion.os.core.diagnostics.DiagnosticLog;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -195,33 +194,7 @@ public final class WallpaperMedia {
         try (FileInputStream input = new FileInputStream(file)) { extractor.setDataSource(input.getFD()); }
     }
 
-    private static boolean advertisesVideoDecoder(File file) throws IOException {
-        MediaExtractor extractor = new MediaExtractor();
-        try {
-            openLocalVideo(extractor, file);
-            MediaCodecList decoders = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
-            for (int index = 0; index < extractor.getTrackCount(); index++) {
-                MediaFormat format = extractor.getTrackFormat(index);
-                String mime = format.getString(MediaFormat.KEY_MIME);
-                // Source dimensions, profile, and rate must be decodable. Scaling a Surface
-                // cannot compensate for a decoder that cannot read the encoded frames.
-                if (mime != null && mime.startsWith("video/") &&
-                        format.getInteger(MediaFormat.KEY_WIDTH) > 0 && format.getInteger(MediaFormat.KEY_HEIGHT) > 0 &&
-                        decoders.findDecoderForFormat(format) != null) return true;
-            }
-            return false;
-        }
-        catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            throw new MediaFailure(R.string.wallpaper_video_decode_error, e);
-        }
-        finally { extractor.release(); }
-    }
-
-    public static boolean videoFitsLowRam(Context context, Uri uri) throws IOException {
-        return videoFitsLowRam(context, uri, localFile(context, uri));
-    }
-
-    private static boolean videoFitsLowRam(Context context, Uri uri, File file) throws IOException {
+    private static MediaFormat readVideoFormat(Context context, Uri uri, File file) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         try {
             if (file != null) openLocalVideo(extractor, file);
@@ -229,18 +202,81 @@ public final class WallpaperMedia {
             for (int index = 0; index < extractor.getTrackCount(); index++) {
                 MediaFormat format = extractor.getTrackFormat(index);
                 String mime = format.getString(MediaFormat.KEY_MIME);
-                if (mime == null || !mime.startsWith("video/")) continue;
-                float fps = 0;
-                if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                    try { fps = format.getFloat(MediaFormat.KEY_FRAME_RATE); }
-                    catch (ClassCastException e) { fps = format.getInteger(MediaFormat.KEY_FRAME_RATE); }
-                }
-                return HomeWallpaperStore.fitsLowRamVideoBudget(format.getInteger(MediaFormat.KEY_WIDTH),
-                        format.getInteger(MediaFormat.KEY_HEIGHT), fps);
+                if (mime != null && mime.startsWith("video/")) return format;
             }
+            WallpaperTrace.event(context, "metadata", "no video track; trackCount=" + extractor.getTrackCount());
             throw new MediaFailure(R.string.wallpaper_video_decode_error);
         }
+        catch (IOException | RuntimeException failure) {
+            WallpaperTrace.event(context, "metadata failed", failure.getClass().getSimpleName());
+            throw new MediaFailure(R.string.wallpaper_video_decode_error, failure);
+        }
         finally { extractor.release(); }
+    }
+
+    private static int formatInt(MediaFormat format, String key, int fallback) {
+        return format.containsKey(key) ? format.getInteger(key) : fallback;
+    }
+
+    private static float frameRate(MediaFormat format) {
+        if (!format.containsKey(MediaFormat.KEY_FRAME_RATE)) return 0f;
+        try { return format.getFloat(MediaFormat.KEY_FRAME_RATE); }
+        catch (ClassCastException e) { return format.getInteger(MediaFormat.KEY_FRAME_RATE); }
+    }
+
+    private static boolean fitsLowRam(MediaFormat format) {
+        return HomeWallpaperStore.fitsLowRamVideoBudget(formatInt(format, MediaFormat.KEY_WIDTH, 0),
+                formatInt(format, MediaFormat.KEY_HEIGHT, 0), frameRate(format));
+    }
+
+    private static String videoDescription(MediaFormat format) {
+        return "mime=" + format.getString(MediaFormat.KEY_MIME) + " dimensions=" +
+                formatInt(format, MediaFormat.KEY_WIDTH, 0) + "x" + formatInt(format, MediaFormat.KEY_HEIGHT, 0) +
+                " fps=" + frameRate(format) + " profile=" + formatInt(format, MediaFormat.KEY_PROFILE, -1) +
+                " level=" + formatInt(format, MediaFormat.KEY_LEVEL, -1) +
+                " colorFormat=" + formatInt(format, MediaFormat.KEY_COLOR_FORMAT, -1);
+    }
+
+    private static String decoderCandidates(Context context, MediaFormat format) {
+        String mime = format.getString(MediaFormat.KEY_MIME);
+        String preferred = null;
+        try {
+            MediaCodecList decoders = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            preferred = decoders.findDecoderForFormat(format);
+            int reported = 0;
+            for (android.media.MediaCodecInfo codec : decoders.getCodecInfos()) {
+                if (codec.isEncoder() || !java.util.Arrays.asList(codec.getSupportedTypes()).contains(mime)) continue;
+                android.media.MediaCodecInfo.CodecCapabilities caps = codec.getCapabilitiesForType(mime);
+                StringBuilder profiles = new StringBuilder();
+                for (int i = 0; i < Math.min(20, caps.profileLevels.length); i++) {
+                    android.media.MediaCodecInfo.CodecProfileLevel level = caps.profileLevels[i];
+                    profiles.append(level.profile).append('/').append(level.level).append(' ');
+                }
+                WallpaperTrace.event(context, "codec advertises", codec.getName() +
+                        (Build.VERSION.SDK_INT >= 29 ? " hardware=" + codec.isHardwareAccelerated() : "") +
+                        " match=" + caps.isFormatSupported(format) + " profile/level=" + profiles +
+                        " colorFormats=" + java.util.Arrays.toString(caps.colorFormats));
+                if (++reported == 8) break;
+            }
+        }
+        catch (RuntimeException failure) {
+            WallpaperTrace.event(context, "codec list unavailable", failure.getClass().getSimpleName());
+        }
+        return preferred;
+    }
+
+    public static boolean videoFitsLowRam(Context context, Uri uri) throws IOException {
+        return fitsLowRam(readVideoFormat(context, uri, localFile(context, uri)));
+    }
+
+    private static String containerSignature(File file) throws IOException {
+        byte[] header = new byte[12];
+        try (FileInputStream input = new FileInputStream(file)) {
+            if (input.read(header) != header.length) return "short header";
+        }
+        if (header[4] == 'f' && header[5] == 't' && header[6] == 'y' && header[7] == 'p') return "ISO-BMFF";
+        if ((header[0] & 255) == 0x1A && (header[1] & 255) == 0x45 && (header[2] & 255) == 0xDF && (header[3] & 255) == 0xA3) return "EBML";
+        return "unrecognized signature";
     }
 
     public static void openVideo(Context context, MediaPlayer player, Uri uri) throws IOException {
@@ -271,22 +307,29 @@ public final class WallpaperMedia {
         try {
             if (video) {
                 if (Build.VERSION.SDK_INT < 27) throw new MediaFailure(R.string.wallpaper_video_android_version);
-                if (copyDocument(context, picked, asset, MAX_VIDEO_BYTES, R.string.wallpaper_size_error) == 0) {
-                    throw new MediaFailure(R.string.wallpaper_video_decode_error);
-                }
+                WallpaperTrace.device(context);
+                WallpaperTrace.event(context, "import", "copying source to private storage");
+                long bytes = copyDocument(context, picked, asset, MAX_VIDEO_BYTES, R.string.wallpaper_size_error);
+                WallpaperTrace.event(context, "import copied", "bytes=" + bytes + " container=" + containerSignature(asset));
+                if (bytes == 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
+                MediaFormat format = readVideoFormat(context, null, asset);
+                WallpaperTrace.event(context, "metadata", videoDescription(format));
+                String preferred = decoderCandidates(context, format);
+                WallpaperTrace.event(context, "codec preferred", preferred == null ? "none advertised" : preferred);
                 boolean lowRam = isLowRam(context);
                 Bitmap poster;
-                if (lowRam && !videoFitsLowRam(context, null, asset)) {
+                if (lowRam && !fitsLowRam(format)) {
                     // Keep the original import, but do not allocate source-sized decoder
                     // buffers merely to extract a still on a constrained device.
+                    WallpaperTrace.event(context, "import policy", "over low-RAM source budget; still only");
                     poster = decodeImage(context, null, 480);
                 } else {
                     // Metadata/codec-list checks are useful for an error message,
                     // but the first-frame probe is the validation authority.
-                    WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(asset);
+                    WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(context, asset);
                     if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
                     if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
-                    if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(advertisesVideoDecoder(asset)
+                    if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(preferred != null
                             ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
                     try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
                     catch (IOException | RuntimeException | OutOfMemoryError failure) {
@@ -297,6 +340,7 @@ public final class WallpaperMedia {
                     }
                 }
                 writeBitmap(poster, posterFile(asset));
+                WallpaperTrace.event(context, "import ready", "original bytes retained; poster saved");
             }
             else {
                 // Preserve the encoded original (including orientation) and render from the
@@ -389,6 +433,8 @@ public final class WallpaperMedia {
                 edit(prefs, oldUri, oldType, oldDim, oldBlur).apply();
                 throw new MediaFailure(R.string.wallpaper_save_error);
             }
+            if (type == HomeWallpaperStore.TYPE_VIDEO && durable != null)
+                WallpaperTrace.event(context, "apply", "private source committed; blur=" + blur + " dim=" + dim);
             if (!Objects.equals(applied, oldUri)) {
                 Uri previous = Uri.parse(oldUri);
                 discardDraft(context, previous);
@@ -414,7 +460,7 @@ public final class WallpaperMedia {
                 : error instanceof OutOfMemoryError ? R.string.wallpaper_memory_error
                 : error instanceof SecurityException || error instanceof FileNotFoundException ? R.string.wallpaper_read_error
                 : R.string.wallpaper_storage_error;
-        DiagnosticLog.event(context, "WALLPAPER", stage + ": " + context.getString(message));
+        WallpaperTrace.event(context, stage, error.getClass().getSimpleName() + ": " + context.getString(message));
         return message;
     }
 }

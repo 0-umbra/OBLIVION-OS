@@ -626,10 +626,9 @@ if "--native-launcher" in sys.argv[2:]:
         print(f"::error::Native launcher verification failed: {error}", flush=True)
         crash = adb("logcat", "-b", "crash", "-d").decode(errors="replace")
         (OUT / "native_launcher_crash.log").write_text(crash)
-        playback = adb("logcat", "-d", "-s", "OBLIVION-Wallpaper", "MediaPlayer").decode(errors="replace")
+        playback = adb("logcat", "-d", "-s", "OBLIVION-Wallpaper", "MediaPlayer", "MediaExtractor", "MediaCodec").decode(errors="replace")
         (OUT / "native_launcher_playback.log").write_text(playback)
-        for line in [row for row in (crash + playback).splitlines()
-                     if re.search(r"Exception:|Fatal signal|SettingsFragment|MainActivity|OBLIVION-Wallpaper", row)][-8:]:
+        for line in [row for row in playback.splitlines() if "OBLIVION-Wallpaper" in row][-18:]:
             print("::notice::" + line.replace("%", "%25"), flush=True)
         screenshot("native_launcher_failure.png")
         raise
