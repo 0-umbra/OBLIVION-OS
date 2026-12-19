@@ -1,0 +1,89 @@
+# One-shot PR-scoped relay. Keep only screenshots, public cert digests, and probe results.
+name: PR 9 drive captures and gamepad on the verified APK
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-release-evidence.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  capture-drive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Recover exact build evidence for visual inspection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=0-umbra/OBLIVION-OS
+          run=''
+          for attempt in {1..48}; do
+            if [ "$(gh api repos/$repo/actions/jobs/155791699887 --jq '.conclusion')" = success ]; then
+              run=50490178602; break
+            elif [ "$(gh api repos/$repo/actions/jobs/155791311112 --jq '.conclusion')" = success ]; then
+              run=50490071896; break
+            fi
+            sleep 10
+          done
+          test -n "$run"
+          gh run download "$run" -n oblivion-drive-evidence -D "$RUNNER_TEMP/drive"
+          echo "::notice::Drive screenshot source run: $run"
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image
+          tmp = Path(os.environ['RUNNER_TEMP'])/'drive'
+          out = Path('screenshots/review/pr9-drive-contrast'); out.mkdir(parents=True, exist_ok=True)
+          for label in ('bright', 'dark'):
+              src = tmp/f'review-drive-mapping-form-{label}.png'
+              with Image.open(src) as image:
+                  image.convert('RGB').save(out/f'{label}-drive-mappings.png', optimize=True)
+          PY
+          for run in 50487513378 50490178653; do
+            (gh run view "$run" --log | grep -E 'Signer #1 certificate SHA-256 digest:|zipalign: OK' || true) | while IFS= read -r line; do echo "::notice::Run $run $line"; done
+          done
+          git fetch origin "$GITHUB_REF_NAME"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add screenshots/review/pr9-drive-contrast
+          git commit -m 'ci: preserve bright and dark drive mapping captures [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+  guest-input:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+          run-id: 50490178653
+          github-token: ${{ github.token }}
+      - name: Compile kernel and Windows fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 adb
+          if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
+          if [ ! -c /dev/uinput ]; then
+            IFS=: read -r major minor < /sys/class/misc/uinput/dev
+            sudo mknod -m 660 /dev/uinput c "$major" "$minor"
+          fi
+          cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe"
+      - name: Verify button and direction reaches the Windows probe
+        run: |
+          python3 .github/scripts/review_gamepad_live.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/review-gamepad" \
+            "$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)" "$RUNNER_TEMP/review-gamepad.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-guest-input-evidence
+          path: ${{ runner.temp }}/arm64-evidence
+      - name: Stop disposable Android
+        if: always()
+        run: docker rm -f oblivion-android || true
