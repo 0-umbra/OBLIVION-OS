@@ -37,6 +37,11 @@ public final class WallpaperSizing {
         return new int[]{x, y, x + croppedWidth, y + croppedHeight};
     }
 
+    /** The smallest uniform scale that fills the viewport. Never stretches content. */
+    public static double fillScale(int width, int height, int viewportWidth, int viewportHeight) {
+        return Math.max((double) viewportWidth / width, (double) viewportHeight / height);
+    }
+
     /** Effects on low-RAM devices render in a bounded layer; the decoder source is unchanged. */
     public static int[] videoLayer(int width, int height, boolean lowRam, boolean blurActive) {
         return fitInside(width, height, lowRam && blurActive ? 720 : Math.max(width, height));

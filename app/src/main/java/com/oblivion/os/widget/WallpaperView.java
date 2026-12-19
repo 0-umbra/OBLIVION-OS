@@ -60,6 +60,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private String playbackRole = "preview";
     private final Runnable buildBlur = this::requestBlur;
     private TextureView video;
+    private final Matrix videoCrop = new Matrix();
+    private String lastVideoGeometry;
     private MediaPlayer player;
     private Surface surface;
     private SurfaceTexture decoderTexture;
@@ -422,12 +424,24 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
 
     private void scaleVideo(int width, int height) {
         if (video == null || width <= 0 || height <= 0 || video.getWidth() == 0 || video.getHeight() == 0) return;
-        float viewRatio = (float)video.getWidth() / video.getHeight();
-        float imageRatio = (float)width / height;
-        Matrix crop = new Matrix();
-        crop.setScale(Math.max(1f, imageRatio / viewRatio), Math.max(1f, viewRatio / imageRatio),
-                video.getWidth() * .5f, video.getHeight() * .5f);
-        video.setTransform(crop);
+        int layerWidth = video.getWidth(), layerHeight = video.getHeight();
+        double layerFill = WallpaperSizing.fillScale(width, height, layerWidth, layerHeight);
+        // TextureView's untransformed coordinates span the entire layer. Set a
+        // single centered, uniform crop in source space, with no intermediate
+        // application bitmap or RenderEffect when blur is zero.
+        videoCrop.setScale((float)(layerFill * width / layerWidth), (float)(layerFill * height / layerHeight),
+                layerWidth * .5f, layerHeight * .5f);
+        video.setTransform(videoCrop);
+        if (getWidth() > 0 && getHeight() > 0) {
+            double fill = WallpaperSizing.fillScale(width, height, getWidth(), getHeight());
+            String geometry = renderDescription() + String.format(java.util.Locale.ROOT,
+                    " fill=%.4f layerFill=%.4f cropSource=%.1fx%.1f sampling=platform-texture",
+                    fill, layerFill, layerWidth / layerFill, layerHeight / layerFill);
+            if (!geometry.equals(lastVideoGeometry)) {
+                trace("geometry", geometry);
+                lastVideoGeometry = geometry;
+            }
+        }
     }
 
     private void checkFrameDeadline() {
@@ -458,6 +472,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
     private void releaseDecoder() {
         videoGeneration++;
         decoderTexture = null;
+        lastVideoGeometry = null;
         main.removeCallbacks(frameWatchdog);
         lastFrameTimestamp = Long.MIN_VALUE;
         if (videoLoad != null) videoLoad.cancel(true);

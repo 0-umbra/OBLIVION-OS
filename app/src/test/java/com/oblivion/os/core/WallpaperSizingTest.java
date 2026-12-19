@@ -44,4 +44,11 @@ public class WallpaperSizingTest {
         assertArrayEquals(new int[]{1600, 720}, WallpaperSizing.videoLayer(1600, 720, true, false));
         assertArrayEquals(new int[]{1600, 720}, WallpaperSizing.videoLayer(1600, 720, false, true));
     }
+    @Test public void fillScaleIsTheMinimumUniformScaleWithoutLetterboxing() {
+        assertEquals(1.25, WallpaperSizing.fillScale(1280, 720, 1600, 720), .00001);
+        assertEquals(1.15, WallpaperSizing.fillScale(1280, 720, 1472, 328), .00001);
+        assertEquals(2.22222, WallpaperSizing.fillScale(720, 404, 1600, 720), .00001);
+        assertEquals(5.0 / 6, WallpaperSizing.fillScale(1920, 1080, 1600, 720), .00001);
+        assertEquals(1.0, WallpaperSizing.fillScale(720, 1280, 480, 1280), .00001);
+    }
 }

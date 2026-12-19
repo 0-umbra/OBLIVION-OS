@@ -10,6 +10,7 @@ from statistics import median
 from PIL import Image, ImageChops, ImageStat
 
 import json
+import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 import re
@@ -953,6 +954,33 @@ def compatibility_matrix():
     print("::warning::Compatibility matrix: " + ", ".join(f"{row['sample']}={row.get('route', 'refused safely')}" for row in report), flush=True)
 
 
+def model_crop_sampling(prepared_frame, viewports=((1600, 720), (1472, 328))):
+    """Offline resampling comparison of the same prepared pixels, not GPU inference."""
+    src = Image.open(prepared_frame).convert("L")
+    w, h = src.size
+    rows = []
+    for vw, vh in viewports:
+        fill = max(vw / w, vh / h)
+        fit = min(vw / w, vh / h)
+        cw, ch = vw / fill, vh / fill
+        box = ((w - cw) / 2, (h - ch) / 2, (w + cw) / 2, (h + ch) / 2)
+        lanczos = src.resize((vw, vh), Image.Resampling.LANCZOS, box=box)
+        linear = src.resize((vw, vh), Image.Resampling.BILINEAR, box=box)
+        # Hypothetical optimization that downsizes a sharp layer first. It
+        # restores the same framing, but cannot recover the discarded details.
+        half = src.resize((w // 2, h // 2), Image.Resampling.BILINEAR)
+        staged = half.resize((vw, vh), Image.Resampling.BILINEAR, box=tuple(n / 2 for n in box))
+        def psnr(candidate):
+            rms, = ImageStat.Stat(ImageChops.difference(lanczos, candidate)).rms
+            return round(20 * math.log10(255 / rms), 2) if rms else None
+        rows.append({"viewport": [vw, vh], "source_box": [round(x, 3) for x in box],
+                     "fill_scale": round(fill, 4), "fit_scale": round(fit, 4),
+                     "fit_empty_pct": round(100 * (1 - w * h * fit * fit / (vw * vh)), 2),
+                     "single_bilinear_psnr_vs_lanczos": psnr(linear),
+                     "half_layer_then_bilinear_psnr_vs_lanczos": psnr(staged)})
+    return rows
+
+
 def compare_detail_frames(source, prepared, report, tag):
     output = report["applied_metadata"]
     width, height = output["width"], output["height"]
@@ -970,11 +998,13 @@ def compare_detail_frames(source, prepared, report, tag):
         log = next(line for line in reversed(proc.stderr.splitlines()) if f"Parsed_{metric}" in line)
         key = "average" if metric == "psnr" else "All"
         report[metric] = float(re.search(rf"{key}:([0-9.]+)", log)[1])
-    for timestamp in (1, 3) if seconds > 3.2 else (round(seconds / 4, 2), round(seconds * 3 / 4, 2)):
+    timestamps = (1, 3) if seconds > 3.2 else (round(seconds / 4, 2), round(seconds * 3 / 4, 2))
+    for timestamp in timestamps:
         for name, path, filters in (("source", source, source_filter), ("prepared", prepared, output_filter)):
             subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", str(timestamp),
                             "-i", str(path), "-vf", filters, "-frames:v", "1", "-q:v", "2",
                             str(OUT / f"detail-{tag}-{timestamp}s-{name}.jpg")], check=True, timeout=40)
+    report["software_crop_comparison"] = model_crop_sampling(OUT / f"detail-{tag}-{timestamps[0]}s-prepared.jpg")
 
 
 def detail_quality_matrix():
@@ -1028,7 +1058,7 @@ def detail_quality_matrix():
             open_wallpaper()
         finally:
             row["trace"] = [line for line in media_trace() if any(key in line for key in
-                ("compatibility", "first texture latch", "first render", "layer=", "surface ready", "advancing texture", "four-second sample"))]
+                ("compatibility", "first texture latch", "first render", "layer=", "surface ready", "advancing texture", "four-second sample", "geometry"))]
             native_trace = adb("logcat", "-d", "-s", "CCodec", "CCodecConfig", "ACodec", "MediaCodec").decode(errors="replace")
             codec_rate = re.compile(r"bit[- ._]?rate|bitrate|avc.encoder", re.IGNORECASE)
             row["platform_encoder_trace"] = [line for line in native_trace.splitlines() if codec_rate.search(line)][:100]
@@ -1044,7 +1074,8 @@ def detailed_motion(filename, preview=False):
         region = (first.width // 6, first.height // 8, first.width * 95 // 100, first.height * 55 // 100)
     reference = first.crop(region)
     changes = []
-    for _ in range(12):
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
         time.sleep(.33)
         _, next_frame = capture()
         delta = sum(ImageStat.Stat(ImageChops.difference(reference, next_frame.crop(region))).mean) / 3
@@ -1054,6 +1085,39 @@ def detailed_motion(filename, preview=False):
             if len(changes) >= 2:
                 return round(min(changes), 2)
     raise AssertionError(f"Not enough visible frame changes: {filename}, observed={changes}")
+
+
+def review_drive_dialogs():
+    tap_id("RailContainers")
+    tap_id("BTSelectedEdit")
+    for _ in range(4):
+        tree = ui()
+        tab = node(tree, text="Drives")
+        if tab is not None and bounds(tab)[2] - bounds(tab)[0] >= 60:
+            tap(tab)
+            break
+        x1, y1, x2, y2 = bounds(node(tree, "TabLayout"))
+        y = (y1 + y2) // 2
+        adb("shell", "input", "swipe", str(x2 - 70), str(y), str(x1 + 80), str(y), "350")
+    else:
+        raise AssertionError("Drive mapping tab is not reachable")
+    tap_id("BTSearch")
+    locations = wait_for(lambda t: node(t, text="Locations"), "drive locations submenu")
+    screenshot("review-drive-search-menu.png")
+    tap(locations)
+    wait_for(lambda t: node(t, text="Internal Storage"), "drive location targets")
+    screenshot("review-drive-locations.png")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    if node(ui(), text="Open Directory") is None:
+        tap_id("BTSearch")
+    tap(wait_for(lambda t: node(t, text="Open Directory"), "open directory action"))
+    wait_for(lambda t: next((n for n in t.iter("node") if "documentsui" in n.get("package", "")), None),
+             "Android document-tree picker")
+    screenshot("review-drive-document-tree.png")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(lambda t: node(t, "BTSearch"), "return to unchanged drive mappings")
+    screenshot("review-drive-mapping-form.png")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 def verify_visual_review():
@@ -1145,7 +1209,10 @@ def verify_visual_review():
         screenshot("review-controller-bindings.png")
         tap_id("SBindingType")
         screenshot("review-controller-binding-types.png")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
         adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
+    review_drive_dialogs()
 
 
 def scroll_to_profile_control(id, text=None):

@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/android-arm64-guest.yml'
       - '.github/scripts/test_arm64_guest_about.py'
+      - '.github/scripts/review_arm64_guest_errors.py'
       - '.github/scripts/test_arm64_wfm_touch.py'
       - '.github/scripts/prepare_arm64_android.sh'
       - 'guest/wfm/**'
@@ -121,6 +122,8 @@ jobs:
           apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
           adb install -g "$apk"
           python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/probe/check-about.exe" "$RUNNER_TEMP/probe/test-file-ops.exe"
+      - name: Capture genuine Wine startup and in-session errors
+        run: python3 .github/scripts/review_arm64_guest_errors.py "$RUNNER_TEMP/arm64-evidence"
       - name: Collect runtime diagnostics
         if: always()
         run: |
