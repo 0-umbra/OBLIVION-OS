@@ -168,10 +168,6 @@ ELF_FIXTURE = bytes([127, 69, 76, 70, 2, 1, 1] + [0] * 11 + [62, 0] + [0] * 44)
 
 
 def safe_open_checks(directory):
-    # Return to the same unambiguous Computer address bar used by the Source regression.
-    back_to(LABEL)
-    back_to("C-drive")
-    back_to("Computer")
     enter_fixture("LaunchCheck")
     # Both entry points exercise the same on-screen File Manager in the same running guest.
     for route in ("double-tap", "context-open"):
@@ -217,6 +213,13 @@ def main():
     wait_for("guest desktop", foreground_guest, 80)
     time.sleep(8)
     open_drawer_wfm()
+    safe_open_checks(launch_check)
+    verify(launch_check + "/BlenderTest.tar.xz", archive.getvalue())
+    # Use the actual Computer breadcrumb to return to the same initial state.
+    # Do not navigate by repeatedly OCR-reading the short Up or Source labels.
+    _, top = locate("Name")
+    tap(locate("Computer", label="return-to-computer", last=True,
+               region=lambda p: 0 < top - p[1] < 55))
     enter_fixture()
 
     point = locate("Alpha.txt", label="touch-source")
@@ -283,9 +286,6 @@ def main():
     except Exception:
         scan("virtual-cursor-failure")
         raise
-    else:
-        safe_open_checks(launch_check)
-        verify(launch_check + "/BlenderTest.tar.xz", archive.getvalue())
     finally:
         exit_guest()
         screenshot("touch-android-exit.png")

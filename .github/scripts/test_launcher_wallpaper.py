@@ -828,6 +828,8 @@ if "--native-launcher" in sys.argv[2:]:
         lines = [row.split("[WALLPAPER] ", 1)[-1] for row in private_trace.splitlines() if "[WALLPAPER] " in row]
         if not lines:
             lines = [row for row in playback.splitlines() if "OBLIVION-Wallpaper" in row]
+        export_lines = [row for row in lines if "compatibility" in row or "decoder error" in row]
+        print("::notice::Native codec comparison: " + " | ".join(export_lines[-10:]).replace("%", "%25"), flush=True)
         print("::notice::Native wallpaper tail: " + " | ".join(lines[-10:]).replace("%", "%25"), flush=True)
         screenshot("native_launcher_failure.png")
         raise
