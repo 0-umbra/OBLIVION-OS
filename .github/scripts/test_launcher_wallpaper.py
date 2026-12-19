@@ -87,7 +87,13 @@ def tap(n):
     tap_point(center(bounds(n)))
 
 
+LAUNCHER_DESTINATIONS = {"RailContainers", "RailShortcuts", "RailInputControls", "RailSettings", "RailDiagnostics", "RailAbout"}
+
+
 def tap_id(id):
+    if id in LAUNCHER_DESTINATIONS and node(ui(), id) is None:
+        tap_id("LauncherSettings")
+
     def enabled(tree):
         view = node(tree, id)
         return view if view is not None and view.get("enabled") == "true" else None
@@ -515,15 +521,17 @@ def launch_and_sample(label):
             (directory / f"{label}-{mode}-am.txt").write_bytes(start.result())
         if mode == "cold":
             print(f"::notice::{label} cold-start platform lockup sampled: {branded}", flush=True)
-        wait_for(lambda t: node(t, "RailContainers"), "ready launcher after " + mode + " start")
+        wait_for(lambda t: node(t, "LauncherSettings"), "ready launcher after " + mode + " start")
         ensure_landscape(f"startup-{label}-{mode}")
 
 
 def verify_movable_dock():
-    targets = ("BTMoveWorkspace", "BTSelectedLaunch", "WorkspaceViewport", "WorkspaceDockColumn")
+    targets = ("BTWorkspacePicker", "BTSelectedLaunch", "WorkspaceViewport", "WorkspaceDockColumn")
     tree = wait_for(lambda t: t if all(node(t, id) is not None for id in targets) else None,
                     "launcher panel and its viewport")
-    x, y = center(bounds(node(tree, "BTMoveWorkspace")))
+    assert node(tree, "BTMoveWorkspace") is None and node(tree, text="Stopped") is None
+    assert not any(node(tree, dest) is not None for dest in LAUNCHER_DESTINATIONS)
+    x, y = center(bounds(node(tree, "BTWorkspacePicker")))
     old_launch = center(bounds(node(tree, "BTSelectedLaunch")))
     left, top, right, bottom = bounds(node(tree, "WorkspaceViewport"))
     dl, dt, dr, db = bounds(node(tree, "WorkspaceDockColumn"))
@@ -536,6 +544,12 @@ def verify_movable_dock():
     endpoint = [x, y]
     endpoint[axis] += direction * travel
     adb("shell", "input", "swipe", str(x), str(y), str(endpoint[0]), str(endpoint[1]), "460")
+    still = ui()
+    assert node(still, text="Choose a container") is None
+    assert center(bounds(node(still, "BTSelectedLaunch"))) == old_launch, "quick movement dragged the dock"
+    ex, ey = endpoint
+    adb("shell", f"input motionevent DOWN {x} {y}; sleep 2.2; "
+                 f"input motionevent MOVE {ex} {ey}; input motionevent UP {ex} {ey}")
 
     def displaced(tree):
         button = node(tree, "BTSelectedLaunch")
@@ -629,7 +643,7 @@ def verify_editor(native=False):
                     adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 wait_for(lambda t: t if node(t, text="Choose a container") is None else None,
                          "closed picker after selection or Back")
-                text_is("TVSelectedState", "Stopped")
+                assert node(ui(), text="Stopped") is None
                 screenshot(f"home_dock_{operation}_{orientation}.png")
             tap_id("RailSettings")
             settings = wait_for(lambda t: t if node(t, "SettingsScroll") is not None and node(t, "BTConfirm") is not None else None,

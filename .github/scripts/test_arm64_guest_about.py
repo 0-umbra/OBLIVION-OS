@@ -63,16 +63,18 @@ def foreground_guest():
                        for row in out.splitlines()) else None
 
 
+def open_session_drawer():
+    if ui_target(f"{PKG}:id/ToggleSessionDrawer") is not None:
+        # If the pane is open already, leave it alone.
+        if ui_target(f"{PKG}:id/menu_item_file_explorer") is None:
+            tap(wait_for("Session edge button", lambda: ui_target(f"{PKG}:id/ToggleSessionDrawer")))
+    else:
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+
 def exit_guest():
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-
-    def exit_action():
-        result = ui_target(f"{PKG}:id/menu_item_exit") or ui_target(text="Exit")
-        if result is None:
-            adb("shell", "input", "swipe", "110", "590", "110", "180", "250")
-        return result
-
-    tap(wait_for("Exit in the Android session menu", exit_action, 25))
+    open_session_drawer()
+    tap(wait_for("Exit in the Android session menu", lambda: ui_target(f"{PKG}:id/menu_item_exit"), 25))
     tap(wait_for("the Android exit confirmation", lambda: ui_target(f"{PKG}:id/BTConfirm")))
     wait_for("return to the same Android launcher", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch"), 45)
 

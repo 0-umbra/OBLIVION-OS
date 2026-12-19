@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -21,6 +22,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -45,7 +47,7 @@ public class ContainersFragment extends Fragment {
     private int selectedContainerId;
     private TextView selectedName;
     private TextView selectedInfo;
-    private TextView selectedState;
+    private WorkspacePosition placement;
     private TextView launchButton;
     private View picker;
     private View chevron;
@@ -93,7 +95,6 @@ public class ContainersFragment extends Fragment {
         listPanel = view.findViewById(R.id.ContainerListPanel);
         selectedName = view.findViewById(R.id.TVSelectedName);
         selectedInfo = view.findViewById(R.id.TVSelectedInfo);
-        selectedState = view.findViewById(R.id.TVSelectedState);
 
         picker = view.findViewById(R.id.BTWorkspacePicker);
         chevron = view.findViewById(R.id.IVWorkspaceChevron);
@@ -104,7 +105,7 @@ public class ContainersFragment extends Fragment {
         setPickerOpen(false);
         View dock = view.findViewById(R.id.WorkspaceDockColumn);
         AppUtils.padForLauncherActions(view);
-        WorkspacePosition placement = new WorkspacePosition(view, dock, view.findViewById(R.id.BTMoveWorkspace));
+        placement = new WorkspacePosition(view, dock, picker);
         // WorkspaceHomeLayout measures widths before layout, so new fragments
         // and inset changes use the same available travel when restoring a position.
         View.OnLayoutChangeListener positionDock = (v, l, t, r, b, ol, ot, or, ob) -> placement.apply();
@@ -166,76 +167,97 @@ public class ContainersFragment extends Fragment {
     private static final class WorkspacePosition {
         private static final String KEY_X = "launcher_dock_x";
         private static final String KEY_Y = "launcher_dock_y";
-        private final View root, dock;
+        private static final long HOLD_MS = 2000;
+        private final View root, dock, selector;
         private final SharedPreferences prefs;
+        private final int slop;
         private float x, y, downX, downY, startX, startY;
-        private static final int NO_POINTER = -1;
-        private int pointer = NO_POINTER;
-        private boolean dragging;
+        private boolean pending, dragging;
+        private final Runnable activate = this::activateDrag;
 
-        WorkspacePosition(View root, View dock, View handle) {
+        WorkspacePosition(View root, View dock, View selector) {
             this.root = root;
             this.dock = dock;
+            this.selector = selector;
             prefs = PreferenceManager.getDefaultSharedPreferences(root.getContext());
             x = clamp(prefs.getFloat(KEY_X, root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 0f : 1f));
             y = clamp(prefs.getFloat(KEY_Y, 1f));
-            int slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
-            handle.setOnClickListener(v -> {
+            slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
+            ViewCompat.addAccessibilityAction(selector, root.getResources().getString(R.string.move_workspace), (v, args) -> {
                 if (travelX() == 0) y = y < .5f ? 1f : 0f;
                 else x = x < .5f ? 1f : 0f;
                 apply();
                 save();
+                return true;
             });
-            handle.setOnTouchListener((v, event) -> {
+            selector.setOnTouchListener((v, event) -> {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        pointer = event.getPointerId(0);
+                        cancel();
                         downX = event.getRawX();
                         downY = event.getRawY();
                         startX = x;
                         startY = y;
-                        dragging = false;
+                        pending = true;
                         v.setPressed(true);
-                        return true;
+                        v.postDelayed(activate, HOLD_MS);
+                        break;
                     case MotionEvent.ACTION_MOVE:
-                        if (event.getPointerId(0) != pointer) return true;
-                        updateDrag(v, event, slop);
-                        return true;
-                    case MotionEvent.ACTION_POINTER_UP:
-                        if (event.getPointerId(event.getActionIndex()) != pointer) return true;
-                        // End the gesture rather than jumping to a second finger.
-                        if (dragging) save();
-                        dragging = false;
-                        pointer = NO_POINTER;
-                        v.setPressed(false);
-                        return true;
+                        if (dragging) move(event);
+                        else if (pending && movedBeyondSlop(event)) cancel();
+                        break;
                     case MotionEvent.ACTION_UP:
-                        v.setPressed(false);
-                        if (pointer == NO_POINTER) return true;
-                        updateDrag(v, event, slop);
-                        if (dragging) save();
-                        else v.performClick();
-                        pointer = NO_POINTER;
-                        return true;
+                        boolean click = pending && !movedBeyondSlop(event);
+                        if (dragging) {
+                            move(event);
+                            save();
+                            dragging = false;
+                        }
+                        cancel();
+                        if (click) v.performClick();
+                        break;
+                    case MotionEvent.ACTION_POINTER_DOWN:
                     case MotionEvent.ACTION_CANCEL:
-                        v.setPressed(false);
-                        if (dragging) save();
-                        pointer = NO_POINTER;
-                        return true;
+                        cancel();
+                        break;
                     default:
-                        return true;
+                        break;
                 }
+                return true;
             });
         }
 
-        private void updateDrag(View handle, MotionEvent event, int slop) {
-            float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
-            if (!dragging && Math.hypot(dx, dy) <= slop) return;
+        private void activateDrag() {
+            if (!pending || !selector.isShown() || !selector.hasWindowFocus()) { cancel(); return; }
+            pending = false;
             dragging = true;
-            handle.setPressed(false);
-            if (travelX() > 0) x = clamp(startX + dx / travelX());
-            if (travelY() > 0) y = clamp(startY + dy / travelY());
+            selector.getParent().requestDisallowInterceptTouchEvent(true);
+            selector.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            selector.setAlpha(.78f);
+        }
+
+        private boolean movedBeyondSlop(MotionEvent event) {
+            return Math.hypot(event.getRawX() - downX, event.getRawY() - downY) > slop;
+        }
+
+        private void move(MotionEvent event) {
+            if (travelX() > 0) x = clamp(startX + (event.getRawX() - downX) / travelX());
+            if (travelY() > 0) y = clamp(startY + (event.getRawY() - downY) / travelY());
             apply();
+        }
+
+        void cancel() {
+            selector.removeCallbacks(activate);
+            pending = false;
+            if (dragging) {
+                dragging = false;
+                x = startX;
+                y = startY;
+                apply();
+            }
+            if (selector.getParent() != null) selector.getParent().requestDisallowInterceptTouchEvent(false);
+            selector.setPressed(false);
+            selector.setAlpha(1f);
         }
 
         private float travelX() { return Math.max(0, root.getWidth() - root.getPaddingLeft() - root.getPaddingRight() - dock.getWidth()); }
@@ -272,6 +294,7 @@ public class ContainersFragment extends Fragment {
 
     @Override public void onPause() {
         selectedPanel.removeCallbacks(refreshSession);
+        if (placement != null) placement.cancel();
         setPickerOpen(false);
         super.onPause();
     }
@@ -280,8 +303,6 @@ public class ContainersFragment extends Fragment {
         Container selected = getSelectedContainer();
         if (selected == null) return;
         XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(selected.id);
-        String label = getString(phase.label);
-        if (!label.contentEquals(selectedState.getText())) selectedState.setText(label);
         launchButton.setEnabled(phase != XServerDisplayActivity.ContainerPhase.STARTING &&
                 phase != XServerDisplayActivity.ContainerPhase.STOPPING &&
                 (phase == XServerDisplayActivity.ContainerPhase.RUNNING || !XServerDisplayActivity.hasContainerSession()));

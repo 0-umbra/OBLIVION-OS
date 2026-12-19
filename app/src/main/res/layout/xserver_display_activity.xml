@@ -1,27 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.drawerlayout.widget.DrawerLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/DrawerLayout"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:id="@+id/SessionRoot" android:layout_width="match_parent" android:layout_height="match_parent">
 
-    <FrameLayout
-        android:id="@+id/FLXServerDisplay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+    <FrameLayout android:id="@+id/FLXServerDisplay"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
 
-    <LinearLayout android:id="@+id/SessionDrawer"
-        android:layout_width="576dp" android:layout_height="match_parent"
-        android:layout_gravity="start" android:orientation="horizontal"
-        android:background="?attr/colorSecondarySurface" android:padding="8dp">
-
+    <!-- The overlay itself has no hit target. Only visible panels and their edge buttons consume touches. -->
+    <com.oblivion.os.widget.SessionEdgeDrawers android:id="@+id/SessionDrawers"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:visibility="gone">
         <com.google.android.material.navigation.NavigationView android:id="@+id/NavigationView"
-            style="@style/SessionActionPane" app:headerLayout="@layout/session_input_header"
+            style="@style/SessionActionPane" android:layout_gravity="left|top"
+            android:layout_marginTop="52dp" android:layout_marginBottom="6dp" android:visibility="invisible"
+            android:elevation="4dp" app:headerLayout="@layout/session_input_header"
             app:menu="@menu/xserver_menu" />
-
         <com.google.android.material.navigation.NavigationView android:id="@+id/SessionActions"
-            style="@style/SessionActionPane" app:headerLayout="@layout/session_workspace_header"
+            style="@style/SessionActionPane" android:layout_gravity="right|top"
+            android:layout_marginTop="52dp" android:layout_marginBottom="6dp" android:visibility="invisible"
+            android:elevation="4dp" app:headerLayout="@layout/session_workspace_header"
             app:menu="@menu/xserver_session_menu" />
-    </LinearLayout>
-</androidx.drawerlayout.widget.DrawerLayout>
+        <ImageButton android:id="@+id/ToggleInputDrawer" style="@style/BaseImageButton"
+            android:layout_gravity="left|top" android:layout_margin="4dp" android:elevation="6dp"
+            android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
+            android:src="@drawable/icon_input_controls" app:tint="@color/oblivion_moon"
+            android:contentDescription="@string/show_input_drawer" />
+        <ImageButton android:id="@+id/ToggleSessionDrawer" style="@style/BaseImageButton"
+            android:layout_gravity="right|top" android:layout_margin="4dp" android:elevation="6dp"
+            android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
+            android:src="@drawable/icon_task_manager" app:tint="@color/oblivion_moon"
+            android:contentDescription="@string/show_session_drawer" />
+    </com.oblivion.os.widget.SessionEdgeDrawers>
+</FrameLayout>

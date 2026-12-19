@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import time
 
-from test_arm64_guest_about import PKG, OUT, adb, exit_guest, foreground_guest, tap, ui_target, wait_for
+from test_arm64_guest_about import PKG, OUT, adb, exit_guest, open_session_drawer, foreground_guest, tap, ui_target, wait_for
 
 ROOT = "files/rootfs"
 WINE = ROOT + "/opt/wine/bin/wine"
@@ -67,7 +67,7 @@ def main():
         # Don't confuse bridge-not-ready with a failed File Manager launch.
         wait_for("guest File Manager mapped", lambda: True if any(
             "First renderable window mapped; startup completed" in line and line not in before for line in diagnostic().splitlines()) else None, 60)
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        open_session_drawer()
         point = wait_for("File Manager drawer action", lambda: ui_target(f"{PKG}:id/menu_item_file_explorer"), 25)
         with unavailable(WFM):
             capture_toast("in-session-file-manager-error", "File Manager did not open", lambda: tap(point), 27)

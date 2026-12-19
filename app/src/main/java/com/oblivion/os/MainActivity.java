@@ -13,12 +13,12 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.Menu;
 import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -74,7 +74,6 @@ public class MainActivity extends AppCompatActivity {
         wallpaperView = findViewById(R.id.WallpaperView);
         wallpaperView.setHostActive(false);
         AppUtils.padForDisplayCutout(findViewById(R.id.LauncherChrome));
-        wireNavRail(findViewById(R.id.NavRail));
         applyImmersiveMode();
         setSupportActionBar(findViewById(R.id.Toolbar));
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
@@ -193,7 +192,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        updateEditorWidth(newConfig);
         if ((newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) && currentFragment instanceof BaseFileManagerFragment) {
             ((BaseFileManagerFragment)currentFragment).onOrientationChanged();
@@ -234,7 +232,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        if (!editInputControls) {
+            menu.add(Menu.NONE, R.id.LauncherSettings, 100, R.string.launcher_navigation_title)
+                    .setIcon(R.drawable.icon_settings).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        }
+        return super.onCreateOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.LauncherSettings) {
+            showLauncherNavigation();
+            return true;
+        }
         if (item.getItemId() != android.R.id.home) return super.onOptionsItemSelected(item);
         onBackPressed();
         return true;
@@ -257,11 +268,9 @@ public class MainActivity extends AppCompatActivity {
             destinationDialog.setOnDismissListener(dialog -> {
                 destinationDialog = null;
                 if (!isFinishing() && !isDestroyed()) {
-                    updateRailSelection(rootDestination);
                     applyImmersiveMode();
                 }
             });
-            updateRailSelection(itemId);
             destinationDialog.show();
             return;
         }
@@ -297,41 +306,32 @@ public class MainActivity extends AppCompatActivity {
         syncChrome();
     }
 
-    private static int railIdFor(int itemId) {
-        switch (itemId) {
-            case R.id.menu_item_containers: return R.id.RailContainers;
-            case R.id.menu_item_shortcuts: return R.id.RailShortcuts;
-            case R.id.menu_item_input_controls: return R.id.RailInputControls;
-            case R.id.menu_item_settings: return R.id.RailSettings;
-            case R.id.menu_item_about: return R.id.RailAbout;
-            case R.id.menu_item_diagnostics: return R.id.RailDiagnostics;
-            default: return 0;
-        }
+    private void showLauncherNavigation() {
+        if (getSupportFragmentManager().isStateSaved() || isFinishing() || destinationDialog != null) return;
+        if (currentFragment instanceof ContainersFragment) ((ContainersFragment)currentFragment).dismissPicker();
+        View navigation = getLayoutInflater().inflate(R.layout.launcher_navigation, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.launcher_navigation_title)
+                .setView(navigation)
+                .setNegativeButton(R.string.go_back, null)
+                .create();
+        wireNavigation(navigation, dialog, R.id.RailContainers, R.id.menu_item_containers);
+        wireNavigation(navigation, dialog, R.id.RailShortcuts, R.id.menu_item_shortcuts);
+        wireNavigation(navigation, dialog, R.id.RailInputControls, R.id.menu_item_input_controls);
+        wireNavigation(navigation, dialog, R.id.RailSettings, R.id.menu_item_settings);
+        wireNavigation(navigation, dialog, R.id.RailDiagnostics, R.id.menu_item_diagnostics);
+        wireNavigation(navigation, dialog, R.id.RailAbout, R.id.menu_item_about);
+        dialog.setOnDismissListener(ignored -> {
+            if (!isFinishing() && !isDestroyed()) applyImmersiveMode();
+        });
+        dialog.show();
     }
 
-    private void updateRailSelection(int itemId) {
-        View navRail = findViewById(R.id.NavRail);
-        if (navRail == null) return;
-        int railId = railIdFor(itemId);
-        for (int i = 0; i < ((ViewGroup)navRail).getChildCount(); i++) {
-            View child = ((ViewGroup)navRail).getChildAt(i);
-            child.setSelected(railId != 0 && child.getId() == railId);
-        }
-    }
-
-    private void wireNavRail(View navRail) {
-        if (navRail == null) return;
-        wireRailItem(navRail, R.id.RailContainers, R.id.menu_item_containers);
-        wireRailItem(navRail, R.id.RailShortcuts, R.id.menu_item_shortcuts);
-        wireRailItem(navRail, R.id.RailInputControls, R.id.menu_item_input_controls);
-        wireRailItem(navRail, R.id.RailSettings, R.id.menu_item_settings);
-        wireRailItem(navRail, R.id.RailDiagnostics, R.id.menu_item_diagnostics);
-        wireRailItem(navRail, R.id.RailAbout, R.id.menu_item_about);
-    }
-
-    private void wireRailItem(View navRail, int viewId, int itemId) {
-        View item = navRail.findViewById(viewId);
-        if (item != null) item.setOnClickListener((v) -> selectDestination(itemId));
+    private void wireNavigation(View navigation, AlertDialog dialog, int row, int destination) {
+        navigation.findViewById(row).setOnClickListener(ignored -> {
+            dialog.dismiss();
+            selectDestination(destination);
+        });
     }
 
     public void showFragment(Fragment fragment) {
@@ -344,17 +344,9 @@ public class MainActivity extends AppCompatActivity {
         fragments.executePendingTransactions();
     }
 
-    private void updateEditorWidth(Configuration config) {
-        View rail = findViewById(R.id.LauncherNavRail);
-        if (rail != null) rail.setVisibility(currentFragment instanceof ContainerDetailFragment && config.screenWidthDp < 480
-                ? View.GONE : View.VISIBLE);
-    }
-
     private void syncChrome() {
         currentFragment = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
         if (currentFragment == null) return;
-        updateEditorWidth(getResources().getConfiguration());
-        updateRailSelection(rootDestination);
         wallpaperView.setPlaybackAllowed(currentFragment instanceof ContainersFragment || currentFragment instanceof ShortcutsFragment);
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);
         int chromeColor = ContextCompat.getColor(this, R.color.oblivion_moon);

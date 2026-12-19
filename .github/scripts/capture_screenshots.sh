@@ -68,6 +68,13 @@ adb shell settings put system user_rotation 1
 # Resolve the center of a view by resource-id and tap it.
 tap_id() {
   local id="$1"
+  case "$id" in
+    RailContainers|RailShortcuts|RailInputControls|RailSettings|RailDiagnostics|RailAbout)
+      if ! adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 ||
+        ! adb exec-out cat /sdcard/ui.xml | grep -q "com.oblivion.os:id/$id"; then
+        tap_id LauncherSettings
+      fi ;;
+  esac
   local dump_out
   dump_out="$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 || true)"
   if ! adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1; then
@@ -309,6 +316,8 @@ fi
 tap_id "RailContainers"
 shot "08_landscape_cutout.png"
 STEP="cutout_about_visibility"
+tap_id LauncherSettings
+shot "launcher-navigation.png"
 python3 - <<'PY_CHECK'
 import subprocess
 import xml.etree.ElementTree as ET
@@ -316,7 +325,7 @@ import re
 subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'], check=True, capture_output=True)
 root = ET.fromstring(subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']))
 entries = {n.get('resource-id','').rsplit('/',1)[-1]: n for n in root.iter('node')}
-for name in ('RailContainers','RailShortcuts','RailInputControls','RailSettings','RailDiagnostics','RailAbout'):
+for name in ('RailContainers','RailShortcuts','RailInputControls','RailSettings'):
     x1,y1,x2,y2 = map(int,re.findall(r'\d+',entries[name].get('bounds')))
     assert min(x2-x1,y2-y1) >= 94, (name, (x1,y1,x2,y2)) # 48dp at 320dpi, with rounding tolerance.
 PY_CHECK

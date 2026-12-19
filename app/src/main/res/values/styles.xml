@@ -390,11 +390,26 @@
         <item name="android:background">@drawable/right_side_button</item>
         <item name="android:padding">11dp</item>
     </style>
+    <style name="LauncherNavigationRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:drawablePadding">14dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:textColor">?attr/colorPrimaryText</item>
+        <item name="android:textSize">15sp</item>
+        <item name="drawableTint">?attr/colorPrimaryText</item>
+    </style>
+
     <style name="SessionActionPane">
-        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_margin">4dp</item>
+        <item name="android:clickable">true</item>
         <item name="android:background">@drawable/surface_card_compact</item>
         <item name="itemBackground">@drawable/navigation_item_background</item>
         <item name="itemHorizontalPadding">12dp</item>

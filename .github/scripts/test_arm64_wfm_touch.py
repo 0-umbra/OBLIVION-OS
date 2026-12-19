@@ -14,7 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from PIL import Image
-from test_arm64_guest_about import PKG, OUT, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, ui_tree, wait_for
+from test_arm64_guest_about import PKG, OUT, adb, create_container, exit_guest, open_session_drawer, foreground_guest, screenshot, tap, ui_target, ui_tree, wait_for
 
 FIRST = b"alpha\r\nunchanged\x00bytes\xff"
 SECOND = b"bravo\nother bytes\x01"
@@ -128,8 +128,61 @@ def verify(path, data):
         print(f"Guest directory {parent.rsplit('/', 1)[-1]} listing: {files}", flush=True)
 
 
+def view_bounds(tree, name):
+    n = next((n for n in tree.iter("node") if n.get("resource-id") == f"{PKG}:id/{name}"), None)
+    return tuple(map(int, re.findall(r"\d+", n.get("bounds")))) if n is not None else None
+
+
+def tap_view(name):
+    tap(wait_for(name, lambda: ui_target(f"{PKG}:id/{name}")))
+
+
+def drawer_geometry(left, right):
+    tree = ui_tree()
+    root = view_bounds(tree, "SessionRoot") or view_bounds(tree, "FLXServerDisplay")
+    if root is None:
+        width, height = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).size
+        root = (0, 0, width, height)
+    l = view_bounds(tree, "NavigationView")
+    r = view_bounds(tree, "SessionActions")
+    assert bool(l) == left and bool(r) == right, (l, r)
+    width = root[2] - root[0]
+    if l:
+        assert l[0] - root[0] < width * .12 and l[2] < root[0] + width * .45, (l, root)
+    if r:
+        assert root[2] - r[2] < width * .12 and r[0] > root[0] + width * .55, (r, root)
+
+
+def verify_drawers():
+    tap_view("ToggleInputDrawer")
+    tap_view("ToggleSessionDrawer")
+    drawer_geometry(True, True)
+    screenshot("release-drawers-both.png")
+    tap_view("ToggleSessionDrawer")
+    drawer_geometry(True, False)
+    screenshot("release-drawer-input-left.png")
+    tap_view("ToggleSessionDrawer")
+    tap_view("ToggleInputDrawer")
+    drawer_geometry(False, True)
+    screenshot("release-drawer-session-right.png")
+    tap_view("ToggleSessionDrawer")
+    drawer_geometry(False, False)
+    notice("Both guest drawers independently toggled, with the center unoccupied")
+    for toggle, action, result in (
+        ("ToggleInputDrawer", "active_windows", "LLWindowList"),
+        ("ToggleInputDrawer", "screen_effect", "SBBrightness"),
+        ("ToggleSessionDrawer", "diagnostics", "TVDiagnosticLog"),
+        ("ToggleSessionDrawer", "legal_notices", "TVLegalBody"),
+    ):
+        tap_view(toggle)
+        tap_view("menu_item_" + action)
+        wait_for(action + " dialog", lambda: ui_target(f"{PKG}:id/{result}"))
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    notice("Active Windows, Screen Effect, Diagnostics and Legal actions opened their existing dialogs")
+
+
 def open_drawer_wfm():
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    open_session_drawer()
     explorer = wait_for("File Explorer drawer action", lambda: ui_target(f"{PKG}:id/menu_item_file_explorer"), 25)
     screenshot("in-session-action-panes.png")
     tap(explorer)
@@ -193,6 +246,11 @@ def safe_open_checks(directory):
 
 def main():
     base = create_container() + "/" + LABEL
+    tree = ui_tree()
+    assert view_bounds(tree, "LauncherSettings") and view_bounds(tree, "BTWorkspacePicker")
+    assert not view_bounds(tree, "BTMoveWorkspace") and not view_bounds(tree, "TVSelectedState")
+    assert not any(n.get("text") == "Stopped" for n in tree.iter("node"))
+    screenshot("release-launcher.png")
     source, copied, moved, launch_check = (base + "/" + part for part in ("Source", "Copied", "Moved", "LaunchCheck"))
     adb("shell", "run-as", PKG, "mkdir", "-p", source, copied, moved, launch_check)
     import io as binary_io
@@ -214,6 +272,7 @@ def main():
     tap(wait_for("the selected container launch", lambda: ui_target(f"{PKG}:id/BTSelectedLaunch")))
     wait_for("guest desktop", foreground_guest, 80)
     time.sleep(8)
+    verify_drawers()
     open_drawer_wfm()
     safe_open_checks(launch_check)
     verify(launch_check + "/BlenderTest.tar.xz", archive.getvalue())

@@ -135,6 +135,8 @@ def spinner_contains(text):
 
 def verify_component(drive, exe):
     def setup():
+        if ui_target(f'{PKG}:id/LauncherSettings'):
+            pick('LauncherSettings')
         pick('RailSettings')
         pick('RailAdvanced')
     # Prime the container: first launch applies the existing RootFS defaults.

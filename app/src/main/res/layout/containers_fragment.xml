@@ -24,11 +24,6 @@
         </com.oblivion.os.widget.WorkspacePickerPanel>
         <LinearLayout android:id="@+id/SelectedPanel" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
-            <ImageButton android:id="@+id/BTMoveWorkspace" style="@style/BaseImageButton"
-                android:layout_gravity="center_horizontal" android:layout_marginBottom="4dp"
-                android:src="@drawable/icon_move" android:background="@drawable/workspace_glass"
-                android:foreground="?attr/selectableItemBackground" android:tint="@color/oblivion_moon"
-                android:contentDescription="@string/move_workspace" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center_vertical" android:orientation="horizontal">
                 <LinearLayout android:id="@+id/BTWorkspacePicker" android:layout_width="0dp"
@@ -57,17 +52,10 @@
                     android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
                     app:tint="@color/oblivion_moon" android:contentDescription="@string/edit" />
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView android:id="@+id/TVSelectedState" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:paddingHorizontal="9dp" android:paddingVertical="6dp"
-                    android:textSize="11sp" android:maxLines="2" android:textColor="@color/oblivion_moon"
-                    android:background="@drawable/workspace_glass" android:accessibilityLiveRegion="polite" />
-                <Button android:id="@+id/BTSelectedLaunch" style="@style/WorkspaceLaunchButton"
-                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                    android:minHeight="48dp" android:minWidth="0dp" android:maxLines="2"
-                    android:layout_marginStart="6dp" android:text="@string/start_container" />
-            </LinearLayout>
+            <Button android:id="@+id/BTSelectedLaunch" style="@style/WorkspaceLaunchButton"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:minHeight="48dp" android:minWidth="0dp"
+                android:maxLines="2" android:text="@string/start_container" />
         </LinearLayout>
     </LinearLayout>
     <ScrollView android:id="@+id/EmptyState" android:layout_width="match_parent" android:layout_height="match_parent"

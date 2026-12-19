@@ -19,5 +19,11 @@
     <string name="system_settings_summary">Launcher defaults and system integration</string>
     <string name="advanced_settings_summary">Runtime, debugging and compatibility options</string>
     <string name="wallpaper_settings_summary">Preview and apply the Home background</string>
-    <string name="move_workspace">Move launcher panel. Drag to position, or activate to switch sides.</string>
+    <string name="launcher_navigation_title">Launcher settings and navigation</string>
+    <string name="move_workspace">Move launcher controls</string>
+    <string name="show_input_drawer">Open Input Controls</string>
+    <string name="hide_input_drawer">Close Input Controls</string>
+    <string name="show_session_drawer">Open Session</string>
+    <string name="hide_session_drawer">Close Session</string>
+    <item type="id" name="LauncherSettings" />
 </resources>

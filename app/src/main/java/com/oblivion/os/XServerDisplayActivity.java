@@ -11,23 +11,20 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.Spinner;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.view.GravityCompat;
-import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
@@ -63,7 +60,6 @@ import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.core.ProcessHelper;
 import com.oblivion.os.core.StringUtils;
 import com.oblivion.os.core.TarCompressorUtils;
-import com.oblivion.os.core.UnitUtils;
 import com.oblivion.os.core.Win32AppWorkarounds;
 import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.core.WineInstaller;
@@ -83,6 +79,7 @@ import com.oblivion.os.widget.FrameRating;
 import com.oblivion.os.widget.InputControlsView;
 import com.oblivion.os.widget.MagnifierView;
 import com.oblivion.os.widget.TouchpadView;
+import com.oblivion.os.widget.SessionEdgeDrawers;
 import com.oblivion.os.widget.XServerView;
 import com.oblivion.os.winhandler.TaskManagerDialog;
 import com.oblivion.os.winhandler.WinHandler;
@@ -123,7 +120,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
     private XEnvironment environment;
-    private DrawerLayout drawerLayout;
+    private SessionEdgeDrawers edgeDrawers;
     private Container container;
     private XServer xServer;
     private InputControlsManager inputControlsManager;
@@ -171,7 +168,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private PreloaderDialog preloaderDialog;
     private GuestRuntimeLease runtimeLease;
     private boolean surfacePaused;
-    private boolean drawerTakingInput;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -198,38 +194,25 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         boolean useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false);
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
 
-        drawerLayout = findViewById(R.id.DrawerLayout);
-        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
-        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override public void onDrawerSlide(@NonNull View drawer, float offset) {
-                if (offset > 0 && !drawerTakingInput) releasePointer();
-                drawerTakingInput = offset > 0;
-            }
-        });
-
+        edgeDrawers = findViewById(R.id.SessionDrawers);
+        edgeDrawers.setOnOpen(this::releasePointer);
         NavigationView navigationView = findViewById(R.id.NavigationView);
         NavigationView sessionActions = findViewById(R.id.SessionActions);
-        LinearLayout sessionDrawer = findViewById(R.id.SessionDrawer);
-        AppUtils.padForDisplayCutout(sessionDrawer);
-        sessionDrawer.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            boolean sideBySide = right - left >= UnitUtils.dpToPx(488);
-            int orientation = sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
-            if (sessionDrawer.getOrientation() == orientation) return;
-            sessionDrawer.setOrientation(orientation);
-            for (View pane : new View[]{navigationView, sessionActions}) {
-                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)pane.getLayoutParams();
-                params.width = sideBySide ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
-                params.height = sideBySide ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
-                pane.setLayoutParams(params);
-            }
-        });
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
         Menu menu = sessionActions.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
         menu.findItem(R.id.menu_item_file_explorer).setVisible(!isGenerateWineprefix());
-        navigationView.setNavigationItemSelectedListener(this);
-        sessionActions.setNavigationItemSelectedListener(this);
+        navigationView.setNavigationItemSelectedListener(item -> {
+            if (!onNavigationItemSelected(item)) return false;
+            if (item.getItemId() != R.id.menu_item_touchpad_help) edgeDrawers.closeInput();
+            return true;
+        });
+        sessionActions.setNavigationItemSelectedListener(item -> {
+            if (!onNavigationItemSelected(item)) return false;
+            if (item.getItemId() != R.id.menu_item_exit) edgeDrawers.closeSession();
+            return true;
+        });
 
         rootFS = RootFS.find(this);
         if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");
@@ -487,7 +470,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-        if (sessionOwner == this && !session.isClosing()) ForegroundService.setPipMode(isInPictureInPictureMode);
+        if (sessionOwner == this && !session.isClosing()) {
+            ForegroundService.setPipMode(isInPictureInPictureMode);
+            edgeDrawers.closeAll();
+            edgeDrawers.setVisibility(isInPictureInPictureMode ? View.GONE : View.VISIBLE);
+        }
     }
 
     @Override
@@ -501,8 +488,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void onBackPressed() {
         if (session.isClosing()) return;
         if (xServerView == null || session.isStarting()) confirmExit();
-        else if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
-        else drawerLayout.closeDrawers();
+        else if (edgeDrawers.hasOpenPanel()) edgeDrawers.closeAll();
+        else edgeDrawers.openInput();
     }
 
     enum ContainerPhase {
@@ -539,23 +526,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         switch (item.getItemId()) {
             case R.id.menu_item_keyboard:
                 AppUtils.showKeyboard(this);
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_input_controls:
                 showInputControlsDialog();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_toggle_fullscreen:
                 renderer.toggleFullscreen();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_task_manager:
                 (new TaskManagerDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_active_windows:
                 (new ActiveWindowsDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_magnifier:
                 if (magnifierView == null) {
@@ -572,36 +554,29 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     });
                     container.addView(magnifierView);
                 }
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_screen_effect:
                 (new ScreenEffectDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_pip_mode:
                 PictureInPictureParams pipParams = (new PictureInPictureParams.Builder())
                     .setAspectRatio(screenInfo.aspectRatio())
                     .build();
                 enterPictureInPictureMode(pipParams);
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_diagnostics:
                 (new DiagnosticsDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_logs:
                 debugDialog.show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_touchpad_help:
                 showTouchpadHelpDialog();
                 break;
             case R.id.menu_item_file_explorer:
-                drawerLayout.closeDrawers();
                 openGuestFileManager();
                 break;
             case R.id.menu_item_legal_notices:
-                drawerLayout.closeDrawers();
                 new com.oblivion.os.contentdialog.LegalNoticesDialog(this).show();
                 break;
             case R.id.menu_item_exit:
@@ -719,7 +694,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         sessionUi.removeCallbacks(startupWatchdog);
         editInputControlsCallback = null;
         releasePointer();
-        if (drawerLayout != null) drawerLayout.closeDrawers();
+        if (edgeDrawers != null) {
+            edgeDrawers.closeAll();
+            edgeDrawers.setVisibility(View.GONE);
+        }
         if (debugDialog != null) {
             ProcessHelper.removeDebugCallback(debugDialog);
             debugDialog.dismiss();
@@ -957,9 +935,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", launchWithDesktop()));
         touchpadView.setLongPressDragEnabled(launchWithDesktop());
-        touchpadView.setFourFingersTapCallback(() -> {
-            if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
-        });
+        touchpadView.setFourFingersTapCallback(edgeDrawers::openInput);
         rootView.addView(touchpadView);
 
         inputControlsView = new InputControlsView(this);
@@ -985,7 +961,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
-        AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+        edgeDrawers.setVisibility(View.VISIBLE);
+        AppUtils.observeSoftKeyboardVisibility(findViewById(R.id.SessionRoot), renderer::setScreenOffsetYRelativeToCursor);
     }
 
     private void showInputControlsDialog() {
@@ -1156,7 +1133,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         // winHandler/touchpadView are null when setupUI() was skipped
         // (wineprefix update path) — don't NPE on stray motion events.
-        if (!session.isClosing() && touchpadView != null && hasWindowFocus() && !drawerTakingInput &&
+        if (edgeDrawers != null && event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)
+                && edgeDrawers.coversPoint(event.getRawX(), event.getRawY())) return super.dispatchGenericMotionEvent(event);
+        if (!session.isClosing() && touchpadView != null && hasWindowFocus() &&
                 (winHandler.onGenericMotionEvent(event) || touchpadView.onExternalMouseEvent(event))) return true;
         return super.dispatchGenericMotionEvent(event);
     }
