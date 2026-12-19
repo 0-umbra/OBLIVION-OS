@@ -36,11 +36,11 @@ jobs:
           import os, shutil
           from pathlib import Path
           temp = Path(os.environ['RUNNER_TEMP'])
-          for suite, label, pattern in [('quality','5f85c6d-quality','detail-*-home.png'), ('visual','b919913-visual','review-controller-saved-bindings.png')]:
+          for suite, label, pattern in [('quality','5f85c6d-quality','detail-*-home.png'), ('visual','b919913-visual','review-controller-binding*.png')]:
               out = Path('screenshots/review') / label
               out.mkdir(parents=True, exist_ok=True)
               images = list((temp / suite).glob(pattern))
-              assert len(images) == (4 if suite == 'quality' else 1), (suite, images)
+              assert len(images) == (4 if suite == 'quality' else 2), (suite, images)
               for path in images:
                   with Image.open(path) as src:
                       shot = src.convert('RGB'); shot.thumbnail((1600,900))
