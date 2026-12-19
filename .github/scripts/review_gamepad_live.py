@@ -126,6 +126,7 @@ def summarize_bridge(path):
     # only; the artifact keeps a capped capture for further diagnosis.
     counts = Counter()
     devices = Counter()
+    identities = set()
     states = []
     packets = re.split(r"(?m)(?=^\d{2}:\d{2}:\d{2}\.)", path.read_text(errors="replace"))
     for packet in packets:
@@ -140,7 +141,13 @@ def summarize_bridge(path):
         direction = "Android->Wine" if source == 7947 else "Wine->Android"
         counts[direction, code] += 1
         if direction == "Android->Wine" and code == 8 and len(raw) > offset + 9:
-            devices[raw[offset+9]] += 1
+            data = raw[offset+9:]
+            devices[data[0]] += 1
+            if len(data) >= 9 and data[0] == 1:
+                vid = int.from_bytes(data[4:6], "little")
+                pid = int.from_bytes(data[6:8], "little")
+                name = data[9:9+data[8]].decode(errors="replace")
+                identities.add((vid, pid, data[1], data[2], data[3], name))
         if direction == "Android->Wine" and code == 9 and len(raw) >= offset + 17:
             data = raw[offset+9:]
             buttons = int.from_bytes(data[1:3], "little")
@@ -150,6 +157,8 @@ def summarize_bridge(path):
             if not states or states[-1] != state:
                 states.append(state)
     print(f"::notice::Loopback bridge INIT/GET_GAMEPAD/GET_GAMEPAD_STATE counts: {dict(counts)}; slot-0 presence bytes: {dict(devices)}", flush=True)
+    for vid, pid, buttons, axis_mode, vibration, name in sorted(identities):
+        print(f"::notice::Bridge slot 0 identity={vid:04x}:{pid:04x} buttons={buttons} axisMode={axis_mode} vibration={vibration} name={name}", flush=True)
     for state in states[:16]:
         print(f"::notice::Android emitted Wine bridge state: {state}", flush=True)
 
@@ -246,8 +255,8 @@ def probe(proc, path, remote):
             for name in ("pr9-gamepad-probe.txt", "pr9-wine-input-stack.txt"):
                 try:
                     evidence = guest_report(windows, name)
-                    lines = list(dict.fromkeys(line for line in evidence.splitlines() if not line.startswith("HID PATH")))
-                    for line in lines[:24]:
+                    lines = list(dict.fromkeys(line for line in evidence.splitlines() if " PATH " not in line))
+                    for line in lines[:42]:
                         print(f"::notice::{name}: {line}", flush=True)
                 except subprocess.SubprocessError:
                     print(f"::notice::Guest did not produce {name}", flush=True)

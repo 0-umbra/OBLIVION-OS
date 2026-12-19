@@ -32,7 +32,7 @@ jobs:
             sudo mknod -m 660 /dev/uinput c "$major" "$minor"
           fi
           cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
-          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe" -ldinput8 -ldxguid -lsetupapi -lhid -lole32
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe" -ldinput8 -ldxguid -lsetupapi -lhid -lole32 -lcfgmgr32
       - name: Verify live Android input reaches the Wine guest
         run: |
           python3 .github/scripts/review_gamepad_live.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/review-gamepad" \
