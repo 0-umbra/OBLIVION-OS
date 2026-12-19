@@ -14,8 +14,40 @@ on:
 permissions:
   contents: write
 jobs:
+  build-ui:
+    name: Build Android 13 test APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build UI-only debug APK (installable on x86_64)
+        run: |
+          ./gradlew :app:assembleDebug -PuiScreenshotsBuild > "$RUNNER_TEMP/ui-build.log" 2>&1 || {
+            tail -100 "$RUNNER_TEMP/ui-build.log"
+            sed -n '/^\* What went wrong:/,/^\* Try:/p' "$RUNNER_TEMP/ui-build.log" | head -14 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android13-ui-test-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
   screenshots:
     name: ${{ matrix.suite }}
+    needs: build-ui
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -23,37 +55,19 @@ jobs:
         suite: [launcher, editor, quality, visual]
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
         with:
-          submodules: recursive
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
+          name: android13-ui-test-apk
+          path: app/build/outputs/apk/debug/
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
+          packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      # KVM is required for a hardware-accelerated emulator on the runner.
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Build UI-only debug APK (installable on x86_64)
-        run: |
-          ./gradlew :app:assembleDebug -PuiScreenshotsBuild > "$RUNNER_TEMP/ui-build.log" 2>&1 || {
-            tail -100 "$RUNNER_TEMP/ui-build.log"
-            tail -100 "$RUNNER_TEMP/ui-build.log" | grep -Ei 'error:|Could not|failed' | tail -12 | while IFS= read -r line; do
-              echo "::error::${line//%/%25}"
-            done
-            exit 1
-          }
 
       - name: Install compositor image test dependency
         run: python3 -m pip install --user Pillow

@@ -332,6 +332,22 @@ def publish_fixture(local, name):
     adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{remote}")
 
 
+def density_scale():
+    values = re.findall(rb"(?:Physical|Override) density:\s*(\d+)", adb("shell", "wm", "density"))
+    assert values, "Android did not report its display density"
+    return int(values[-1]) / 160
+
+
+def assert_about_links(tree):
+    scale = density_scale()
+    url = bounds(node(tree, "TVAboutRepository"))
+    licenses = bounds(node(tree, "BTOpenLicenses"))
+    # The style is 48dp, not 96px on every display. Allow one pixel for
+    # display rounding without accepting actually clipped hit targets.
+    assert licenses[3] - licenses[1] >= round(48 * scale) - 1, (licenses, scale)
+    assert url[3] - url[1] >= round(12 * scale) and url[3] <= licenses[1], (url, licenses, scale)
+
+
 def verify_android_about():
     tap_id("RailAbout")
     dialog = wait_for(lambda tree: tree if node(tree, "BTOpenLicenses") is not None else None, "About OBLIVION OS")
@@ -340,9 +356,7 @@ def verify_android_about():
                  "https://github.com/0-umbra/OBLIVION-OS", "Developed by 0_umbra"):
         assert text in texts, texts
     assert node(dialog, "TVAppVersion").get("text"), texts
-    url = bounds(node(dialog, "TVAboutRepository"))
-    license_action = bounds(node(dialog, "BTOpenLicenses"))
-    assert url[3] - url[1] >= 24 and url[3] < license_action[1], (url, license_action)
+    assert_about_links(dialog)
     assert not any("winlator" in t.lower() for t in texts), texts
     tap_id("BTOpenLicenses")
     wait_for(lambda tree: next((n for n in tree.iter("node") if "LGPL" in n.get("text", "")), None), "upstream LGPL attribution")
@@ -517,13 +531,10 @@ def verify_editor(native=False):
             ensure_landscape(f"settings-{orientation}")
             tap_id("RailAbout")
             wait_for(lambda t: node(t, "BTDialogBack"), "About dialog")
-            licenses = wait_for(lambda t: node(t, "BTOpenLicenses"), "visible initial About licenses action")
-            _, y1, _, y2 = bounds(licenses)
-            assert y2 - y1 >= 90, "About licenses is visibly clipped at 320 dpi"
-            repository = wait_for(lambda t: node(t, "TVAboutRepository"), "initial repository link")
-            link_bounds = bounds(repository)
-            assert link_bounds[3] - link_bounds[1] >= 24 and link_bounds[3] < y1, (link_bounds, y1)
+            about = wait_for(lambda t: t if node(t, "BTOpenLicenses") is not None and node(t, "TVAboutRepository") is not None
+                             else None, "initial About links")
             ensure_landscape(f"dialog-{orientation}")
+            assert_about_links(about)
             tap_id("BTDialogBack")
             tap_id("RailContainers")
             ensure_landscape(f"return-to-launcher-{orientation}")
@@ -921,13 +932,22 @@ def detail_quality_matrix():
                 prepared.write(actual)
                 prepared.flush()
                 compare_detail_frames(source, Path(prepared.name), row, tag)
+            before_home = set(media_trace())
             tap_id("RailContainers")
+            wait_for(lambda t: node(t, "BTSelectedLaunch"), "Home container dock before video capture")
+            # Scrim or Settings-to-Home transitions can change screenshot pixels
+            # even when a video is stalled. Require a new advancing decoder surface
+            # and sample subsequent compositor frames from the actual Home screen.
+            deadline = time.monotonic() + 25
+            while not any("home advancing texture" in line for line in media_trace() if line not in before_home):
+                assert time.monotonic() < deadline, (tag, "no fresh Home decoder surface")
+                time.sleep(.3)
             row["home_motion_rgb"] = detailed_motion(f"detail-{tag}-home.png")
             assert adb("exec-out", "cat", f"/sdcard/Download/{source.name}") == original
             open_wallpaper()
         finally:
             row["trace"] = [line for line in media_trace() if any(key in line for key in
-                ("compatibility", "first texture latch", "first render", "layer=", "surface ready", "four-second sample"))]
+                ("compatibility", "first texture latch", "first render", "layer=", "surface ready", "advancing texture", "four-second sample"))]
             native_trace = adb("logcat", "-d", "-s", "CCodec", "CCodecConfig", "ACodec", "MediaCodec").decode(errors="replace")
             codec_rate = re.compile(r"bit[- ._]?rate|bitrate|avc.encoder", re.IGNORECASE)
             row["platform_encoder_trace"] = [line for line in native_trace.splitlines() if codec_rate.search(line)][:100]
@@ -940,15 +960,19 @@ def detailed_motion(filename, preview=False):
     raw, first = capture()
     (OUT / filename).write_bytes(raw)
     if region is None:
-        region = (first.width * 35 // 100, first.height // 7, first.width * 75 // 100, first.height // 2)
+        region = (first.width // 6, first.height // 8, first.width * 95 // 100, first.height * 55 // 100)
     reference = first.crop(region)
-    for _ in range(6):
+    changes = []
+    for _ in range(12):
         time.sleep(.33)
         _, next_frame = capture()
         delta = sum(ImageStat.Stat(ImageChops.difference(reference, next_frame.crop(region))).mean) / 3
         if delta > .3:
-            return round(delta, 2)
-    raise AssertionError(f"No visible frame change: {filename}")
+            changes.append(delta)
+            reference = next_frame.crop(region)
+            if len(changes) >= 2:
+                return round(min(changes), 2)
+    raise AssertionError(f"Not enough visible frame changes: {filename}, observed={changes}")
 
 
 def verify_visual_review():
