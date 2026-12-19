@@ -63,6 +63,10 @@ jobs:
           trace = Path(os.environ['RUNNER_TEMP'], 'launcher-evidence', 'wallpaper-pipeline.log')
           lines = trace.read_text().splitlines()
           trim = next(i for i, s in enumerate(lines) if 'preview' in s and 'trim using still, Android level=15' in s)
-          teardown = next(s for s in lines[trim+1:] if 'preview' in s and 'surface destroyed matched=false' in s)
-          print(f'::notice::Followed by Preview teardown: {teardown}')
+          # stopVideo() synchronously releases/removes the texture before the
+          # callback logs its trim marker. Match the neighboring fresh teardown.
+          teardown = next(s for s in reversed(lines[max(0, trim-8):trim+1]) if 'preview surface destroyed matched=false' in s)
+          release = next(s for s in reversed(lines[max(0, trim-12):trim+1]) if 'preview release ' in s)
+          print(f'::notice::Preview decoder release: {release}')
+          print(f'::notice::Preview surface teardown: {teardown}')
           PYPROBE

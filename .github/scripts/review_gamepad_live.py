@@ -76,21 +76,25 @@ def prepare(proc, probe_apk):
     (OUT / "virtual-android-kernel-device.txt").write_bytes(caps)
     assert NAME.encode() in caps, f"{remote} is not the named kernel fixture"
     def device():
-        found = adb("shell", "dumpsys", "input")
-        (OUT / "virtual-android-input-reader.txt").write_bytes(found)
-        reader = found.partition(b"Input Reader State:")[2].partition(b"Input Dispatcher State:")[0]
-        return reader if NAME.encode() in reader else None
-    try:
-        reader = wait_for("Android InputReader enumeration of the known kernel gamepad", device, 35)
-        print("::notice::Android InputReader enumerated the named gamepad", flush=True)
-        section = reader[reader.index(NAME.encode()):].split(b"\n  Device ", 1)[0]
-        for row in section.decode(errors="replace").splitlines():
-            if "Sources:" in row or "Mapper" in row or "X:" in row or "Y:" in row:
-                print(f"::notice::InputReader: {row.strip()}", flush=True)
-    finally:
+        # The real service logs its assigned ID and Android source classes.
+        # Do not depend on dumpsys indentation/section names across images.
         logs = adb("shell", "logcat", "-d", "-s", "EventHub", "InputReader", "InputDispatcher", "ueventd")
         (OUT / "virtual-android-discovery-log.txt").write_bytes(logs)
-        for row in logs.decode(errors="replace").splitlines():
+        lines = logs.decode(errors="replace").splitlines()
+        added = next((line for line in reversed(lines) if "InputReader: Device added" in line and NAME in line), None)
+        if added is None:
+            return None
+        match = re.search(r"Device added: id=(\d+),", added)
+        assert match is not None and "GAMEPAD" in added and "JOYSTICK" in added, added
+        return int(match.group(1))
+    try:
+        device_id = wait_for("Android InputReader enumeration of the known kernel gamepad", device, 35)
+        print(f"::notice::Android InputReader assigned device ID {device_id} with GAMEPAD and JOYSTICK sources", flush=True)
+    finally:
+        report = adb("shell", "dumpsys", "input")
+        (OUT / "virtual-android-input-reader.txt").write_bytes(report)
+        lines = (OUT / "virtual-android-discovery-log.txt").read_text(errors="replace").splitlines()
+        for row in lines:
             if remote in row or NAME in row:
                 print(f"::notice::{row}", flush=True)
     adb("install", "-g", probe_apk)
