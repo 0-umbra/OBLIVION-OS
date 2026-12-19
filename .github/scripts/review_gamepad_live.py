@@ -191,11 +191,20 @@ def verify_guest_drive(apk, path):
     local.write_bytes(b"OBLIVION PR9 UI-saved F drive\n")
     adb("push", str(local), "/data/local/tmp/pr9-drive-sentinel.txt")
     adb("shell", "run-as", PKG, "cp", "/data/local/tmp/pr9-drive-sentinel.txt", f"{drive}/{local.name}")
-    (OUT / "android-document-providers.txt").write_bytes(adb("shell", "dumpsys", "package", "providers"))
     windows = launch_probe(drive, path)
-    proof = wait_for("Win32 process to read the UI-saved F: sentinel", lambda: guest_report(windows, "pr9-guest-drive.txt"), 100)
-    assert proof.strip() == "PASS F: guest read exact sentinel", proof
-    print(f"::notice::{proof.strip()}", flush=True)
+    def read_drive():
+        return guest_report(windows, "pr9-guest-drive.txt").strip() or None
+    proof = wait_for("Win32 process to read the UI-saved F: sentinel", read_drive, 100)
+    print(f"::notice::Windows drive result: {proof}", flush=True)
+    assert proof == "PASS F: guest read exact sentinel", proof
+    dosdevices = drive.rsplit("/", 1)[0] + "/dosdevices/f:"
+    link = adb("shell", "run-as", PKG, "readlink", dosdevices)
+    (OUT / "guest-saved-drive-link.txt").write_bytes(link)
+    screenshot("windows-drive-saved.png")
+    try:
+        (OUT / "android-document-providers.txt").write_bytes(adb("shell", "dumpsys", "package", "providers"))
+    except subprocess.SubprocessError as error:
+        print(f"::warning::Could not collect optional Android provider inventory: {error}", flush=True)
     exit_guest()
 
 
@@ -280,7 +289,14 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     mode = sys.argv[5] if len(sys.argv) > 5 else "generic"
     if mode == "drive":
-        verify_guest_drive(sys.argv[3], sys.argv[4])
+        try:
+            verify_guest_drive(sys.argv[3], sys.argv[4])
+        except Exception as error:
+            detail = getattr(error, "stderr", b"") or b""
+            if isinstance(detail, bytes): detail = detail.decode(errors="replace").strip()
+            line = f"{type(error).__name__}: {error} {detail}".splitlines()[0]
+            print(f"::error::Native drive verification stopped: {line}", flush=True)
+            raise
         return
     assert mode in ("generic", "xbox-id"), mode
     extra = [mode] if mode == "xbox-id" else []

@@ -1,4 +1,4 @@
-name: PR 9 Wine HID, DirectInput, XInput and saved drive audit
+name: PR 9 Wine input interfaces and guest F drive evidence
 on:
   push:
     branches: ['arena/e837348b-oblivion-os']
