@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Verify binding rows are created by live Android InputReader button events."""
+from contextlib import contextmanager
+import re
 import select
 import subprocess
+import time
 
 from test_arm64_guest_about import OUT, PKG, adb, screenshot, tap, ui_target, wait_for
 
@@ -19,8 +22,40 @@ def report_ready(process, expected):
     assert process.stdout.readline().strip() == expected
 
 
+@contextmanager
+def publish_event_node():
+    # redroid shares the kernel but its /dev is separate. A host uevent may
+    # not create a node in that namespace. Expose just this test device by
+    # its exact name and kernel-assigned input major/minor, not host input.
+    command = ("for f in /sys/class/input/event*; do "
+               "[ \"$(cat \"$f/device/name\" 2>/dev/null)\" = 'PR9 Review USB Gamepad' ] || continue; "
+               "echo \"${f##*/} $(cat \"$f/dev\")\"; done")
+    def find_event():
+        entries = adb("shell", command).decode().splitlines()
+        return next((m for entry in entries if (m := re.fullmatch(r"(event\d+) (\d+):(\d+)", entry.rstrip()))), None)
+    match = wait_for("the virtual gamepad kernel event device", find_event, 15)
+    event, major, minor = match.groups()
+    node = f"/dev/input/{event}"
+    created = False
+    try:
+        present = adb("shell", f"test -c {node} && echo yes || echo no").strip() == b"yes"
+        if not present:
+            adb("shell", "mkdir", "-p", "/dev/input")
+            adb("shell", "mknod", node, "c", major, minor)
+            created = True
+            # Set ownership before publishing a fresh inotify create event.
+            adb("shell", "chown", "root:input", node)
+            adb("shell", "chmod", "660", node)
+            adb("shell", "restorecon", node)
+            adb("shell", "mv", node, node + ".pr9")
+            adb("shell", "mv", node + ".pr9", node)
+        yield
+    finally:
+        if created:
+            adb("shell", "rm", "-f", node, node + ".pr9")
+
+
 def review(process):
-    report_ready(process, b"ready")
     def device():
         found = adb("shell", "dumpsys", "input")
         return found if NAME.encode() in found else None
@@ -37,7 +72,6 @@ def review(process):
         controller = target("TVTitle", NAME)
         if controller is not None:
             break
-        import re
         width, height = map(int, re.findall(rb"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
         width, height = max(width, height), min(width, height)
         adb("shell", "input", "swipe", str(width * 3 // 4), str(height * 8 // 10),
@@ -60,7 +94,9 @@ def review(process):
 if __name__ == "__main__":
     process = subprocess.Popen(["adb", "shell", "-T", REMOTE], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
-        review(process)
+        report_ready(process, b"ready")
+        with publish_event_node():
+            review(process)
     finally:
         try:
             process.stdin.write(b"q\n")
