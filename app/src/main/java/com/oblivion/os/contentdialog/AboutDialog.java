@@ -8,6 +8,7 @@ import android.view.LayoutInflater;
 import android.widget.TextView;
 
 import com.oblivion.os.R;
+import com.oblivion.os.core.UnitUtils;
 
 /**
  * About OBLIVION OS: product identity (emblem, name, container platform
@@ -22,6 +23,11 @@ public class AboutDialog extends ContentDialog {
         super(context, R.layout.about_dialog);
         setTitle(R.string.about_product_title);
         enableBackButton();
+        // Recover 20dp of vertical space for the second footer line without
+        // shrinking the link, license target, header controls, or safe insets.
+        View panel = getContentView();
+        int vertical = Math.round(UnitUtils.dpToPx(10));
+        panel.setPadding(panel.getPaddingLeft(), vertical, panel.getPaddingRight(), vertical);
         // The shared shell reserves the footer before measuring the scroll body.
         findViewById(R.id.BTCancel).setVisibility(View.GONE);
         findViewById(R.id.BTConfirm).setVisibility(View.GONE);

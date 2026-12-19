@@ -154,7 +154,8 @@ def document_point(tree, name):
 
 def choose(id, name, picker_capture=None):
     print(f"Wallpaper test: choosing {name} through DocumentsUI", flush=True)
-    tap_id(id)
+    if id is not None:
+        tap_id(id)
 
     def picker_action(tree, actions):
         point = document_point(tree, name)
@@ -519,6 +520,9 @@ def verify_editor(native=False):
             licenses = wait_for(lambda t: node(t, "BTOpenLicenses"), "visible initial About licenses action")
             _, y1, _, y2 = bounds(licenses)
             assert y2 - y1 >= 90, "About licenses is visibly clipped at 320 dpi"
+            repository = wait_for(lambda t: node(t, "TVAboutRepository"), "initial repository link")
+            link_bounds = bounds(repository)
+            assert link_bounds[3] - link_bounds[1] >= 24 and link_bounds[3] < y1, (link_bounds, y1)
             ensure_landscape(f"dialog-{orientation}")
             tap_id("BTDialogBack")
             tap_id("RailContainers")
@@ -921,7 +925,7 @@ def detail_quality_matrix():
             open_wallpaper()
         finally:
             row["trace"] = [line for line in media_trace() if any(key in line for key in
-                ("compatibility", "first frame", "first render", "layer=", "surface ready"))]
+                ("compatibility", "first texture latch", "first render", "layer=", "surface ready", "four-second sample"))]
             native_trace = adb("logcat", "-d", "-s", "CCodec", "CCodecConfig", "ACodec", "MediaCodec").decode(errors="replace")
             codec_rate = re.compile(r"bit[- ._]?rate|bitrate|avc.encoder", re.IGNORECASE)
             row["platform_encoder_trace"] = [line for line in native_trace.splitlines() if codec_rate.search(line)][:100]
@@ -1010,6 +1014,41 @@ def verify_visual_review():
     tap_id("BTElementSettings")
     wait_for(lambda t: next((n for n in t.iter("node") if n.get("resource-id", "").endswith(":id/SType")), None), "control element settings")
     screenshot("review-controls-element-settings.png")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    scroll_to_profile_control("BTImportProfile")
+    tap_id("BTImportProfile")
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "Review-disconnected-profile.json"
+        source.write_text(json.dumps({"id": 1, "name": "Review Saved Bindings", "cursorSpeed": 1.0,
+           "elements": [], "controllers": [{"id": "fixture-not-connected", "name": "Review Gamepad (Disconnected)",
+                          "controllerBindings": [{"keyCode": 96, "binding": "KEY_A"},
+                                                 {"keyCode": 97, "binding": "KEY_SPACE"}]}]}))
+        publish_fixture(source, source.name)
+        tap(wait_for(lambda t: node(t, text="Open File"), "Import profile's file picker option"))
+        choose(None, source.name, "review-controller-import-picker.png")
+        wait_for(lambda t: node(t, text="Review Saved Bindings"), "imported saved controller profile")
+        pad = scroll_to_profile_control("TVTitle", text="Review Gamepad (Disconnected)")
+        screenshot("review-saved-controller-list.png")
+        tap(pad)
+        wait_for(lambda t: node(t, "SBindingType"), "saved controller bindings")
+        screenshot("review-controller-bindings.png")
+        tap_id("SBindingType")
+        screenshot("review-controller-binding-types.png")
+        adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
+
+
+def scroll_to_profile_control(id, text=None):
+    for _ in range(5):
+        item = node(ui(), id, text=text)
+        if item is not None:
+            rect = bounds(item)
+            if rect[3] - rect[1] >= 32:
+                return item
+        _, screen = capture()
+        x = screen.width * 3 // 4
+        adb("shell", "input", "swipe", str(x), str(screen.height * 8 // 10), str(x), str(screen.height // 3), "400")
+    raise AssertionError(f"Input Profiles control is not visible after scrolling: {id}, {text}")
 
 
 def native_launcher():

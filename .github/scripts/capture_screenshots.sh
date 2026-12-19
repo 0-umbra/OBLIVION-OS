@@ -177,6 +177,9 @@ install_done=0
 for i in $(seq 1 60); do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+  if [ ! -f "$OUT/22_install_system_progress.png" ] && grep -Fq 'Installing System' /tmp/ui.xml; then
+    adb exec-out screencap -p > "$OUT/22_install_system_progress.png"
+  fi
   if python3 - <<'PY'
 import sys
 try:
