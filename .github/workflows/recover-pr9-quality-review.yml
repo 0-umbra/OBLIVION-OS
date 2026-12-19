@@ -1,0 +1,70 @@
+# One-shot relay: artifact redirects are not reachable from the review workspace.
+name: Recover PR 9 quality and visual evidence
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/recover-pr9-quality-review.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for detailed results from the source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for _ in {1..55}; do
+            if gh api repos/0-umbra/OBLIVION-OS/actions/runs/50481850265/artifacts --jq '.artifacts[].name' | grep -Fx 'oblivion-quality-evidence'; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-quality-evidence
+          path: ${{ runner.temp }}/quality
+          run-id: 50481850265
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-visual-evidence
+          path: ${{ runner.temp }}/visual
+          run-id: 50481850265
+          github-token: ${{ github.token }}
+      - name: Preserve objective measurements and review frames
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = arena/e837348b-oblivion-os
+          git fetch origin "$GITHUB_REF_NAME"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import json, os, shutil
+          from pathlib import Path
+          temp = Path(os.environ['RUNNER_TEMP'])
+          for suite, pattern in (('quality','detail-*'),('visual','review-*')):
+              out = Path('screenshots/review') / f'23b707b-{suite}'
+              out.mkdir(parents=True, exist_ok=True)
+              for path in (temp / suite).glob(pattern):
+                  if path.suffix not in {'.jpg','.png'}: continue
+                  if path.suffix == '.jpg':
+                      shutil.copy2(path, out / path.name)
+                  else:
+                      with Image.open(path) as src:
+                          shot = src.convert('RGB'); shot.thumbnail((1600,900))
+                          shot.save(out / (path.stem+'.jpg'), quality=91, optimize=True)
+          report = temp / 'quality' / 'detailed-wallpaper-results.json'
+          rows = json.loads(report.read_text())
+          assert rows, 'quality run did not emit any result rows'
+          shutil.copy2(report, 'docs/wallpaper-detailed-results-23b707b.json')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add docs/wallpaper-detailed-results-23b707b.json screenshots/review/23b707b-{quality,visual}/
+          git commit -m 'ci: recover detailed encoding measurements and visual evidence [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
