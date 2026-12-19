@@ -143,6 +143,8 @@
     <string name="wallpaper_image_decode_error">Could not decode this image. Try a valid JPEG, PNG or WebP.</string>
     <string name="wallpaper_video_codec_error">This device cannot play the video format. Try an H.264 MP4.</string>
     <string name="wallpaper_video_decode_error">Could not decode the video. It may be damaged or too demanding for this device.</string>
+    <string name="wallpaper_video_verify_first">Preview this video to verify playback before applying.</string>
+    <string name="wallpaper_video_previous_kept">Playback could not be verified. Your previous wallpaper is still applied.</string>
     <string name="wallpaper_video_budget">This video exceeds the playback budget on this device. Try H.264 MP4, at most 1080p and about 30 fps.</string>
     <string name="wallpaper_video_timeout">The video did not produce a frame in time. Try a smaller H.264 MP4.</string>
     <string name="wallpaper_video_android_version">Video wallpaper requires Android 8.1 or newer.</string>

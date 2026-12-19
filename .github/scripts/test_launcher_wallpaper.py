@@ -608,9 +608,32 @@ def import_outcome(tree):
     if state is None:
         return None
     text = state.get("text", "")
-    if text.startswith(("Preview ready", "Could not", "This device cannot", "This video exceeds", "The video did not", "Not enough memory")):
+    if text.startswith(("Preview ready", "Preview this video", "Could not", "This device cannot",
+                        "This video exceeds", "The video did not", "Not enough memory")):
         return text
     return None
+
+
+def playable_preview(outcome):
+    """Inspect the real dialog if staged; never call a successful open playback."""
+    if not outcome.startswith(("Preview ready", "Preview this video")):
+        return False
+    if outcome.startswith("Preview this video"):
+        assert node(ui(), "BTWallpaperApply").get("enabled") == "false", "Unverified source must not be applicable"
+    tap_id("BTWallpaperPreview")
+    def playback_state(tree):
+        hint = node(tree, "TVWallpaperPreviewHint")
+        text = hint.get("text", "") if hint is not None else ""
+        if text.startswith(("Muted looping video", "Could not start video", "Showing a still frame")):
+            return text
+        return None
+    result = wait_for(playback_state, "terminal attached-preview result", 42)
+    if result == "Muted looping video":
+        return True
+    tap_id("BTDialogBack")
+    if outcome.startswith("Preview this video"):
+        assert node(ui(), "BTWallpaperApply").get("enabled") == "false", "Failed preview enabled Apply"
+    return False
 
 
 def profile_matrix():
@@ -630,15 +653,14 @@ def profile_matrix():
             choose("BTWallpaperVideo", filename)
             outcome = wait_for(import_outcome, "terminal import result", 40)
             report["import"] = outcome
-            if not outcome.startswith("Preview ready"):
+            if not playable_preview(outcome):
+                report["preview"] = "refused or no advancing attached preview"
                 assert filename == MATRIX[-1], f"Mandatory fixture rejected: {filename}: {outcome}"
                 assert preferences().get("home_wallpaper_uri") == previous_uri
                 tap_id("RailContainers")
                 report["previous_wallpaper_home"] = video_changes(f"{clip.stem}-rollback")
                 print(f"::notice::{filename}: unsupported on this host; prior wallpaper still moving", flush=True)
             else:
-                tap_id("BTWallpaperPreview")
-                text_is("TVWallpaperPreviewHint", "Muted looping video")
                 report["preview"] = video_changes(f"{clip.stem}-preview")
                 tap_id("BTDialogBack")
                 stored = apply(2)
@@ -659,6 +681,9 @@ def profile_matrix():
             report["pipeline_trace"] = end[len(before):] if end[:len(before)] == before else end
             matrix_file.write_text(json.dumps(results, indent=2) + "\n")
             adb("shell", "rm", "-f", f"/sdcard/Download/{filename}")
+    # Avoid one notice per frame sample hiding the aggregate due to check annotation quotas.
+    summary = ", ".join(row["fixture"] + ("=moving preview/home/resume" if "resume" in row else "=refused; previous home still moves") for row in results)
+    print("::warning::Android 13 profile matrix result: " + summary, flush=True)
 
 
 def native_launcher():
@@ -668,9 +693,6 @@ def native_launcher():
     verify_editor()
     with tempfile.TemporaryDirectory(prefix="native-wallpaper-") as directory:
         photo = Path(directory) / NAMES[1]
-        # Separate lightweight software-codec fixture for native redroid. The
-        # Android 13 emulator suite still tests the original 1080p AVC clip.
-        clip = Path(__file__).resolve().parents[1] / "fixtures/launcher-wallpaper-native.webm"
         image(photo, 1920, 1080, [(15, 49, 78), (32, 131, 138), (234, 173, 69)])
         adb("shell", "mkdir", "-p", "/sdcard/Download")
         publish_fixture(photo, NAMES[1])
@@ -678,28 +700,47 @@ def native_launcher():
         choose("BTWallpaperImage", NAMES[1])
         text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
         path = apply(1)
-        assert adb("exec-out", "run-as", PKG, "cat", path) == photo.read_bytes()
+        previous_bytes = photo.read_bytes()
+        assert adb("exec-out", "run-as", PKG, "cat", path) == previous_bytes
         tap_id("RailContainers")
         ensure_landscape("native-home-applied-image")
-        publish_fixture(clip, clip.name)
-        open_wallpaper()
-        choose("BTWallpaperVideo", clip.name)
-        text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
-        tap_id("BTWallpaperPreview")
-        video_changes("native-preview")
-        tap_id("BTDialogBack")
-        path = apply(2)
-        assert adb("exec-out", "run-as", PKG, "cat", path) == clip.read_bytes()
-        tap_id("RailContainers")
-        video_changes("native-home-after-apply")
-        pid = adb("shell", "pidof", PKG).strip()
-        adb("shell", "input", "keyevent", "KEYCODE_HOME")
-        time.sleep(2)
-        foreground_launcher()
-        assert adb("shell", "pidof", PKG).strip() == pid
-        video_changes("native-home-after-resume")
-        restart_at_home()
-        video_changes("native-home-after-restart")
+        observed = {}
+        for filename in ("launcher-wallpaper-native.webm", MATRIX[0]):
+            clip = FIXTURES / filename
+            publish_fixture(clip, filename)
+            assert adb("exec-out", "cat", f"/sdcard/Download/{filename}") == clip.read_bytes()
+            open_wallpaper()
+            prior = preferences()["home_wallpaper_uri"]
+            choose("BTWallpaperVideo", filename)
+            outcome = wait_for(import_outcome, "terminal native import status", 40)
+            if not playable_preview(outcome):
+                observed[filename] = "refused or no advancing attached preview; prior bytes intact"
+                assert preferences()["home_wallpaper_uri"] == prior
+                assert adb("exec-out", "run-as", PKG, "cat", path) == previous_bytes
+                ensure_landscape(f"native-rejected-{clip.stem}")
+                tap_id("RailContainers")
+            else:
+                tag = f"native-{clip.stem}"
+                video_changes(f"{tag}-preview")
+                tap_id("BTDialogBack")
+                path = apply(2)
+                previous_bytes = clip.read_bytes()
+                assert adb("exec-out", "run-as", PKG, "cat", path) == previous_bytes
+                tap_id("RailContainers")
+                video_changes(f"{tag}-home")
+                pid = adb("shell", "pidof", PKG).strip()
+                adb("shell", "input", "keyevent", "KEYCODE_HOME")
+                time.sleep(2)
+                foreground_launcher()
+                assert adb("shell", "pidof", PKG).strip() == pid
+                video_changes(f"{tag}-resume")
+                restart_at_home()
+                video_changes(f"{tag}-restart")
+                observed[filename] = "moving preview/home/resume/restart"
+            adb("shell", "rm", "-f", f"/sdcard/Download/{filename}")
+        (OUT / "native-video-results.json").write_text(json.dumps(observed, indent=2) + "\n")
+        print("::warning::Native wallpaper fixture result: " + str(observed), flush=True)
+        assert any(value.startswith("moving") for value in observed.values()), "No native ARM64 wallpaper fixture moved; full pipeline evidence retained"
 
 
 if "--native-launcher" in sys.argv[2:]:

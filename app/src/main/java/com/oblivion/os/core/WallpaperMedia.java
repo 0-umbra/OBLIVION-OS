@@ -73,6 +73,25 @@ public final class WallpaperMedia {
 
     private static File posterFile(File video) { return new File(video.getParentFile(), video.getName() + ".poster"); }
 
+    private static File pendingPreviewFile(File video) {
+        return new File(video.getParentFile(), video.getName() + ".needs-preview");
+    }
+
+    public static boolean needsVideoPreview(Context context, Uri uri) {
+        File video = localFile(context, uri);
+        return video != null && pendingPreviewFile(video).isFile();
+    }
+
+    /** Run on the import worker, and only after the real preview TextureView latches advancing frames. */
+    public static boolean confirmVideoPreview(Context context, Uri uri) {
+        File video = localFile(context, uri);
+        if (video == null || !video.isFile()) return false;
+        File marker = pendingPreviewFile(video);
+        if (marker.exists() && !marker.delete()) return false;
+        WallpaperTrace.event(context, "preview validation", "attached texture advanced; source can be applied");
+        return true;
+    }
+
     /** Decode at the requested display size, never at an unrestricted source size. */
     public static Bitmap decodeImage(Context context, Uri uri, int maxEdge) throws IOException {
         return decodeImage(context, uri, maxEdge, 0, 0);
@@ -324,18 +343,26 @@ public final class WallpaperMedia {
                 WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(context, asset);
                 if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
                 if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
-                if (probe != WallpaperVideoProbe.Result.FRAME) throw new MediaFailure(preferred != null
-                        ? R.string.wallpaper_video_decode_error : R.string.wallpaper_video_codec_error);
+                boolean needsPreview = probe == WallpaperVideoProbe.Result.DECODER_FAILURE && preferred != null;
+                if (probe != WallpaperVideoProbe.Result.FRAME && !needsPreview)
+                    throw new MediaFailure(R.string.wallpaper_video_codec_error);
                 Bitmap poster;
-                try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
-                catch (IOException | RuntimeException | OutOfMemoryError failure) {
-                    // MediaPlayer already produced a frame. A separate retriever
-                    // failure must not reject a playable video or change its bytes.
-                    reportFailure(context, "Video poster unavailable; using default artwork", failure);
+                if (needsPreview) {
+                    // A valid track and matching codec can still fail on the headless
+                    // probe's queue. Let the attached renderer decide, but never
+                    // allow that draft to replace a working wallpaper unverified.
+                    if (!pendingPreviewFile(asset).createNewFile()) throw new MediaFailure(R.string.wallpaper_storage_error);
                     poster = decodeImage(context, null, 480);
+                    WallpaperTrace.event(context, "import conditional", "detached probe failed; attached preview must advance before Apply");
+                } else {
+                    try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
+                    catch (IOException | RuntimeException | OutOfMemoryError failure) {
+                        reportFailure(context, "Video poster unavailable; using default artwork", failure);
+                        poster = decodeImage(context, null, 480);
+                    }
                 }
                 writeBitmap(poster, posterFile(asset));
-                WallpaperTrace.event(context, "import ready", "original bytes retained; poster saved");
+                WallpaperTrace.event(context, "import staged", "original bytes retained; poster saved; requiresPreview=" + needsPreview);
             }
             else {
                 // Preserve the encoded original (including orientation) and render from the
@@ -381,6 +408,7 @@ public final class WallpaperMedia {
     private static void deleteAsset(File asset) {
         asset.delete();
         posterFile(asset).delete();
+        pendingPreviewFile(asset).delete();
     }
 
     public static void discardDraft(Context context, Uri uri) {
@@ -416,6 +444,8 @@ public final class WallpaperMedia {
         try {
             if (durable != null) {
                 File file = localFile(context, durable);
+                if (type == HomeWallpaperStore.TYPE_VIDEO && needsVideoPreview(context, durable))
+                    throw new MediaFailure(R.string.wallpaper_video_verify_first);
                 if (file == null || file.length() == 0 || (type == HomeWallpaperStore.TYPE_VIDEO && posterFile(file).length() == 0)) {
                     throw new MediaFailure(R.string.wallpaper_read_error);
                 }

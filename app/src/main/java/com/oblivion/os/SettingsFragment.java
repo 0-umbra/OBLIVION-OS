@@ -88,6 +88,7 @@ public class SettingsFragment extends Fragment {
     private WallpaperView wallpaperPreview;
     private ContentDialog previewDialog;
     private Uri wallpaperUri;
+    private boolean videoNeedsPreview;
     private int wallpaperType;
     private int wallpaperDim;
     private int wallpaperBlur;
@@ -394,6 +395,7 @@ public class SettingsFragment extends Fragment {
         }
         final Context app = context.getApplicationContext();
         final Uri currentDraft = wallpaperUri;
+        videoNeedsPreview = wallpaperType == HomeWallpaperStore.TYPE_VIDEO && WallpaperMedia.needsVideoPreview(app, currentDraft);
         WallpaperMedia.IMPORT.execute(() -> WallpaperMedia.pruneDrafts(app, currentDraft));
         final SeekBar sbWallpaperDim = view.findViewById(R.id.SBWallpaperDim);
         sbWallpaperDim.setValue(wallpaperDim);
@@ -422,6 +424,7 @@ public class SettingsFragment extends Fragment {
         view.findViewById(R.id.BTWallpaperReset).setOnClickListener(v -> {
             discardWallpaperDraft(wallpaperUri);
             wallpaperUri = null;
+            videoNeedsPreview = false;
             wallpaperType = HomeWallpaperStore.TYPE_DEFAULT;
             wallpaperDim = HomeWallpaperStore.DEFAULT_DIM;
             wallpaperBlur = HomeWallpaperStore.DEFAULT_BLUR;
@@ -784,10 +787,11 @@ public class SettingsFragment extends Fragment {
         TextView status = root.findViewById(R.id.TVWallpaperState);
         boolean changed = hasWallpaperChanges();
         status.setText(wallpaperBusy ? (wallpaperSaving ? R.string.wallpaper_saving : R.string.wallpaper_working)
-                : wallpaperMessage != 0 ? wallpaperMessage : changed ? R.string.wallpaper_ready
+                : wallpaperMessage != 0 ? wallpaperMessage : videoNeedsPreview ? R.string.wallpaper_video_verify_first
+                : changed ? R.string.wallpaper_ready
                 : wallpaperType == HomeWallpaperStore.TYPE_VIDEO ? R.string.wallpaper_video_active
                 : wallpaperType == HomeWallpaperStore.TYPE_IMAGE ? R.string.wallpaper_image_active : R.string.wallpaper_default_active);
-        root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && changed);
+        root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && changed && !videoNeedsPreview);
         for (int control : new int[]{R.id.BTWallpaperImage, R.id.BTWallpaperVideo, R.id.BTWallpaperPreview,
                 R.id.BTWallpaperReset, R.id.SBWallpaperDim, R.id.SBWallpaperBlur}) {
             root.findViewById(control).setEnabled(!wallpaperBusy);
@@ -816,6 +820,7 @@ public class SettingsFragment extends Fragment {
                 message = WallpaperMedia.reportFailure(app, "Import", e);
             }
             final Uri selected = draft;
+            final boolean needsPreview = type == HomeWallpaperStore.TYPE_VIDEO && WallpaperMedia.needsVideoPreview(app, selected);
             final int failure = message;
             ui.post(() -> {
                 if (operation != wallpaperOperation || wallpaperPreview == null) {
@@ -826,6 +831,7 @@ public class SettingsFragment extends Fragment {
                 if (selected != null) {
                     discardWallpaperDraft(wallpaperUri);
                     wallpaperUri = selected;
+                    videoNeedsPreview = needsPreview;
                     wallpaperType = type;
                 }
                 wallpaperMessage = failure;
@@ -842,11 +848,31 @@ public class SettingsFragment extends Fragment {
         dialog.findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
         WallpaperView preview = dialog.findViewById(R.id.DialogWallpaperPreview);
         TextView hint = dialog.findViewById(R.id.TVWallpaperPreviewHint);
+        final Uri shown = wallpaperUri;
+        final boolean validate = videoNeedsPreview;
         if (wallpaperType != HomeWallpaperStore.TYPE_VIDEO) hint.setVisibility(View.GONE);
-        else if (wallpaperBlur > 0 && android.os.Build.VERSION.SDK_INT < 31) hint.setText(R.string.wallpaper_video_blurred);
+        else if (!validate && wallpaperBlur > 0 && android.os.Build.VERSION.SDK_INT < 31) hint.setText(R.string.wallpaper_video_blurred);
         else {
             hint.setText(R.string.wallpaper_video_loading);
-            preview.setVideoPreviewResult(playing -> hint.setText(playing ? R.string.wallpaper_video_hint : R.string.wallpaper_video_fallback));
+            preview.setVideoPreviewResult(playing -> {
+                hint.setText(playing ? R.string.wallpaper_video_hint : R.string.wallpaper_video_fallback);
+                if (validate && playing && videoNeedsPreview && java.util.Objects.equals(shown, wallpaperUri)) {
+                    Context app = requireContext().getApplicationContext();
+                    Handler ui = new Handler(Looper.getMainLooper());
+                    WallpaperMedia.IMPORT.execute(() -> {
+                        boolean verified = WallpaperMedia.confirmVideoPreview(app, shown);
+                        ui.post(() -> {
+                            if (wallpaperPreview == null || !java.util.Objects.equals(shown, wallpaperUri)) return;
+                            videoNeedsPreview = !verified;
+                            wallpaperMessage = verified ? 0 : R.string.wallpaper_storage_error;
+                            updateWallpaperControls(getView());
+                        });
+                    });
+                } else if (validate && !playing && videoNeedsPreview && java.util.Objects.equals(shown, wallpaperUri)) {
+                    wallpaperMessage = R.string.wallpaper_video_previous_kept;
+                    updateWallpaperControls(getView());
+                }
+            });
         }
         preview.setPosterFallbackListener(reason -> {
             hint.setVisibility(View.VISIBLE);
@@ -854,14 +880,14 @@ public class SettingsFragment extends Fragment {
         });
         preview.setSource(wallpaperUri, wallpaperType);
         preview.setDimPercent(wallpaperDim);
-        preview.setBlurPercent(wallpaperBlur);
+        preview.setBlurPercent(validate && android.os.Build.VERSION.SDK_INT < 31 ? 0 : wallpaperBlur);
         preview.setPlaybackAllowed(true);
         dialog.setOnDismissListener(ignored -> { if (previewDialog == dialog) previewDialog = null; });
         dialog.show();
     }
 
     private void applyWallpaper() {
-        if (wallpaperBusy || !hasWallpaperChanges()) return;
+        if (wallpaperBusy || !hasWallpaperChanges() || videoNeedsPreview) return;
         final Context app = requireContext().getApplicationContext();
         final Handler ui = new Handler(Looper.getMainLooper());
         final Uri uri = wallpaperUri;
