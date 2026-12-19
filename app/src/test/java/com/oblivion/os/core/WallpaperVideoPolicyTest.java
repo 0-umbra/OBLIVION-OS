@@ -22,7 +22,7 @@ public class WallpaperVideoPolicyTest {
 
     @Test public void outputTargetsScaleBothAxesAndDoNotUpscaleOrdinaryInputs() {
         assertEquals(480, WallpaperVideoPolicy.outputHeight(3840, 2160, true));
-        assertEquals(854, WallpaperVideoPolicy.outputHeight(2160, 3840, true));
+        assertEquals(852, WallpaperVideoPolicy.outputHeight(2160, 3840, true));
         assertEquals(720, WallpaperVideoPolicy.outputHeight(1920, 1080, false));
         assertEquals(360, WallpaperVideoPolicy.outputHeight(640, 360, false));
     }

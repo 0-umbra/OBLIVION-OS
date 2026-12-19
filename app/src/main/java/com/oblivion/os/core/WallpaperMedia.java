@@ -222,10 +222,21 @@ public final class WallpaperMedia {
         try {
             if (file != null) openLocalVideo(extractor, file);
             else extractor.setDataSource(context, uri, null);
+            MediaFormat video = null;
+            long durationUs = 0;
             for (int index = 0; index < extractor.getTrackCount(); index++) {
                 MediaFormat format = extractor.getTrackFormat(index);
                 String mime = format.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("video/")) return format;
+                if (mime == null) continue;
+                if (mime.startsWith("video/") && video == null) video = format;
+                if ((mime.startsWith("audio/") || mime.startsWith("video/")) && format.containsKey(MediaFormat.KEY_DURATION)) {
+                    durationUs = Math.max(durationUs, format.getLong(MediaFormat.KEY_DURATION));
+                }
+            }
+            if (video != null) {
+                // MediaPlayer loops the presentation, including the muted audio track if present.
+                if (durationUs > 0) video.setLong(MediaFormat.KEY_DURATION, durationUs);
+                return video;
             }
             WallpaperTrace.event(context, "metadata", "no video track; trackCount=" + extractor.getTrackCount());
             throw new MediaFailure(R.string.wallpaper_video_decode_error);
