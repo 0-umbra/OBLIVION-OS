@@ -1,0 +1,121 @@
+# Standalone desktop Wine regression; native Android jobs do not substitute for it.
+name: Windows guest dialogs (desktop Wine)
+on:
+  push:
+    branches: ['arena/**']
+    paths:
+      - 'app/src/main/assets/file-explorer/**'
+      - 'app/src/main/assets/rootfs_patches.tzst'
+      - 'tools/brand_file_explorer.py'
+      - 'tools/build_guest_wfm.py'
+      - 'guest/wfm/**'
+      - 'app/src/main/assets/wine_startmenu.json'
+      - '.github/scripts/check_file_explorer_about.c'
+      - '.github/scripts/check_addon_setup.c'
+      - '.github/scripts/win_dialog_evidence.h'
+      - '.github/workflows/file-explorer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wine-about:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install desktop Wine test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
+          python3 -m pip install --user pefile zstandard Pillow ziglang==0.14.1
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/zig
+          key: guest-wfm-zig-0.14.1-${{ runner.os }}-${{ runner.arch }}
+      - name: Test content signatures without running the fixtures
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iguest/wfm/include guest/wfm/tests/test_launch_format.c guest/wfm/src/launch_format.c -o "$RUNNER_TEMP/test-launch-format"
+          "$RUNNER_TEMP/test-launch-format"
+      - name: Verify the shipped Windows executable against its source
+        run: python3 tools/build_guest_wfm.py --zig "$(python3 -c 'import ziglang; from pathlib import Path; print(Path(ziglang.__file__).parent / "zig")')"
+      - name: Verify packaging and open the actual Windows About dialog
+        env:
+          WINEDEBUG: '-all,err+all'
+          WINEPREFIX: '${{ runner.temp }}/wfm-prefix'
+          WINEDLLOVERRIDES: 'mscoree,mshtml='
+          LC_ALL: 'C.UTF-8'
+        run: |
+          guest="$RUNNER_TEMP/wfm"
+          log="$RUNNER_TEMP/wfm-about.log"
+          verify() (
+            set -e
+            python3 tools/brand_file_explorer.py --check --runtime-dir "$guest"
+            x86_64-w64-mingw32-gcc -Wall -Wextra -Werror .github/scripts/check_file_explorer_about.c -o "$guest/check-about.exe" -lgdi32
+            x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -municode .github/scripts/check_addon_setup.c -o "$guest/check-addon.exe" -lgdi32
+            # Use the arguments from the shipped Start Menu shortcut, not an invented invocation.
+            addon_args=$(python3 -c 'import json; menu=json.load(open("app/src/main/assets/wine_startmenu.json")); print(next(i["cmdArgs"] for g in menu for s in g.get("children", []) for i in s.get("children", []) if i.get("path", "").endswith("/winaddons.exe")))')
+            export addon_args
+            cp app/src/main/assets/file-explorer/oblivion-wfm.exe "$guest/"
+            make -C guest/wfm OUT="$guest" "$guest/test-file-ops.exe"
+            cd "$guest"
+            cat > "$guest/check-desktop-wine.sh" <<'SCRIPT'
+          set -e
+          wineboot --init
+          # Desktop Wine may delegate text to a Linux application. This
+          # disposable prefix tests a registered Windows application instead.
+          cat > text-association.reg <<'REG'
+          REGEDIT4
+
+          [HKEY_CLASSES_ROOT\.txt]
+          @="OblivionTest.Text"
+
+          [HKEY_CLASSES_ROOT\OblivionTest.Text]
+          @="Disposable text fixture"
+
+          [HKEY_CLASSES_ROOT\OblivionTest.Text\shell\open\command]
+          @="notepad.exe \"%1\""
+          REG
+          wine reg import text-association.reg
+          wine reg query 'HKCR\.txt' /ve | sed 's/^/REG .txt: /'
+          wine reg query 'HKCR\OblivionTest.Text\shell\open\command' /ve | sed 's/^/REG command: /'
+          wine ./check-about.exe
+          wine ./check-addon.exe "$addon_args"
+          if ! wine ./test-file-ops.exe; then
+            python3 -c 'from PIL import ImageGrab; ImageGrab.grab().save("probe-failure.png")' || true
+            exit 1
+          fi
+          SCRIPT
+            timeout 210s xvfb-run -a -e /dev/stderr bash "$guest/check-desktop-wine.sh"
+          )
+          # Expose both success and failure evidence in the job summary.
+          export -f verify
+          export guest
+          status=0
+          bash -e -c verify > "$log" 2>&1 || status=$?
+          cat "$log"
+          { echo '### Windows File Manager About (desktop Wine)'; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            failure=$(grep -E '^(FAIL line|Window pid|Dialog message|Text opener|REG |wine:)' "$log" | tail -15 | paste -sd '|' || true)
+            echo "::error::${failure//%/%25}"
+          fi
+          grep '^PASS:' "$log" | while IFS= read -r line; do echo "::notice::$line"; done || true
+          exit "$status"
+      - name: Package dialog screenshots
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/wfm" <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import sys
+          for path in Path(sys.argv[1]).glob('*.bmp'):
+              image = Image.open(path).convert('RGB')
+              if len(set(image.getdata())) < 10:
+                  raise SystemExit(f'Blank dialog capture: {path.name}')
+              image.save(path.with_suffix('.png'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-wine-dialog-evidence
+          path: |
+            ${{ runner.temp }}/wfm/*.png
+            ${{ runner.temp }}/wfm-about.log

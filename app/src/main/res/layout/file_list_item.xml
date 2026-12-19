@@ -41,10 +41,11 @@
 
             <TextView
                 android:id="@+id/TVTitle"
+                android:textSize="15sp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorPrimaryVariant"
-                android:textStyle="bold"
+                android:textColor="?attr/colorPrimaryText"
+                android:fontFamily="sans-serif-medium"
                 android:ellipsize="end"
                 android:maxLines="1" />
 
@@ -72,6 +73,7 @@
         <ImageView
             style="@style/RightSideButton"
             android:id="@+id/BTMenu"
+            android:contentDescription="@string/file_actions"
             android:layout_marginLeft="2dp"
             android:src="@drawable/icon_list_item_menu" />
     </LinearLayout>

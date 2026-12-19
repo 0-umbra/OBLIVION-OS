@@ -61,7 +61,7 @@ public abstract class WineThemeManager {
     public static String getCacheKey(Container container, ScreenInfo screenInfo) {
         String desktopTheme = container.getDesktopTheme();
         ThemeInfo themeInfo = new ThemeInfo(desktopTheme);
-        String revision = "guest-wallpaper-v2";
+        String revision = "guest-wallpaper-v3";
         if (themeInfo.backgroundType == BackgroundType.IMAGE) {
             if (themeInfo.wallpaperId.equals("user-wallpaper")) {
                 File file = getUserWallpaperFile(container);
@@ -165,7 +165,7 @@ public abstract class WineThemeManager {
         int outputHeight = Math.max(1, (int)(screenInfo.height * factor));
         Bitmap custom = null;
         if (wallpaperId.equals("user-wallpaper")) {
-            custom = decodeUserWallpaper(getUserWallpaperFile(container), 1280);
+            custom = decodeUserWallpaper(getUserWallpaperFile(container), 2560);
             if (custom == null) {
                 DiagnosticLog.event(context, "GUEST WALLPAPER", "Custom image unavailable for container " + container.id + "; using packaged artwork");
                 wallpaperId = DEFAULT_WALLPAPER_ID;
@@ -176,7 +176,9 @@ public abstract class WineThemeManager {
         Canvas canvas = new Canvas(outputBitmap);
         try {
             if (custom != null) {
-                canvas.drawBitmap(custom, null, new Rect(0, 0, outputWidth, outputHeight), paint);
+                int[] crop = WallpaperSizing.centerCrop(custom.getWidth(), custom.getHeight(), outputWidth, outputHeight);
+                canvas.drawBitmap(custom, new Rect(crop[0], crop[1], crop[2], crop[3]),
+                        new Rect(0, 0, outputWidth, outputHeight), paint);
             }
             else if (wallpaperId.startsWith("wallpaper-")) {
                 String wallpaperDir = "wallpapers/"+wallpaperId;
@@ -212,19 +214,8 @@ public abstract class WineThemeManager {
                 }
 
                 if (mode.equals("cover")) {
-                    float sourceRatio = (float)wallpaperBitmap.getWidth() / wallpaperBitmap.getHeight();
-                    float targetRatio = (float)outputWidth / outputHeight;
-                    Rect srcRect;
-                    if (sourceRatio > targetRatio) {
-                        int cropWidth = Math.round(wallpaperBitmap.getHeight() * targetRatio);
-                        int left = (wallpaperBitmap.getWidth() - cropWidth) / 2;
-                        srcRect = new Rect(left, 0, left + cropWidth, wallpaperBitmap.getHeight());
-                    }
-                    else {
-                        int cropHeight = Math.round(wallpaperBitmap.getWidth() / targetRatio);
-                        int top = (wallpaperBitmap.getHeight() - cropHeight) / 2;
-                        srcRect = new Rect(0, top, wallpaperBitmap.getWidth(), top + cropHeight);
-                    }
+                    int[] crop = WallpaperSizing.centerCrop(wallpaperBitmap.getWidth(), wallpaperBitmap.getHeight(), outputWidth, outputHeight);
+                    Rect srcRect = new Rect(crop[0], crop[1], crop[2], crop[3]);
                     canvas.drawBitmap(wallpaperBitmap, srcRect, new Rect(0, 0, outputWidth, outputHeight), paint);
                 }
                 else {

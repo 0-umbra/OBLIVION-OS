@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="choose_workspace">Choose a container</string>
+    <string name="workspace_picker_summary">Choose a container. Selected: %1$s</string>
+    <string name="close_workspace_picker">Close container picker. Selected: %1$s</string>
+    <string name="workspace_stopped">Stopped</string>
+    <string name="workspace_starting">Starting</string>
+    <string name="workspace_running">Running</string>
+    <string name="workspace_stopping">Stopping</string>
+    <string name="workspace_resume">Return to session</string>
+    <string name="session_workspace_heading">Session</string>
+    <string name="move_controls_toolbar">Drag the editor toolbar</string>
+    <string name="element_settings_action">Control settings</string>
+    <string name="paste_files">Paste files</string>
+    <string name="file_actions">File actions</string>
+    <string name="cursor_settings_summary">Pointer appearance, movement and touch behavior</string>
+    <string name="controller_settings_summary">Controller assignments and player configuration</string>
+    <string name="sound_settings_summary">Audio and MIDI preferences</string>
+    <string name="system_settings_summary">Launcher defaults and system integration</string>
+    <string name="advanced_settings_summary">Runtime, debugging and compatibility options</string>
+    <string name="wallpaper_settings_summary">Preview and apply the Home background</string>
+    <string name="move_workspace">Move launcher panel. Drag to position, or activate to switch sides.</string>
+</resources>

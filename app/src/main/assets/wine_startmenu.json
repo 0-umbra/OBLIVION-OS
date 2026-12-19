@@ -43,14 +43,18 @@
             },
             {
                 "name" : "Computer",
+                "path" : "C:/windows/oblivion-wfm.exe"
+            },
+            {
+                "name" : "OBLIVION OS File Manager",
+                "path" : "C:/windows/oblivion-wfm.exe"
+            },
+            {
+                "name" : "Legacy File Manager (compatibility)",
                 "path" : "C:/windows/wfm.exe"
             },
             {
-                "name" : "File Explorer",
-                "path" : "C:/windows/wfm.exe"
-            },
-            {
-                "name" : "File Explorer - About and Legal",
+                "name" : "OBLIVION OS File Manager - About and Legal",
                 "path" : "C:/windows/notepad.exe",
                 "cmdArgs" : "\"C:\\ProgramData\\OBLIVION OS\\File Explorer.txt\""
             },
@@ -88,7 +92,7 @@
                         "iconIndex" : -25
                     },
                     {
-                        "name" : "Steam (Legacy)",
+                        "name" : "Steam (Legacy) - Upstream installer",
                         "path" : "Z:/opt/apps/winaddons.exe",
                         "cmdArgs" : "-n \"Steam (Legacy)\" -d \"Steam\" -e \"steam.exe\""
                     }

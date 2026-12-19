@@ -1,0 +1,5 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Fixed ink underneath wallpaper-facing controls, independent of artwork or app theme. -->
+    <solid android:color="#E522273C" />
+    <corners android:radius="16dp" />
+</shape>

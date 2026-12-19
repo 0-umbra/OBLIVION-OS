@@ -125,6 +125,7 @@ public abstract class AppUtils {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.setNavigationBarDividerColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
@@ -149,6 +150,23 @@ public abstract class AppUtils {
             return insets; // Transient bars are overlays; their toggles must not move the layout.
         });
         ViewCompat.requestApplyInsets(controls);
+    }
+
+    /** Reserve only the system edges not already covered by LauncherChrome cutout padding. */
+    public static void padForLauncherActions(View actions) {
+        int left = actions.getPaddingLeft(), top = actions.getPaddingTop();
+        int right = actions.getPaddingRight(), bottom = actions.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(actions, (view, insets) -> {
+            Insets edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()),
+                    insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()));
+            edges = Insets.max(edges, insets.getInsets(WindowInsetsCompat.Type.ime()));
+            Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(left + Math.max(0, edges.left - cutout.left), top,
+                    right + Math.max(0, edges.right - cutout.right),
+                    bottom + Math.max(0, edges.bottom - cutout.bottom));
+            return insets;
+        });
+        actions.post(() -> ViewCompat.requestApplyInsets(actions));
     }
 
     /**

@@ -26,12 +26,15 @@
         <item name="android:toolbarStyle">@style/Toolbar</item>
         <item name="toolbarStyle">@style/Toolbar</item>
         <item name="android:spinnerDropDownItemStyle">@style/SpinnerDropDownItem</item>
-        <item name="android:windowSplashScreenBackground">@color/oblivion_void_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
-        <item name="android:windowSplashScreenAnimationDuration">350</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/logo_banner_splash</item>
         <item name="tabSelectedTextColor">?attr/colorAccent</item>
         <item name="tabTextColor">?attr/colorSecondaryText</item>
+    </style>
+
+    <style name="LauncherStartTheme" parent="AppThemeLight">
+        <item name="android:windowBackground">@drawable/launcher_start_background</item>
+        <item name="android:statusBarColor">@color/oblivion_void_bg</item>
+        <item name="android:navigationBarColor">@color/oblivion_void_bg</item>
+        <item name="android:windowFullscreen">true</item>
     </style>
 
     <style name="AppThemeLight" parent="@style/AppThemeBase">
@@ -238,6 +241,12 @@
         <item name="android:textColor">?attr/colorOnAccent</item>
     </style>
 
+    <style name="WorkspaceLaunchButton" parent="ButtonPositive">
+        <item name="android:lines">2</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+    </style>
+
     <style name="WallpaperButton" parent="ButtonNeutral">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">44dp</item>
@@ -381,6 +390,22 @@
         <item name="android:background">@drawable/right_side_button</item>
         <item name="android:padding">11dp</item>
     </style>
+    <style name="SessionActionPane">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="android:background">@drawable/surface_card_compact</item>
+        <item name="itemBackground">@drawable/navigation_item_background</item>
+        <item name="itemHorizontalPadding">12dp</item>
+        <item name="itemIconPadding">10dp</item>
+        <item name="itemIconSize">22dp</item>
+        <item name="itemMaxLines">2</item>
+        <item name="itemIconTint">?attr/colorPrimaryVariant</item>
+        <item name="itemTextAppearance">@style/NavigationItemText</item>
+        <item name="itemTextColor">?attr/colorPrimaryText</item>
+    </style>
+
     <style name="NavigationItemText" parent="@style/TextAppearance.AppCompat.Body1">
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>

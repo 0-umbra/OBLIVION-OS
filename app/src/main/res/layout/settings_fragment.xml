@@ -10,7 +10,8 @@
 
     <include layout="@layout/settings_rail" />
 
-    <FrameLayout
+    <LinearLayout
+        android:orientation="vertical"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1">
@@ -18,7 +19,7 @@
         <ScrollView
             android:id="@+id/SettingsScroll"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp" android:layout_weight="1"
             android:scrollbars="vertical"
             android:clipToPadding="false">
 
@@ -30,11 +31,16 @@
                 android:paddingLeft="12dp"
                 android:paddingTop="5dp"
                 android:paddingRight="@dimen/screen_horizontal_padding"
-                android:paddingBottom="96dp">
+                android:paddingBottom="8dp">
 
                 <TextView android:id="@+id/TVSettingsSectionTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp" android:paddingStart="4dp" android:textSize="18sp"
                     android:textColor="@color/oblivion_moon" android:fontFamily="sans-serif-medium" />
+
+                <TextView android:id="@+id/TVSettingsSectionSummary" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/oblivion_moon"
+                    android:background="@drawable/workspace_glass"
+                    android:paddingHorizontal="10dp" android:paddingVertical="7dp" android:layout_marginBottom="10dp" />
 
                 <!-- ===== Mouse ===== -->
                 <LinearLayout
@@ -518,16 +524,13 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- Save as a floating pill instead of a fixed full-width footer. -->
-        <Button
-            android:id="@+id/BTConfirm"
-            style="@style/ButtonPositive"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end|bottom"
-            android:layout_marginRight="@dimen/screen_horizontal_padding"
-            android:layout_marginBottom="10dp"
-            android:elevation="6dp"
-            android:text="@string/save_settings" />
-    </FrameLayout>
+        <!-- Separate from the scroll viewport; its insets never cover a row. -->
+        <LinearLayout android:id="@+id/SettingsActions"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="end" android:paddingHorizontal="@dimen/screen_horizontal_padding"
+            android:paddingTop="4dp" android:paddingBottom="6dp">
+            <Button android:id="@+id/BTConfirm" style="@style/ButtonPositive"
+                android:text="@string/save_settings" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

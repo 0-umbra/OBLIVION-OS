@@ -11,22 +11,17 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <com.google.android.material.navigation.NavigationView
-        android:id="@+id/NavigationView"
-        android:layout_width="304dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start"
-        android:paddingLeft="8dp"
-        android:paddingRight="8dp"
-        android:paddingBottom="8dp"
-        android:background="?attr/colorSecondarySurface"
-        app:headerLayout="@layout/main_menu_header"
-        app:itemBackground="@drawable/navigation_item_background"
-        app:itemHorizontalPadding="16dp"
-        app:itemIconPadding="18dp"
-        app:itemIconSize="24dp"
-        app:itemIconTint="?attr/colorPrimaryVariant"
-        app:itemTextAppearance="@style/NavigationItemText"
-        app:itemTextColor="?attr/colorPrimaryText"
-        app:menu="@menu/xserver_menu" />
+    <LinearLayout android:id="@+id/SessionDrawer"
+        android:layout_width="576dp" android:layout_height="match_parent"
+        android:layout_gravity="start" android:orientation="horizontal"
+        android:background="?attr/colorSecondarySurface" android:padding="8dp">
+
+        <com.google.android.material.navigation.NavigationView android:id="@+id/NavigationView"
+            style="@style/SessionActionPane" app:headerLayout="@layout/session_input_header"
+            app:menu="@menu/xserver_menu" />
+
+        <com.google.android.material.navigation.NavigationView android:id="@+id/SessionActions"
+            style="@style/SessionActionPane" app:headerLayout="@layout/session_workspace_header"
+            app:menu="@menu/xserver_session_menu" />
+    </LinearLayout>
 </androidx.drawerlayout.widget.DrawerLayout>

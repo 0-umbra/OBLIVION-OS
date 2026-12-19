@@ -16,9 +16,11 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 
 import androidx.annotation.NonNull;
@@ -53,6 +55,7 @@ import com.oblivion.os.core.GuestRuntimeLease;
 import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.GuestLaunchFormat;
 import com.oblivion.os.core.GeneralComponents;
 import com.oblivion.os.core.KeyValueSet;
 import com.oblivion.os.core.LocaleHelper;
@@ -60,11 +63,13 @@ import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.core.ProcessHelper;
 import com.oblivion.os.core.StringUtils;
 import com.oblivion.os.core.TarCompressorUtils;
+import com.oblivion.os.core.UnitUtils;
 import com.oblivion.os.core.Win32AppWorkarounds;
 import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.core.WineInstaller;
 import com.oblivion.os.core.WineRegistryEditor;
 import com.oblivion.os.core.WineStartMenuCreator;
+import com.oblivion.os.core.WineFileExplorer;
 import com.oblivion.os.core.WineThemeManager;
 import com.oblivion.os.core.WineUtils;
 import com.oblivion.os.core.diagnostics.DiagnosticLog;
@@ -146,6 +151,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
 
+    public static final String OPEN_GUEST_DOCUMENT = "open_guest_document";
+    private volatile String guestFileManager = WineFileExplorer.LEGACY_NAME;
+    private final java.util.concurrent.atomic.AtomicInteger explorerMaps = new java.util.concurrent.atomic.AtomicInteger();
+
     private static final String LOG_TAG = "OBLIVION-Startup";
     /** Time without a mapped window after which the preloader is failed instead of spinning forever. */
     private static final long STARTUP_WATCHDOG_TIMEOUT_MS = 120_000L;
@@ -198,13 +207,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         NavigationView navigationView = findViewById(R.id.NavigationView);
-        AppUtils.padForDisplayCutout(navigationView);
+        NavigationView sessionActions = findViewById(R.id.SessionActions);
+        LinearLayout sessionDrawer = findViewById(R.id.SessionDrawer);
+        AppUtils.padForDisplayCutout(sessionDrawer);
+        sessionDrawer.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            boolean sideBySide = right - left >= UnitUtils.dpToPx(488);
+            int orientation = sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+            if (sessionDrawer.getOrientation() == orientation) return;
+            sessionDrawer.setOrientation(orientation);
+            for (View pane : new View[]{navigationView, sessionActions}) {
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)pane.getLayoutParams();
+                params.width = sideBySide ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+                params.height = sideBySide ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+                pane.setLayoutParams(params);
+            }
+        });
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
-        Menu menu = navigationView.getMenu();
+        Menu menu = sessionActions.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
         menu.findItem(R.id.menu_item_file_explorer).setVisible(!isGenerateWineprefix());
         navigationView.setNavigationItemSelectedListener(this);
+        sessionActions.setNavigationItemSelectedListener(this);
 
         rootFS = RootFS.find(this);
         if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");
@@ -323,6 +347,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     window.attributes.setEnabled(false); // Only the shell backdrop, not guest app children.
                 }
 
+                if (isFileManagerWindow(window)) explorerMaps.incrementAndGet();
                 if (win32AppWorkarounds != null) win32AppWorkarounds.applyWindowWorkarounds(window);
                 changeFrameRatingVisibility(window, true);
             }
@@ -330,7 +355,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             @Override
             public void onUnmapWindow(Window window) {
                 if (session.isClosing()) return;
-                if ("wfm.exe".equalsIgnoreCase(window.getClassName())) {
+                if (isFileManagerWindow(window)) {
                     DiagnosticLog.event(XServerDisplayActivity.this, "SESSION", "File Explorer window unmapped; retaining container");
                 }
                 changeFrameRatingVisibility(window, false);
@@ -478,6 +503,26 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         else drawerLayout.closeDrawers();
     }
 
+    enum ContainerPhase {
+        STOPPED(R.string.workspace_stopped), STARTING(R.string.workspace_starting),
+        RUNNING(R.string.workspace_running), STOPPING(R.string.workspace_stopping);
+
+        final int label;
+        ContainerPhase(int label) { this.label = label; }
+    }
+
+    // UI-thread snapshots only. No launcher code acquires a lease or drives teardown.
+    static boolean hasContainerSession() { return sessionOwner != null; }
+
+    static ContainerPhase containerPhase(int id) {
+        XServerDisplayActivity owner = sessionOwner;
+        if (owner == null || owner.isGenerateWineprefix() || owner.getIntent().getIntExtra("container_id", 0) != id) {
+            return ContainerPhase.STOPPED;
+        }
+        if (owner.session.isClosing()) return ContainerPhase.STOPPING;
+        return owner.session.isStarting() ? ContainerPhase.STARTING : ContainerPhase.RUNNING;
+    }
+
     public static void onSessionTaskRemoved() {
         XServerDisplayActivity owner = sessionOwner;
         if (owner != null) owner.closeSession("task removed", true, null, Activity::finish);
@@ -551,8 +596,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 break;
             case R.id.menu_item_file_explorer:
                 drawerLayout.closeDrawers();
-                if (winHandler.isReady()) winHandler.exec("C:\\windows\\wfm.exe", null);
-                else AppUtils.showToast(this, R.string.container_bridge_unavailable);
+                openGuestFileManager();
                 break;
             case R.id.menu_item_legal_notices:
                 drawerLayout.closeDrawers();
@@ -563,6 +607,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 break;
         }
         return true;
+    }
+
+    private static boolean isFileManagerWindow(Window window) {
+        String cls = window.getClassName();
+        return WineFileExplorer.MANAGED_NAME.equalsIgnoreCase(cls)
+                || WineFileExplorer.LEGACY_NAME.equalsIgnoreCase(cls) || "WFM-MainWnd".equalsIgnoreCase(cls);
+    }
+
+    private void openGuestFileManager() {
+        if (!winHandler.isReady()) {
+            AppUtils.showToast(this, R.string.container_bridge_unavailable);
+            return;
+        }
+        int before = explorerMaps.get();
+        winHandler.exec("C:\\windows\\" + guestFileManager, null);
+        sessionUi.postDelayed(() -> {
+            if (!session.isClosing() && explorerMaps.get() == before) {
+                DiagnosticLog.event(this, "FILE EXPLORER", "Guest File Manager requested but no new window was observed");
+                AppUtils.showToast(this, R.string.file_manager_guest_open_failed);
+            }
+        }, 12000);
     }
 
     public SharedPreferences getPreferences() {
@@ -613,21 +678,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 }
                 break;
             case WAIT_FOR_WINE:
-                // A short-lived Windows client can finish before wineserver. Wait for the
-                // actual prefix, without restarting Wine or swallowing a nonzero launcher exit.
+                // A Windows client can fail or finish before wineserver. Only the
+                // Wine prefix is authoritative once a desktop/window has mapped.
                 sessionWorker.execute(() -> {
                     if (session.isClosing()) return;
                     try {
                         DiagnosticLog.event(this, "SESSION", "Launcher exited cleanly; observing wineserver for this prefix");
                         launcher.waitForWineSession(serverStatus -> sessionUi.post(() -> {
                             if (session.isClosing()) return;
-                            if (serverStatus != 0) AppUtils.showToast(this, getString(R.string.container_runtime_exit, serverStatus));
-                            else AppUtils.showToast(this, R.string.container_session_ended);
-                            closeSession("Wine session wait exitCode=" + serverStatus, false, null, Activity::finish);
+                            if (serverStatus != 0) {
+                                DiagnosticLog.event(this, "SESSION", "Wine wait failed, leaving the session available for explicit Exit");
+                                AppUtils.showToast(this, R.string.container_session_monitor_failed);
+                                return;
+                            }
+                            AppUtils.showToast(this, R.string.container_session_ended);
+                            closeSession("Wine prefix ended (launcher status=" + status + ")", false, null, Activity::finish);
                         }));
                     }
                     catch (IOException | RuntimeException e) {
-                        sessionUi.post(() -> failStartup("Wine session monitor", e));
+                        DiagnosticLog.exception(this, "SESSION", "Wine session monitor unavailable", e);
+                        sessionUi.post(() -> {
+                            if (!session.isClosing()) AppUtils.showToast(this, R.string.container_session_monitor_failed);
+                        });
                     }
                 });
                 break;
@@ -745,7 +817,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (launchWithDesktop()) WineUtils.enableDesktopShell(container);
-        WineStartMenuCreator.create(this, container);
+        WineFileExplorer.installBranding(this, container);
+        guestFileManager = WineFileExplorer.installManaged(this, container);
+        WineStartMenuCreator.create(this, container, guestFileManager);
         WineUtils.createDosdevicesSymlinks(container, true);
 
         String startupSelection = String.valueOf(container.getStartupSelection());
@@ -860,7 +934,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private boolean launchWithDesktop() {
-        return shortcut == null && !getIntent().hasExtra("exec_path");
+        return shortcut == null && (!getIntent().hasExtra("exec_path") || getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false));
     }
 
     private void setupUI() {
@@ -1246,6 +1320,33 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private String getWineStartCommand() {
         String cmdArgs = "";
+        String raw = getIntent().getStringExtra("exec_path");
+        String path = raw == null ? "" : WineUtils.unixToDOSPath(raw, container);
+        if (raw != null && !getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false) && shortcut == null) {
+            // Defense in depth for internal raw-path callers, and a recheck before direct dispatch.
+            File selected = new File(raw);
+            String extension = FileUtils.getExtension(selected.getName()).toLowerCase(java.util.Locale.ROOT);
+            GuestLaunchFormat format = GuestLaunchFormat.inspect(selected);
+            boolean direct = (format.kind == GuestLaunchFormat.Kind.PE && extension.equals("exe")) ||
+                    (format.kind == GuestLaunchFormat.Kind.DOCUMENT && (extension.equals("bat") || extension.equals("cmd")));
+            if (!format.blocksOpen(extension) && direct && isGuestOpenPath(path)) {
+                String command = "C:\\windows\\winhandler.exe /dir " + StringUtils.escapeDOSPath(FileUtils.getDirname(path))
+                        + " \"" + FileUtils.getName(path) + "\"";
+                if (overrideEnvVars != null && overrideEnvVars.has("EXTRA_EXEC_ARGS")) {
+                    command += " " + overrideEnvVars.get("EXTRA_EXEC_ARGS");
+                    overrideEnvVars.remove("EXTRA_EXEC_ARGS");
+                }
+                return command;
+            }
+        }
+        if (raw != null || getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false)) {
+            if (WineFileExplorer.MANAGED_NAME.equals(guestFileManager) && isGuestOpenPath(path)) {
+                return "C:\\windows\\winhandler.exe /dir C:\\windows \"" + guestFileManager
+                        + "\" --show-and-open \"" + path + "\"";
+            }
+            sessionUi.post(() -> AppUtils.showToast(this, R.string.file_manager_document_open_failed));
+            return "C:\\windows\\winhandler.exe /dir C:\\windows \"" + guestFileManager + "\"";
+        }
         String execPath = null;
         String execArgs = "";
 
@@ -1257,17 +1358,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 cmdArgs = "\""+shortcut.path+"\""+execArgs;
             }
             else execPath = shortcut.path;
-        }
-        else {
-            Intent intent = getIntent();
-            if (intent.hasExtra("exec_path")) {
-                execPath = WineUtils.unixToDOSPath(intent.getStringExtra("exec_path"), container);
-
-                if (execPath.endsWith(".lnk")) {
-                    cmdArgs = "\""+execPath+"\"";
-                    execPath = null;
-                }
-            }
         }
 
         if (execPath != null) {
@@ -1281,13 +1371,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             cmdArgs = "/dir "+StringUtils.escapeDOSPath(execDir)+" \""+filename+"\""+execArgs;
         }
 
-        if (cmdArgs.isEmpty()) cmdArgs = "/dir C:\\windows \"wfm.exe\"";
+        if (cmdArgs.isEmpty()) cmdArgs = "/dir C:\\windows \"" + guestFileManager + "\"";
 
         if (overrideEnvVars != null && overrideEnvVars.has("EXTRA_EXEC_ARGS")) {
             cmdArgs += " "+overrideEnvVars.get("EXTRA_EXEC_ARGS");
             overrideEnvVars.remove("EXTRA_EXEC_ARGS");
         }
         return "C:\\windows\\winhandler.exe "+cmdArgs;
+    }
+
+    private static boolean isGuestOpenPath(String path) {
+        return path.length() >= 4 && path.charAt(1) == ':' && path.indexOf('"') < 0
+                && path.chars().noneMatch(c -> c < 32);
     }
 
     public XServer getXServer() {

@@ -51,6 +51,10 @@ public class StorageInfoDialog extends ContentDialog {
             circularProgressIndicator.setProgress(progress, true);
         };
 
+        // Empty directory trees do not emit any size callbacks. Never leave
+        // a fresh container's size fields and gauge blank while scanning.
+        updateUI.run();
+
         File rootDir = container.getRootDir();
         final File driveCDir = new File(rootDir, ".wine/drive_c");
         final File containerCacheDir = new File(rootDir, ".cache");

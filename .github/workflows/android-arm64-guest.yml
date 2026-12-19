@@ -1,0 +1,146 @@
+name: File Manager About in ARM64 Android
+on:
+  push:
+    branches: ['arena/**']
+    paths:
+      - '.github/workflows/android-arm64-guest.yml'
+      - '.github/scripts/test_arm64_guest_about.py'
+      - '.github/scripts/review_arm64_guest_errors.py'
+      - '.github/scripts/test_arm64_wfm_touch.py'
+      - '.github/scripts/prepare_arm64_android.sh'
+      - 'guest/wfm/**'
+      - 'app/src/main/assets/file-explorer/**'
+      - 'app/src/main/java/com/oblivion/os/**'
+      - 'app/src/main/res/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - '.github/scripts/test_launcher_wallpaper.py'
+      - '.github/scripts/check_file_explorer_about.c'
+      - '.github/scripts/win_dialog_evidence.h'
+      - 'tools/capture_arm64_file_manager_about.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arm64-file-manager-about-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    uses: ./.github/workflows/android.yml
+  guest-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the disposable Windows About probe
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -DOBLIVION_ANDROID_GUEST \
+            .github/scripts/check_file_explorer_about.c -o "$RUNNER_TEMP/check-about.exe" -lgdi32
+          x86_64-w64-mingw32-gcc -O2 -DUNICODE -D_UNICODE -DWINVER=0x0600 -DOBLIVION_ANDROID_GUEST \
+            -Iguest/wfm/include guest/wfm/tests/test_file_ops.c guest/wfm/src/safe_ops.c \
+            guest/wfm/src/open_document.c guest/wfm/src/launch_format.c -o "$RUNNER_TEMP/test-file-ops.exe" -lshlwapi -lole32 -lgdi32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wfm-win32-probe
+          path: |
+            ${{ runner.temp }}/check-about.exe
+            ${{ runner.temp }}/test-file-ops.exe
+          if-no-files-found: error
+  launcher:
+    needs: apk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+      - name: Prepare the disposable native ARM64 Android host
+        run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Verify native launcher landscape, startup and wallpaper playback
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          adb install -g "$apk"
+          adb shell getprop ro.build.version.release | tee "$RUNNER_TEMP/arm64-evidence/android-version.txt"
+          python3 .github/scripts/test_launcher_wallpaper.py "$RUNNER_TEMP/arm64-evidence" --native-launcher
+      - name: Collect runtime diagnostics and stop disposable host
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 10 adb logcat -d -t 1200 > "$RUNNER_TEMP/arm64-evidence/launcher-logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launcher-native-arm64-evidence
+          path: ${{ runner.temp }}/arm64-evidence/
+  guest-touch:
+    needs: apk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+      - name: Prepare the disposable native ARM64 Android host
+        run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Touchscreen interactions with the real Windows File Manager
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          adb install -g "$apk"
+          set -o pipefail
+          python3 .github/scripts/test_arm64_wfm_touch.py "$RUNNER_TEMP/arm64-evidence" 2>&1 | tee "$RUNNER_TEMP/arm64-evidence/touch-run.log"
+      - name: Stop the disposable Android host
+        if: always()
+        run: docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: file-manager-android-arm64-touch
+          path: ${{ runner.temp }}/arm64-evidence/
+  guest-about:
+    needs: [apk, guest-probe]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: wfm-win32-probe
+          path: ${{ runner.temp }}/probe
+      - name: Prepare the disposable native ARM64 Android host
+        run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Launch the real Android container and verify its Windows dialog
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          adb install -g "$apk"
+          python3 .github/scripts/test_arm64_guest_about.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/probe/check-about.exe" "$RUNNER_TEMP/probe/test-file-ops.exe"
+      - name: Capture genuine Wine startup and in-session errors
+        run: python3 .github/scripts/review_arm64_guest_errors.py "$RUNNER_TEMP/arm64-evidence"
+      - name: Collect runtime diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          docker logs --tail 150 oblivion-android > "$RUNNER_TEMP/arm64-evidence/android-host.log" 2>&1 || true
+          if [ -n "${ANDROID_SERIAL:-}" ]; then
+            timeout 10 adb logcat -d -t 400 > "$RUNNER_TEMP/arm64-evidence/android-runtime.log" 2>&1 || true
+          fi
+          docker rm -f oblivion-android || true
+          manifest="$RUNNER_TEMP/arm64-evidence/file-manager-about-android-arm64.txt"
+          if test -f "$manifest"; then
+            printf '### Device and capture\n```text\n' >> "$GITHUB_STEP_SUMMARY"
+            cat "$manifest" >> "$GITHUB_STEP_SUMMARY"
+            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: file-manager-android-arm64-evidence
+          path: ${{ runner.temp }}/arm64-evidence/

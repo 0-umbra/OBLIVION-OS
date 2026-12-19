@@ -1,0 +1,531 @@
+[
+  {
+    "sample": "avc-480p24",
+    "expected": "original",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.25,
+        0.75,
+        1.2,
+        1.66
+      ]
+    },
+    "route": "original",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 854,
+      "height": 480,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "24/1",
+      "bit_rate": "31596",
+      "container_bit_rate": "35772",
+      "bytes": 8943
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 854,
+      "height": 480,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "24/1",
+      "bit_rate": "31596",
+      "container_bit_rate": "35772",
+      "bytes": 8943
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.62,
+        1.47,
+        2.11,
+        2.73
+      ]
+    }
+  },
+  {
+    "sample": "avc-1080p30",
+    "expected": "original",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "yellow",
+        "blue",
+        "yellow",
+        "blue"
+      ],
+      "capture_times_s": [
+        0.38,
+        0.92,
+        1.65,
+        2.78
+      ]
+    },
+    "route": "original",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1920,
+      "height": 1080,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "140520",
+      "container_bit_rate": "144888",
+      "bytes": 36222
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1920,
+      "height": 1080,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "140520",
+      "container_bit_rate": "144888",
+      "bytes": 36222
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.84,
+        1.79,
+        5.29,
+        6.75
+      ]
+    }
+  },
+  {
+    "sample": "avc-1080p60",
+    "expected": "prepared",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.49,
+        1.14,
+        2.19,
+        2.7
+      ]
+    },
+    "route": "prepared",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1920,
+      "height": 1080,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "60/1",
+      "bit_rate": "143396",
+      "container_bit_rate": "148720",
+      "bytes": 37180
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "93512",
+      "container_bit_rate": "106440",
+      "bytes": 26610
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.91,
+        1.81,
+        3.24,
+        4.73
+      ]
+    }
+  },
+  {
+    "sample": "avc-1440p30",
+    "expected": "optional",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.31,
+        0.83,
+        1.86,
+        2.37
+      ]
+    },
+    "route": "prepared",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 2560,
+      "height": 1440,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "243644",
+      "container_bit_rate": "248012",
+      "bytes": 62003
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "120585",
+      "container_bit_rate": "133732",
+      "bytes": 32876
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.76,
+        1.94,
+        4.14,
+        5.73
+      ]
+    }
+  },
+  {
+    "sample": "avc-4k30",
+    "expected": "optional",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "yellow",
+        "blue",
+        "yellow",
+        "blue"
+      ],
+      "capture_times_s": [
+        0.32,
+        0.86,
+        1.28,
+        1.89
+      ]
+    },
+    "route": "prepared",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 3840,
+      "height": 2160,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "540964",
+      "container_bit_rate": "545332",
+      "bytes": 136333
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "120585",
+      "container_bit_rate": "133732",
+      "bytes": 32876
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.96,
+        2.81,
+        5.05,
+        6.58
+      ]
+    }
+  },
+  {
+    "sample": "avc-480p90",
+    "expected": "optional",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "yellow",
+        "blue",
+        "yellow",
+        "blue"
+      ],
+      "capture_times_s": [
+        0.33,
+        0.79,
+        1.22,
+        1.74
+      ]
+    },
+    "route": "prepared",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 854,
+      "height": 480,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "90/1",
+      "bit_rate": "37400",
+      "container_bit_rate": "43688",
+      "bytes": 10922
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 854,
+      "height": 480,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "86004",
+      "container_bit_rate": "98932",
+      "bytes": 24733
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.73,
+        1.75,
+        3.0,
+        3.76
+      ]
+    }
+  },
+  {
+    "sample": "hevc-720p30",
+    "expected": "optional",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "yellow",
+        "blue",
+        "yellow",
+        "blue"
+      ],
+      "capture_times_s": [
+        0.33,
+        0.86,
+        1.28,
+        1.9
+      ]
+    },
+    "route": "original",
+    "source_metadata": {
+      "codec_name": "hevc",
+      "profile": "Main",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "23112",
+      "container_bit_rate": "39472",
+      "bytes": 9868
+    },
+    "applied_metadata": {
+      "codec_name": "hevc",
+      "profile": "Main",
+      "width": 1280,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "23112",
+      "container_bit_rate": "39472",
+      "bytes": 9868
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.51,
+        2.36,
+        3.03,
+        3.7
+      ]
+    }
+  },
+  {
+    "sample": "avc-rotated",
+    "expected": "optional",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.31,
+        0.81,
+        1.26,
+        1.8
+      ]
+    },
+    "route": "prepared",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 1440,
+      "height": 1080,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "60/1",
+      "bit_rate": "109608",
+      "side_data_list": [
+        {}
+      ],
+      "container_bit_rate": "114932",
+      "bytes": 28733
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 960,
+      "height": 720,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "30/1",
+      "bit_rate": "140956",
+      "side_data_list": [
+        {}
+      ],
+      "container_bit_rate": "153884",
+      "bytes": 38471
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.6,
+        1.78,
+        3.02,
+        4.58
+      ]
+    }
+  },
+  {
+    "sample": "avc-exactly-30s",
+    "expected": "original",
+    "import": "Preview this video to verify playback before applying.",
+    "preview": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.25,
+        0.68,
+        1.09,
+        1.53
+      ]
+    },
+    "route": "original",
+    "source_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 640,
+      "height": 480,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "24/1",
+      "bit_rate": "24577",
+      "container_bit_rate": "25574",
+      "bytes": 95903
+    },
+    "applied_metadata": {
+      "codec_name": "h264",
+      "profile": "Constrained Baseline",
+      "width": 640,
+      "height": 480,
+      "pix_fmt": "yuv420p",
+      "avg_frame_rate": "24/1",
+      "bit_rate": "24577",
+      "container_bit_rate": "25574",
+      "bytes": 95903
+    },
+    "home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.77,
+        1.76,
+        2.98,
+        3.55
+      ]
+    }
+  },
+  {
+    "sample": "avc-over-30s",
+    "expected": "duration limit",
+    "import": "Video wallpapers can be up to 30 seconds. Trim a copy in your video editor, then select the shorter clip. Your original was not changed.",
+    "previous_home": {
+      "displayed_phases": [
+        "blue",
+        "yellow",
+        "blue",
+        "yellow"
+      ],
+      "capture_times_s": [
+        0.51,
+        3.33,
+        3.94,
+        4.56
+      ]
+    }
+  }
+]

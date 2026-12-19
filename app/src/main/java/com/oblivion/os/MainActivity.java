@@ -65,9 +65,14 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            getSplashScreen().setOnExitAnimationListener(splash ->
+                    splash.animate().alpha(0f).setDuration(140).withEndAction(splash::remove).start());
+        }
         setContentView(R.layout.main_activity);
 
         wallpaperView = findViewById(R.id.WallpaperView);
+        wallpaperView.setHostActive(false);
         AppUtils.padForDisplayCutout(findViewById(R.id.LauncherChrome));
         wireNavRail(findViewById(R.id.NavRail));
         applyImmersiveMode();
@@ -102,10 +107,12 @@ public class MainActivity extends AppCompatActivity {
         super.onStart();
         preferences.registerOnSharedPreferenceChangeListener(wallpaperChanges);
         wallpaperView.refreshFromPrefs();
+        wallpaperView.setHostActive(true);
     }
 
     @Override
     protected void onStop() {
+        wallpaperView.setHostActive(false);
         preferences.unregisterOnSharedPreferenceChangeListener(wallpaperChanges);
         super.onStop();
     }
@@ -186,6 +193,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        updateEditorWidth(newConfig);
         if ((newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) && currentFragment instanceof BaseFileManagerFragment) {
             ((BaseFileManagerFragment)currentFragment).onOrientationChanged();
@@ -198,6 +206,7 @@ public class MainActivity extends AppCompatActivity {
         if (fragments.isStateSaved() || isFinishing()) return;
         if (destinationDialog != null) { destinationDialog.dismiss(); return; }
         if (currentFragment instanceof BaseFileManagerFragment && ((BaseFileManagerFragment<?>) currentFragment).onBackPressed()) return;
+        if (currentFragment instanceof ContainersFragment && ((ContainersFragment) currentFragment).dismissPicker()) return;
         if (fragments.popBackStackImmediate()) return;
         if (editInputControls) {
             setResult(RESULT_OK);
@@ -335,9 +344,16 @@ public class MainActivity extends AppCompatActivity {
         fragments.executePendingTransactions();
     }
 
+    private void updateEditorWidth(Configuration config) {
+        View rail = findViewById(R.id.LauncherNavRail);
+        if (rail != null) rail.setVisibility(currentFragment instanceof ContainerDetailFragment && config.screenWidthDp < 480
+                ? View.GONE : View.VISIBLE);
+    }
+
     private void syncChrome() {
         currentFragment = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
         if (currentFragment == null) return;
+        updateEditorWidth(getResources().getConfiguration());
         updateRailSelection(rootDestination);
         wallpaperView.setPlaybackAllowed(currentFragment instanceof ContainersFragment || currentFragment instanceof ShortcutsFragment);
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);

@@ -21,18 +21,23 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.preference.PreferenceManager;
 
 import com.oblivion.os.box64.Box64Preset;
 import com.oblivion.os.box64.Box64PresetManager;
+import com.google.android.material.tabs.TabLayout;
 import com.oblivion.os.container.Container;
 import com.oblivion.os.container.ContainerManager;
 import com.oblivion.os.container.Drive;
@@ -142,6 +147,8 @@ public class ContainerDetailFragment extends Fragment {
         if (view != null) {
             ImagePickerView picker = view.findViewById(R.id.IPVDesktopBackgroundImage);
             state.putBundle("guest_wallpaper_draft", picker.saveDraft());
+            TabLayout tabs = view.findViewById(R.id.TabLayout);
+            state.putInt("editor_tab", tabs.getSelectedTabPosition());
         }
     }
 
@@ -155,6 +162,27 @@ public class ContainerDetailFragment extends Fragment {
         final Context context = getContext();
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         final View view = inflater.inflate(R.layout.container_detail_fragment, root, false);
+        View actions = view.findViewById(R.id.ContainerEditorActions);
+        int leftPad = actions.getPaddingLeft(), rightPad = actions.getPaddingRight();
+        int topPad = actions.getPaddingTop(), bottomPad = actions.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(actions, (v, insets) -> {
+            // Keep buttons outside navigation/gesture edges even when bars are transient.
+            // LauncherChrome already applies display-cutout padding to the whole editor.
+            Insets nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars());
+            Insets gesture = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
+            Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(leftPad + Math.max(0, Math.max(nav.left, gesture.left) - cutout.left), topPad,
+                    rightPad + Math.max(0, Math.max(nav.right, gesture.right) - cutout.right),
+                    bottomPad + Math.max(0, Math.max(nav.bottom, gesture.bottom) - cutout.bottom));
+            return insets;
+        });
+        actions.post(() -> ViewCompat.requestApplyInsets(actions));
+        View header = view.findViewById(R.id.ContainerEditorHeader);
+        view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            // Compact split-screen windows still need room for the form and action dock.
+            int visibility = bottom - top < 220 * view.getResources().getDisplayMetrics().density ? View.GONE : View.VISIBLE;
+            if (header.getVisibility() != visibility) header.setVisibility(visibility);
+        });
         manager = new ContainerManager(context);
         container = containerId > 0 ? manager.getContainerById(containerId) : null;
 
@@ -223,19 +251,28 @@ public class ContainerDetailFragment extends Fragment {
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         createDrivesTab(view);
 
+        TabLayout tabs = view.findViewById(R.id.TabLayout);
+        ScrollView scroll = view.findViewById(R.id.ContainerEditorScroll);
         AppUtils.setupTabLayout(view, R.id.TabLayout, (tabResId) -> {
+            scroll.scrollTo(0, 0);
             if (tabResId == R.id.LLTabAdvanced) if ((byte)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
-        }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
+        }, R.id.LLTabEssentials, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
+        if (savedInstanceState != null) {
+            TabLayout.Tab tab = tabs.getTabAt(savedInstanceState.getInt("editor_tab"));
+            if (tab != null) tab.select();
+        }
         final View confirmButton = view.findViewById(R.id.BTConfirm);
         confirmButton.setOnClickListener((v) -> {
             String name = etName.getText().toString().trim();
             if (name.isEmpty()) {
+                tabs.getTabAt(0).select();
                 etName.setError(getString(R.string.container_name_required));
                 etName.requestFocus();
                 return;
             }
             if (!isScreenSizeValid(view)) {
+                tabs.getTabAt(0).select();
                 EditText width = view.findViewById(R.id.ETScreenWidth);
                 EditText height = view.findViewById(R.id.ETScreenHeight);
                 width.setError(getString(R.string.screen_size_invalid));

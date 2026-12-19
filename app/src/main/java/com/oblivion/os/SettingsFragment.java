@@ -86,8 +86,11 @@ public class SettingsFragment extends Fragment {
     public static final byte APP_THEME_DARK = 1;
     private Callback<Uri> selectWineFileCallback;
     private WallpaperView wallpaperPreview;
+    private java.util.concurrent.atomic.AtomicBoolean wallpaperImportCancelled;
+    private int wallpaperProgress = -2;
     private ContentDialog previewDialog;
     private Uri wallpaperUri;
+    private boolean videoNeedsPreview;
     private int wallpaperType;
     private int wallpaperDim;
     private int wallpaperBlur;
@@ -103,7 +106,8 @@ public class SettingsFragment extends Fragment {
             });
     private PreloaderDialog preloaderDialog;
     private SharedPreferences preferences;
-    private boolean midiDeviceCallbackRegistered = false;
+    private MidiManager midiManager;
+    private MidiManager.DeviceCallback midiDeviceCallback;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -148,14 +152,38 @@ public class SettingsFragment extends Fragment {
         }
     }
 
+    private void setPreviewHostActive(boolean active) {
+        if (previewDialog != null) {
+            WallpaperView view = previewDialog.findViewById(R.id.DialogWallpaperPreview);
+            if (view != null) view.setHostActive(active);
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        setPreviewHostActive(true);
+    }
+
+    @Override
+    public void onStop() {
+        setPreviewHostActive(false);
+        if (wallpaperImportCancelled != null) wallpaperImportCancelled.set(true);
+        super.onStop();
+    }
+
     @Override
     public void onDestroyView() {
         wallpaperOperation++;
+        if (wallpaperImportCancelled != null) wallpaperImportCancelled.set(true);
         wallpaperBusy = false;
         wallpaperSaving = false;
         wallpaperMessage = 0;
         if (isRemoving() || (getActivity() != null && getActivity().isFinishing())) discardWallpaperDraft(wallpaperUri);
         wallpaperPreview = null;
+        if (midiManager != null && midiDeviceCallback != null) midiManager.unregisterDeviceCallback(midiDeviceCallback);
+        midiManager = null;
+        midiDeviceCallback = null;
         selectWineFileCallback = null;
         if (previewDialog != null) previewDialog.dismiss();
         if (preloaderDialog != null) preloaderDialog.close();
@@ -166,6 +194,7 @@ public class SettingsFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.settings_fragment, container, false);
+        AppUtils.padForLauncherActions(view.findViewById(R.id.SettingsActions));
         final Context context = getContext();
         preferences = PreferenceManager.getDefaultSharedPreferences(context);
 
@@ -312,8 +341,10 @@ public class SettingsFragment extends Fragment {
             boolean restartApp = oldLCIndex != newLCIndex || oldAppThemeId != newAppThemeId;
 
             int midiInputDevicePosition = sMIDIInputDevice.getSelectedItemPosition();
-            editor.putString("midi_input_device", midiInputDevicePosition == 0 ? "none" :
-                                                 (midiInputDevicePosition == 1 ? "auto" : sMIDIInputDevice.getSelectedItem().toString()));
+            if (sMIDIInputDevice.isEnabled()) {
+                editor.putString("midi_input_device", midiInputDevicePosition == 0 ? "none" :
+                        (midiInputDevicePosition == 1 ? "auto" : sMIDIInputDevice.getSelectedItem().toString()));
+            }
 
             String logPath = etLogFile.getText().toString().trim();
             if (!logPath.equals(defaultLogPath) && !logPath.isEmpty()) {
@@ -388,6 +419,7 @@ public class SettingsFragment extends Fragment {
         }
         final Context app = context.getApplicationContext();
         final Uri currentDraft = wallpaperUri;
+        videoNeedsPreview = wallpaperType == HomeWallpaperStore.TYPE_VIDEO && WallpaperMedia.needsVideoPreview(app, currentDraft);
         WallpaperMedia.IMPORT.execute(() -> WallpaperMedia.pruneDrafts(app, currentDraft));
         final SeekBar sbWallpaperDim = view.findViewById(R.id.SBWallpaperDim);
         sbWallpaperDim.setValue(wallpaperDim);
@@ -416,6 +448,7 @@ public class SettingsFragment extends Fragment {
         view.findViewById(R.id.BTWallpaperReset).setOnClickListener(v -> {
             discardWallpaperDraft(wallpaperUri);
             wallpaperUri = null;
+            videoNeedsPreview = false;
             wallpaperType = HomeWallpaperStore.TYPE_DEFAULT;
             wallpaperDim = HomeWallpaperStore.DEFAULT_DIM;
             wallpaperBlur = HomeWallpaperStore.DEFAULT_BLUR;
@@ -668,23 +701,27 @@ public class SettingsFragment extends Fragment {
     }
 
     private void loadMIDIInputDeviceSpinner(final Spinner sMIDIInputDevice, final String selectedValue) {
-        Context context = getContext();
+        Context context = sMIDIInputDevice.getContext();
         MidiManager mm = (MidiManager)context.getSystemService(Context.MIDI_SERVICE);
-        MidiDeviceInfo[] infos = mm.getDevices();
+        MidiDeviceInfo[] infos = mm == null ? new MidiDeviceInfo[0] : mm.getDevices();
 
-        if (!midiDeviceCallbackRegistered) {
-            midiDeviceCallbackRegistered = true;
-            mm.registerDeviceCallback(new MidiManager.DeviceCallback() {
+        // Some Android images/devices do not expose the optional MIDI service.
+        // They can still use the rest of Settings without changing saved MIDI preferences.
+        sMIDIInputDevice.setEnabled(mm != null);
+        if (mm != null && midiDeviceCallback == null) {
+            midiManager = mm;
+            midiDeviceCallback = new MidiManager.DeviceCallback() {
                 @Override
                 public void onDeviceAdded(MidiDeviceInfo device) {
-                    loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
+                    if (midiDeviceCallback == this) loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
                 }
 
                 @Override
                 public void onDeviceRemoved(MidiDeviceInfo device) {
-                    loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
+                    if (midiDeviceCallback == this) loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
                 }
-            }, new Handler(Looper.getMainLooper()));
+            };
+            mm.registerDeviceCallback(midiDeviceCallback, new Handler(Looper.getMainLooper()));
         }
 
         ArrayList<String> items = new ArrayList<>();
@@ -747,12 +784,15 @@ public class SettingsFragment extends Fragment {
         TextView title = root.findViewById(R.id.TVSettingsSectionTitle);
         int[] titles = {R.string.mouse, R.string.settings_controllers, R.string.sound, R.string.system, R.string.advanced, R.string.wallpaper};
         title.setText(titles[index]);
-        View column = root.findViewById(R.id.SettingsColumn);
-        column.setPadding(column.getPaddingLeft(), column.getPaddingTop(), column.getPaddingRight(),
-                (int)com.oblivion.os.core.UnitUtils.dpToPx(index == 5 ? 8 : 64));
+        TextView summary = root.findViewById(R.id.TVSettingsSectionSummary);
+        int[] summaries = {R.string.cursor_settings_summary, R.string.controller_settings_summary,
+                R.string.sound_settings_summary, R.string.system_settings_summary, R.string.advanced_settings_summary,
+                R.string.wallpaper_settings_summary};
+        // Keep the wallpaper panel compact: the inline preview and actions already explain this section.
+        summary.setVisibility(index == 5 ? View.GONE : View.VISIBLE);
+        summary.setText(summaries[index]);
         // Wallpaper has its own explicit Apply action, separate from system settings.
-        View savePill = root.findViewById(R.id.BTConfirm);
-        if (savePill != null) savePill.setVisibility(sectionIds[index] == R.id.SectionWallpaper ? View.GONE : View.VISIBLE);
+        root.findViewById(R.id.SettingsActions).setVisibility(index == 5 ? View.GONE : View.VISIBLE);
         if (scroll != null) scroll.scrollTo(0, 0);
     }
 
@@ -774,10 +814,15 @@ public class SettingsFragment extends Fragment {
         TextView status = root.findViewById(R.id.TVWallpaperState);
         boolean changed = hasWallpaperChanges();
         status.setText(wallpaperBusy ? (wallpaperSaving ? R.string.wallpaper_saving : R.string.wallpaper_working)
-                : wallpaperMessage != 0 ? wallpaperMessage : changed ? R.string.wallpaper_ready
+                : wallpaperMessage != 0 ? wallpaperMessage : videoNeedsPreview ? R.string.wallpaper_video_verify_first
+                : changed ? R.string.wallpaper_ready
                 : wallpaperType == HomeWallpaperStore.TYPE_VIDEO ? R.string.wallpaper_video_active
                 : wallpaperType == HomeWallpaperStore.TYPE_IMAGE ? R.string.wallpaper_image_active : R.string.wallpaper_default_active);
-        root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && changed);
+        if (wallpaperBusy && !wallpaperSaving && wallpaperProgress >= -1) {
+            status.setText(wallpaperProgress < 0 ? getString(R.string.wallpaper_preparing)
+                    : getString(R.string.wallpaper_preparing_progress, wallpaperProgress));
+        }
+        root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && changed && !videoNeedsPreview);
         for (int control : new int[]{R.id.BTWallpaperImage, R.id.BTWallpaperVideo, R.id.BTWallpaperPreview,
                 R.id.BTWallpaperReset, R.id.SBWallpaperDim, R.id.SBWallpaperBlur}) {
             root.findViewById(control).setEnabled(!wallpaperBusy);
@@ -796,16 +841,31 @@ public class SettingsFragment extends Fragment {
         final Handler ui = new Handler(Looper.getMainLooper());
         final int operation = ++wallpaperOperation;
         wallpaperBusy = true;
+        wallpaperProgress = -2;
+        final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        wallpaperImportCancelled = cancelled;
         wallpaperMessage = 0;
         updateWallpaperControls(getView());
         WallpaperMedia.IMPORT.execute(() -> {
             Uri draft = null;
             int message = 0;
-            try { draft = WallpaperMedia.importDocument(app, uri, type); }
+            try {
+                draft = WallpaperMedia.importDocument(app, uri, type, new WallpaperMedia.ImportObserver() {
+                    @Override public boolean isCancelled() { return cancelled.get(); }
+                    @Override public void onProgress(int percent) {
+                        ui.post(() -> {
+                            if (operation != wallpaperOperation || cancelled.get()) return;
+                            wallpaperProgress = percent;
+                            updateWallpaperControls(getView());
+                        });
+                    }
+                });
+            }
             catch (IOException | RuntimeException | OutOfMemoryError e) {
                 message = WallpaperMedia.reportFailure(app, "Import", e);
             }
             final Uri selected = draft;
+            final boolean needsPreview = type == HomeWallpaperStore.TYPE_VIDEO && WallpaperMedia.needsVideoPreview(app, selected);
             final int failure = message;
             ui.post(() -> {
                 if (operation != wallpaperOperation || wallpaperPreview == null) {
@@ -813,9 +873,17 @@ public class SettingsFragment extends Fragment {
                     return;
                 }
                 wallpaperBusy = false;
+                wallpaperImportCancelled = null;
+                if (cancelled.get()) {
+                    discardWallpaperDraft(selected);
+                    wallpaperMessage = R.string.wallpaper_video_cancelled;
+                    updateWallpaperControls(getView());
+                    return;
+                }
                 if (selected != null) {
                     discardWallpaperDraft(wallpaperUri);
                     wallpaperUri = selected;
+                    videoNeedsPreview = needsPreview;
                     wallpaperType = type;
                 }
                 wallpaperMessage = failure;
@@ -832,12 +900,31 @@ public class SettingsFragment extends Fragment {
         dialog.findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
         WallpaperView preview = dialog.findViewById(R.id.DialogWallpaperPreview);
         TextView hint = dialog.findViewById(R.id.TVWallpaperPreviewHint);
+        final Uri shown = wallpaperUri;
+        final boolean validate = videoNeedsPreview;
         if (wallpaperType != HomeWallpaperStore.TYPE_VIDEO) hint.setVisibility(View.GONE);
-        else if (wallpaperBlur > 0) hint.setText(R.string.wallpaper_video_blurred);
-        else if (WallpaperMedia.isLowRam(requireContext())) hint.setText(R.string.wallpaper_video_low_memory);
+        else if (!validate && wallpaperBlur > 0 && android.os.Build.VERSION.SDK_INT < 31) hint.setText(R.string.wallpaper_video_blurred);
         else {
             hint.setText(R.string.wallpaper_video_loading);
-            preview.setVideoPreviewResult(playing -> hint.setText(playing ? R.string.wallpaper_video_hint : R.string.wallpaper_video_fallback));
+            preview.setVideoPreviewResult(playing -> {
+                hint.setText(playing ? R.string.wallpaper_video_hint : R.string.wallpaper_video_fallback);
+                if (validate && playing && videoNeedsPreview && java.util.Objects.equals(shown, wallpaperUri)) {
+                    Context app = requireContext().getApplicationContext();
+                    Handler ui = new Handler(Looper.getMainLooper());
+                    WallpaperMedia.IMPORT.execute(() -> {
+                        boolean verified = WallpaperMedia.confirmVideoPreview(app, shown);
+                        ui.post(() -> {
+                            if (wallpaperPreview == null || !java.util.Objects.equals(shown, wallpaperUri)) return;
+                            videoNeedsPreview = !verified;
+                            wallpaperMessage = verified ? 0 : R.string.wallpaper_storage_error;
+                            updateWallpaperControls(getView());
+                        });
+                    });
+                } else if (validate && !playing && videoNeedsPreview && java.util.Objects.equals(shown, wallpaperUri)) {
+                    wallpaperMessage = R.string.wallpaper_video_previous_kept;
+                    updateWallpaperControls(getView());
+                }
+            });
         }
         preview.setPosterFallbackListener(reason -> {
             hint.setVisibility(View.VISIBLE);
@@ -852,7 +939,7 @@ public class SettingsFragment extends Fragment {
     }
 
     private void applyWallpaper() {
-        if (wallpaperBusy || !hasWallpaperChanges()) return;
+        if (wallpaperBusy || !hasWallpaperChanges() || videoNeedsPreview) return;
         final Context app = requireContext().getApplicationContext();
         final Handler ui = new Handler(Looper.getMainLooper());
         final Uri uri = wallpaperUri;

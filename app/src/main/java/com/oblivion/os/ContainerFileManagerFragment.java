@@ -28,6 +28,7 @@ import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.contentdialog.FileInfoDialog;
 import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.GuestLaunchFormat;
 import com.oblivion.os.core.StringUtils;
 import com.oblivion.os.core.WineUtils;
 import com.oblivion.os.win32.MSIcon;
@@ -195,12 +196,23 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
     private void updateActionBarTitle() {
         AppCompatActivity activity = (AppCompatActivity)getActivity();
         ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
-        if (actionBar != null) actionBar.setTitle(folderStack.isEmpty() ? getHomeTitle() : getCurrentWorkingPath());
+        if (actionBar != null) {
+            actionBar.setTitle(getHomeTitle());
+            actionBar.setSubtitle(folderStack.isEmpty() ? (container == null ? null : container.getName()) : getCurrentWorkingPath());
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        AppCompatActivity activity = (AppCompatActivity)getActivity();
+        ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
+        if (actionBar != null) actionBar.setSubtitle(null);
+        super.onDestroyView();
     }
 
     @Override
     protected String getHomeTitle() {
-        return container != null ? container.getName() : getString(R.string.open_file_explorer);
+        return getString(R.string.file_manager);
     }
 
     private static class LoadIconTask {
@@ -325,6 +337,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             listItemMenu.inflate(R.menu.file_manager_popup_menu);
 
             Menu menu = listItemMenu.getMenu();
+            menu.add(0, R.id.container_file_open, 0, R.string.container_file_open);
             menu.findItem(R.id.menu_item_settings).setVisible(false);
             menu.findItem(R.id.menu_item_file_location).setVisible(false);
 
@@ -341,6 +354,9 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             listItemMenu.setOnMenuItemClickListener((menuItem) -> {
                 int itemId = menuItem.getItemId();
                 switch (itemId) {
+                    case R.id.container_file_open:
+                        openFile(file);
+                        break;
                     case R.id.menu_item_copy:
                     case R.id.menu_item_cut:
                         instantiateClipboard(file, itemId == R.id.menu_item_cut);
@@ -374,16 +390,62 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             boolean isFile = linkInfo != null ? !linkInfo.isDirectory : file.type == FileInfo.Type.FILE;
 
             if (isFile) {
-                Intent intent = new Intent(activity, XServerDisplayActivity.class);
-                intent.putExtra("container_id", container.id);
-                intent.putExtra("exec_path", file.path);
-                activity.startActivity(intent);
+                if (activity == null) return;
+                final String extension = FileUtils.getExtension(file.toFile().getName()).toLowerCase(java.util.Locale.ROOT);
+                FILE_PREFLIGHT.execute(() -> {
+                    GuestLaunchFormat format = GuestLaunchFormat.inspect(file.toFile());
+                    java.io.File linkTarget = format.kind == GuestLaunchFormat.Kind.LINK ? file.getLinkFile() : null;
+                    GuestLaunchFormat rejected = format.blocksOpen(extension) ? format : null;
+                    if (rejected == null && linkTarget != null && linkTarget.isFile()) {
+                        GuestLaunchFormat target = GuestLaunchFormat.inspect(linkTarget);
+                        if (target.blocksOpen(FileUtils.getExtension(linkTarget.getName()))) rejected = target;
+                    }
+                    final GuestLaunchFormat blocked = rejected;
+                    activity.runOnUiThread(() -> {
+                        if (getActivity() != activity || !isResumed() || activity.isFinishing()) return;
+                        if (blocked != null) {
+                            showLaunchWarning(activity, blocked);
+                            return;
+                        }
+                        Intent intent = new Intent(activity, XServerDisplayActivity.class);
+                        intent.putExtra("container_id", container.id);
+                        intent.putExtra("exec_path", file.path);
+                        // A renamed PE is dispatched by the checked Windows worker, not its file association.
+                        intent.putExtra(XServerDisplayActivity.OPEN_GUEST_DOCUMENT,
+                                !(format.kind == GuestLaunchFormat.Kind.PE && extension.equals("exe")) &&
+                                !extension.equals("bat") && !extension.equals("cmd"));
+                        activity.startActivity(intent);
+                    });
+                });
             }
             else {
                 folderStack.push(file);
                 refreshContent();
             }
         }
+    }
+
+    private static final java.util.concurrent.Executor FILE_PREFLIGHT =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private static void showLaunchWarning(Activity activity, GuestLaunchFormat format) {
+        String message;
+        switch (format.kind) {
+            case ELF:
+                message = activity.getString(R.string.container_launch_elf, format.architecture()); break;
+            case PE:
+                message = activity.getString(R.string.container_launch_pe, format.architecture()); break;
+            case ZIP: case XZ: case TAR: case GZIP:
+                String description = format.kind == GuestLaunchFormat.Kind.XZ ? "XZ (including .tar.xz)" : format.kind.name();
+                message = activity.getString(R.string.container_launch_archive, description); break;
+            default:
+                message = activity.getString(R.string.container_launch_unknown);
+        }
+        ContentDialog dialog = new ContentDialog(activity);
+        dialog.setTitle(activity.getString(R.string.container_launch_blocked));
+        dialog.setMessage(message);
+        dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        dialog.show();
     }
 
     public Object getIconForFile(FileInfo file) {

@@ -1,0 +1,48 @@
+name: Standalone wallpaper codec comparison on redroid
+on:
+  push:
+    branches: ['arena/**']
+    paths:
+      - '.github/workflows/wallpaper-codec-probe.yml'
+      - 'tools/wallpaper-codec-probe/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare-output:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Start a clean native ARM64 redroid instance
+        # Use the host-architecture ADB installed by the shared preparation script.
+        run: |
+          export PATH="/usr/bin:$PATH"
+          bash .github/scripts/prepare_arm64_android.sh
+      - name: Compare linear buffers and graphics ImageReader output
+        run: |
+          export PATH="/usr/bin:$PATH"
+          set +e
+          timeout 100 bash tools/wallpaper-codec-probe/run.sh .github/fixtures/wallpaper-compat/avc-480p24.mp4 c2.android.avc.decoder 2>&1 | tee "$RUNNER_TEMP/arm64-evidence/standalone-decoder.txt"
+          status=${PIPESTATUS[0]}
+          grep -E '^(linear |graphic |RESULT )' "$RUNNER_TEMP/arm64-evidence/standalone-decoder.txt" | while IFS= read -r line; do echo "::notice::${line//%/%25}"; done
+          exit "$status"
+      - name: Preserve evidence and dispose of the test host
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 10 /usr/bin/adb logcat -d -t 1000 > "$RUNNER_TEMP/arm64-evidence/probe-logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: redroid-wallpaper-codec-comparison
+          path: ${{ runner.temp }}/arm64-evidence/

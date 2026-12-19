@@ -1,51 +1,80 @@
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.oblivion.os.widget.WorkspaceHomeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="match_parent">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="16dp"
-        android:paddingTop="5dp" android:paddingBottom="14dp" android:clipToPadding="false">
-        <LinearLayout android:id="@+id/ContainerListPanel" android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="6" android:orientation="vertical" android:clipToPadding="false">
-            <TextView android:id="@+id/TVContainerListHeading" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:paddingStart="3dp" android:paddingBottom="8dp"
-                android:text="@string/windows_workspace_label" android:letterSpacing="0.14" android:textSize="10sp"
-                android:fontFamily="sans-serif-medium" android:textColor="@color/oblivion_moon" />
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/RecyclerView"
-                android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-                android:clipToPadding="false" android:paddingBottom="5dp" android:scrollbars="vertical" />
-        </LinearLayout>
-        <LinearLayout android:id="@+id/SelectedPanel" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="5" android:layout_gravity="bottom" android:layout_marginStart="14dp"
-            android:orientation="vertical" android:padding="12dp" android:elevation="6dp"
-            android:background="@drawable/home_scrim_card">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/selected_container_label" android:textSize="10sp" android:letterSpacing="0.13"
-                android:fontFamily="sans-serif-medium" android:textColor="?attr/colorSecondaryText" />
+    android:id="@+id/WorkspaceViewport" android:layout_width="match_parent" android:layout_height="match_parent">
+    <View android:id="@+id/WorkspacePickerScrim" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:visibility="gone" android:importantForAccessibility="no" />
+    <!-- The bounded picker moves with the launcher controls. -->
+    <LinearLayout android:id="@+id/WorkspaceDockColumn" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_gravity="end" android:gravity="bottom"
+        android:paddingHorizontal="12dp" android:paddingBottom="10dp" android:orientation="vertical">
+        <com.oblivion.os.widget.WorkspacePickerPanel android:id="@+id/ContainerListPanel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView android:id="@+id/TVSelectedName" android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:textSize="21sp" android:fontFamily="sans-serif-medium"
-                    android:textColor="?attr/colorPrimaryText" android:maxLines="1" android:ellipsize="end" />
-                <ImageButton android:id="@+id/BTSelectedEdit" android:layout_width="48dp" android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp"
-                    android:scaleType="fitCenter" android:src="@drawable/icon_edit" app:tint="?attr/colorPrimaryText"
-                    android:contentDescription="@string/edit" />
+                android:layout_gravity="bottom" android:layout_marginBottom="8dp"
+                android:background="@drawable/workspace_glass" android:orientation="vertical"
+                android:padding="7dp" android:elevation="3dp">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:paddingHorizontal="8dp" android:paddingVertical="5dp"
+                    android:text="@string/choose_workspace" android:textColor="@color/oblivion_moon"
+                    android:fontFamily="sans-serif-medium" android:textSize="12sp" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/RecyclerView"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:clipToPadding="false" android:scrollbars="vertical" />
             </LinearLayout>
-            <TextView android:id="@+id/TVSelectedInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textSize="12sp" android:textColor="?attr/colorSecondaryText" android:maxLines="2" />
-            <TextView android:id="@+id/TVSelectedState" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:textSize="11sp" android:textColor="?attr/colorSuccess"
-                android:background="@drawable/status_badge" android:fontFamily="sans-serif-medium" />
-            <Button android:id="@+id/BTSelectedLaunch" style="@style/ButtonPositive"
-                android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="10dp"
-                android:text="@string/start_container" />
+        </com.oblivion.os.widget.WorkspacePickerPanel>
+        <LinearLayout android:id="@+id/SelectedPanel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <ImageButton android:id="@+id/BTMoveWorkspace" style="@style/BaseImageButton"
+                android:layout_gravity="center_horizontal" android:layout_marginBottom="4dp"
+                android:src="@drawable/icon_move" android:background="@drawable/workspace_glass"
+                android:foreground="?attr/selectableItemBackground" android:tint="@color/oblivion_moon"
+                android:contentDescription="@string/move_workspace" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:id="@+id/BTWorkspacePicker" android:layout_width="0dp"
+                    android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="56dp"
+                    android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="10dp"
+                    android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
+                    android:clickable="true" android:focusable="true">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                        android:src="@drawable/icon_container" app:tint="@color/oblivion_moon"
+                        android:importantForAccessibility="no" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="9dp" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:id="@+id/TVSelectedName" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:textSize="15sp" android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/oblivion_moon" android:maxLines="1" android:ellipsize="end" />
+                        <TextView android:id="@+id/TVSelectedInfo" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#DFEDF2FF"
+                            android:maxLines="1" android:ellipsize="end" />
+                    </LinearLayout>
+                    <ImageView android:id="@+id/IVWorkspaceChevron" android:layout_width="18dp" android:layout_height="18dp"
+                        android:src="@drawable/ic_chevron_down" app:tint="@color/oblivion_moon"
+                        android:importantForAccessibility="no" />
+                </LinearLayout>
+                <ImageButton android:id="@+id/BTSelectedEdit" style="@style/BaseImageButton"
+                    android:layout_marginStart="4dp" android:src="@drawable/icon_settings"
+                    android:background="@drawable/workspace_glass" android:foreground="?attr/selectableItemBackground"
+                    app:tint="@color/oblivion_moon" android:contentDescription="@string/edit" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/TVSelectedState" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:paddingHorizontal="9dp" android:paddingVertical="6dp"
+                    android:textSize="11sp" android:maxLines="2" android:textColor="@color/oblivion_moon"
+                    android:background="@drawable/workspace_glass" android:accessibilityLiveRegion="polite" />
+                <Button android:id="@+id/BTSelectedLaunch" style="@style/WorkspaceLaunchButton"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:minHeight="48dp" android:minWidth="0dp" android:maxLines="2"
+                    android:layout_marginStart="6dp" android:text="@string/start_container" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
     <ScrollView android:id="@+id/EmptyState" android:layout_width="match_parent" android:layout_height="match_parent"
         android:fillViewport="true" android:visibility="gone">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="end|bottom" android:orientation="vertical" android:padding="16dp" android:clipToPadding="false">
-            <LinearLayout android:layout_width="360dp" android:layout_height="wrap_content"
+            <LinearLayout android:id="@+id/EmptyWorkspaceCard" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/home_scrim_card" android:padding="16dp" android:elevation="6dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
@@ -69,4 +98,4 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
-</FrameLayout>
+</com.oblivion.os.widget.WorkspaceHomeLayout>

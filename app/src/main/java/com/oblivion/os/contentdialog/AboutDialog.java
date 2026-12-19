@@ -3,9 +3,12 @@ package com.oblivion.os.contentdialog;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.LayoutInflater;
 import android.widget.TextView;
 
 import com.oblivion.os.R;
+import com.oblivion.os.core.UnitUtils;
 
 /**
  * About OBLIVION OS: product identity (emblem, name, container platform
@@ -18,9 +21,19 @@ public class AboutDialog extends ContentDialog {
     private LegalNoticesDialog legalNotices;
     public AboutDialog(Context context) {
         super(context, R.layout.about_dialog);
-        setTitle(R.string.about);
+        setTitle(R.string.about_product_title);
         enableBackButton();
-        findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
+        // Recover 20dp of vertical space for the second footer line without
+        // shrinking the link, license target, header controls, or safe insets.
+        View panel = getContentView();
+        int vertical = Math.round(UnitUtils.dpToPx(10));
+        panel.setPadding(panel.getPaddingLeft(), vertical, panel.getPaddingRight(), vertical);
+        // The shared shell reserves the footer before measuring the scroll body.
+        findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        findViewById(R.id.BTConfirm).setVisibility(View.GONE);
+        ViewGroup actions = findViewById(R.id.LLBottomBarPanel);
+        actions.setVisibility(View.VISIBLE);
+        LayoutInflater.from(context).inflate(R.layout.about_licenses_action, actions, true);
 
         try {
             final PackageInfo pInfo = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
