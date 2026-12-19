@@ -36,25 +36,36 @@ def prepare(proc, probe_apk):
     report_ready(proc, b"ready")
     event, major, minor = wait_for("host kernel node for the exact virtual gamepad name", kernel_node, 15)
     print(f"::notice::Linux uinput created {NAME} as {event} ({major}:{minor})", flush=True)
-    root = Path(os.environ["RUNNER_TEMP"]) / "pr9-review-input"
-    root.mkdir()
-    node = str(root / event)
-    subprocess.run(["sudo", "mknod", "-m", "660", node, "c", major, minor], check=True)
-    subprocess.run(["sudo", "chown", "0:1004", node], check=True)
-    env = dict(os.environ, OBLIVION_REVIEW_INPUT_DIR=str(root), ANDROID_SERIAL="127.0.0.1:5555")
+    env = dict(os.environ, ANDROID_SERIAL="127.0.0.1:5555")
     os.environ["ANDROID_SERIAL"] = env["ANDROID_SERIAL"]
     subprocess.run(["bash", ".github/scripts/prepare_arm64_android.sh"], check=True, env=env)
     remote = "/dev/input/" + event
+    # redroid does not create host uinput nodes at the Android EventHub path.
+    # Capture the pre-publication state, including the actual reader service
+    # credentials. Root getevent can read nodes that EventHub cannot open.
+    discovery = adb("shell", "ls -ldZ /dev/input /dev/event* /dev/input/event* 2>&1; "
+                    "getenforce; p=$(pidof system_server); "
+                    "if [ -n \"$p\" ]; then grep -E '^(Uid|Gid|Groups):' /proc/$p/status; "
+                    "cat /proc/$p/attr/current; fi; true")
+    (OUT / "virtual-android-before.txt").write_bytes(discovery)
+    (OUT / "virtual-android-before-input.txt").write_bytes(adb("shell", "dumpsys", "input"))
+    (OUT / "virtual-android-ueventd.txt").write_bytes(adb("shell", "cat /system/etc/ueventd.rc"))
     if adb("shell", f"test -c {remote} && echo present || echo absent").strip() == b"absent":
-        # Android init can recreate /dev after Docker sets up its mounts. In
-        # that case publish only our fixture's known kernel node as root.
+        # Publish only this fixture's node. On this disposable permissive image
+        # stage ownership/mode before EventHub sees its IN_CREATE notification.
+        # Renaming an already published node does not emit IN_CREATE, and a
+        # chown after mknod can race EventHub's initial O_RDWR open.
+        enforcement = adb("shell", "getenforce").strip()
+        assert enforcement in (b"Permissive", b"Disabled"), "Use standard HID discovery on enforcing Android"
         adb("shell", "mkdir", "-p", "/dev/input")
-        adb("shell", "mknod", "-m", "660", remote, "c", major, minor)
-        adb("shell", "chown", "0:1004", remote)
-        adb("shell", "restorecon", remote)
-        adb("shell", "mv", remote, remote + ".pr9")
-        adb("shell", "mv", remote + ".pr9", remote)
-        print(f"::notice::Republished the exact kernel fixture node as {remote}", flush=True)
+        stage = "/dev/pr9-review-" + event
+        adb("shell", "mknod", "-m", "660", stage, "c", major, minor)
+        try:
+            adb("shell", "chown", "0:1004", stage)
+            adb("shell", "ln", stage, remote)
+        finally:
+            adb("shell", "rm", stage)
+        print(f"::notice::Published mode 0660 root:input fixture as {remote} with one create notification", flush=True)
     (OUT / "virtual-android-input-nodes.txt").write_bytes(adb("shell", "ls", "-lZ", "/dev/input"))
     try:
         caps = adb("shell", "getevent", "-lp", remote)
@@ -68,9 +79,20 @@ def prepare(proc, probe_apk):
         found = adb("shell", "dumpsys", "input")
         (OUT / "virtual-android-input-reader.txt").write_bytes(found)
         reader = found.partition(b"Input Reader State:")[2].partition(b"Input Dispatcher State:")[0]
-        return found if NAME.encode() in reader else None
-    wait_for("Android InputReader/Dispatcher enumeration of the bound gamepad", device, 35)
-    print("::notice::Android enumerated the exact virtual gamepad", flush=True)
+        return reader if NAME.encode() in reader else None
+    try:
+        reader = wait_for("Android InputReader enumeration of the known kernel gamepad", device, 35)
+        print("::notice::Android InputReader enumerated the named gamepad", flush=True)
+        section = reader[reader.index(NAME.encode()):].split(b"\n  Device ", 1)[0]
+        for row in section.decode(errors="replace").splitlines():
+            if "Sources:" in row or "Mapper" in row or "X:" in row or "Y:" in row:
+                print(f"::notice::InputReader: {row.strip()}", flush=True)
+    finally:
+        logs = adb("shell", "logcat", "-d", "-s", "EventHub", "InputReader", "InputDispatcher", "ueventd")
+        (OUT / "virtual-android-discovery-log.txt").write_bytes(logs)
+        for row in logs.decode(errors="replace").splitlines():
+            if remote in row or NAME in row:
+                print(f"::notice::{row}", flush=True)
     adb("install", "-g", probe_apk)
     return remote
 
@@ -103,8 +125,12 @@ def probe(proc, path, remote):
                 proc.stdin.flush()
                 report_ready(proc, f"sent {key}".encode())
                 mark("PASS " + expected)
+            (OUT / "android-gamepad-dispatch.txt").write_bytes(adb("shell", "dumpsys", "input"))
             result = mark("PASS COMPLETE")
             print(result, flush=True)
+            for line in result.splitlines():
+                if line.startswith("PASS "):
+                    print(f"::notice::Guest XInput {line}", flush=True)
             screenshot("windows-gamepad-complete.png")
         finally:
             capture.terminate()

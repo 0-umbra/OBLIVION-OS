@@ -13,13 +13,7 @@ docker pull --platform linux/arm64 "$image"
 image_id=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
 echo "::notice::Native ARM64 Android image: $image_id"
 printf 'Android image: %s\nHost architecture: %s\n' "$image_id" "$(uname -m)" | tee "$RUNNER_TEMP/arm64-evidence/host.txt"
-input_mount=()
-if [ -n "${OBLIVION_REVIEW_INPUT_DIR:-}" ]; then
-  test "$OBLIVION_REVIEW_INPUT_DIR" = "$RUNNER_TEMP/pr9-review-input"
-  test -d "$OBLIVION_REVIEW_INPUT_DIR"
-  input_mount=(--mount "type=bind,src=$OBLIVION_REVIEW_INPUT_DIR,dst=/dev/input")
-fi
-docker run -d --name oblivion-android --privileged --platform linux/arm64 "${input_mount[@]}" \
+docker run -d --name oblivion-android --privileged --platform linux/arm64 \
   -p 127.0.0.1:5555:5555 "$image_id" androidboot.use_memfd=1 \
   androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=240 \
   androidboot.redroid_gpu_mode=guest
