@@ -50,7 +50,7 @@
 #define IDC_STATIC -1
 #endif
 
-#define APP_NAME L"Winlator File Manager"
+#define APP_NAME L"OBLIVION OS File Manager"
 #define APP_VERSION L"1.5"
 #define APP_DEV_NAME L"BrunoSX"
 

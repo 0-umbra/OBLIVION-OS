@@ -333,7 +333,7 @@ public final class WallpaperMedia {
                 if (Build.VERSION.SDK_INT < 27) throw new MediaFailure(R.string.wallpaper_video_android_version);
                 WallpaperTrace.device(context);
                 WallpaperTrace.event(context, "import", "copying source to private storage");
-                long bytes = copyDocument(context, picked, asset, MAX_VIDEO_BYTES, R.string.wallpaper_size_error);
+                long bytes = copyDocument(context, picked, asset, MAX_VIDEO_BYTES, R.string.wallpaper_size_error, observer);
                 WallpaperTrace.event(context, "import copied", "bytes=" + bytes + " container=" + containerSignature(asset));
                 if (bytes == 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
                 MediaFormat format = readVideoFormat(context, null, asset);
@@ -399,7 +399,7 @@ public final class WallpaperMedia {
             else {
                 // Preserve the encoded original (including orientation) and render from the
                 // private copy. Never bake a phone-sized JPEG into the saved wallpaper.
-                copyDocument(context, picked, asset, MAX_IMAGE_BYTES, R.string.wallpaper_image_size_error);
+                copyDocument(context, picked, asset, MAX_IMAGE_BYTES, R.string.wallpaper_image_size_error, observer);
                 Uri local = Uri.fromParts(ASSET_SCHEME, asset.getName(), null);
                 try { decodeImage(context, local, LOW_MEMORY_IMAGE_EDGE).recycle(); }
                 catch (FileNotFoundException | MediaFailure e) { throw e; }
@@ -418,9 +418,9 @@ public final class WallpaperMedia {
         }
     }
 
-    private static long copyDocument(Context context, Uri picked, File asset, long limit, int sizeError) throws IOException {
+    private static long copyDocument(Context context, Uri picked, File asset, long limit, int sizeError, ImportObserver observer) throws IOException {
         try (InputStream source = openDocument(context, picked); FileOutputStream out = new FileOutputStream(asset)) {
-            long bytes = WallpaperCopy.copy(source, out, limit);
+            long bytes = WallpaperCopy.copy(source, out, limit, observer::isCancelled);
             out.getFD().sync();
             return bytes;
         }

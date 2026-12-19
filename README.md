@@ -1,10 +1,10 @@
 # OBLIVION OS
 
-**A Windows compatibility workspace for Android.**
+**A Windows compatibility workspace for Android, by 0_umbra.**
 
 ![OBLIVION OS Horizon Crest](assets/oblivion/banner.png)
 
-OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_64 applications with Wine and Box86/Box64. It is a distinct product experience built from the open-source [Winlator](https://github.com/brunodev85/winlator) project (LGPL-2.1). The Android interface, identity, and default wallpaper are designed for OBLIVION OS; the underlying Wine, Box64, graphics, audio, container-format, and compatibility stack remains intentionally compatible with upstream.
+OBLIVION OS is an ARM64-only Android application that lets you run Windows x86_64 applications with Wine and Box86/Box64. Upstream provenance and license notices are listed under Credits. The Android interface, identity, and default wallpaper are designed for OBLIVION OS; the underlying Wine, Box64, graphics, audio, container-format, and compatibility stack remains intentionally compatible with upstream.
 
 ## Features
 
@@ -29,7 +29,7 @@ OBLIVION OS is a completely separate Android application from the upstream Winla
 
 ## Honest status
 
-Target device: Motorola Moto E13 / Android 13 / Unisoc T606 / Mali-G57 MP1 / 8 GB RAM. **No Windows game is guaranteed to run on this hardware.** GPU driver support, performance, memory usage, thermal behaviour and battery impact must be measured on the target device. Turnip (Adreno) will not help on Mali. Stability, low memory usage and compatibility on the Moto E13 are prioritised over visual effects.
+Target device: Motorola Moto E13 / Android 13 / Unisoc T606 / Mali-G57 MP1 (RAM varies by SKU; confirm the actual device). **No Windows game is guaranteed to run on this hardware.** GPU driver support, performance, memory usage, thermal behaviour and battery impact must be measured on the target device. Turnip (Adreno) will not help on Mali. Stability, low memory usage and compatibility on the Moto E13 are prioritised over visual effects.
 
 ## Build
 
@@ -73,7 +73,7 @@ Do not merge or rewrite the vendored app blindly. To update the app, re-sync it 
 
 ## Credits and third-party apps
 
-This project is a rebranded distribution of [Winlator](https://github.com/brunodev85/winlator), © their authors, distributed under the LGPL-2.1-or-later (see `LICENSE`).
+OBLIVION OS is based on [Winlator](https://github.com/brunodev85/winlator), © their authors, distributed under the LGPL-2.1-or-later (see `LICENSE`).
 
 Credits: GLIBC Patches by Termux Pacman · Wine (winehq.org) · Box86/Box64 by ptitSeb · Mesa (Turnip/Zink/VirGL) · DXVK · VKD3D · CNC DDraw · Gladio · Vortek
 

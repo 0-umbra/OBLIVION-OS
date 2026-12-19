@@ -19,3 +19,5 @@ The four `oblivion-*.mp4` files are encodes of the same two-second color pattern
 | `high10-360p24` | 640×360 | 24 | yuv420p10le | high10 / 3.0 |
 
 `launcher-wallpaper-native.webm` is a 640×360 VP8 derivative at the original 12 fps. The invalid MP4 is generated in the test; no package includes any copyrighted test footage.
+
+`wallpaper-compat/` contains the outputs of `generate_wallpaper_compat.py` (FFmpeg 7, libx264 and libx265). The synthetic patterns alternate blue/yellow every half second. The files cover 480p/24, 720p HEVC/30, 1080p/30 and /60, 1440p/30, 4K/30, 480p/90, 90° orientation metadata on a 4:3 source, and exactly 30 vs 31 seconds. MP4s are disposable tests, not compatibility promises. Baseline/Main/High/High 10, deliberately corrupt MP4 and missing-stream JVM coverage are separate.

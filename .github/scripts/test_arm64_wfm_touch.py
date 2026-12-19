@@ -99,14 +99,14 @@ def folder(name):
     double_tap(point)
 
 
-def enter_fixture():
+def enter_fixture(folder_name="Source"):
     # OCR of short drive labels depends on device DPI and often mistakes the
     # drive icon plus C: for letters. Drive the normal address edit instead.
     _, top = locate("Name")
     crumb = locate("Computer", label="computer-address", last=True,
                    region=lambda p: 0 < top - p[1] < 55)
     tap((crumb[0] + 100, crumb[1]))
-    adb("shell", "input", "text", r"'C:\TouchFixture\Source'")
+    adb("shell", "input", "text", f"'C:\\TouchFixture\\{folder_name}'")
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
 
 
@@ -168,8 +168,11 @@ ELF_FIXTURE = bytes([127, 69, 76, 70, 2, 1, 1] + [0] * 11 + [62, 0] + [0] * 44)
 
 
 def safe_open_checks(directory):
+    # Return to the same unambiguous Computer address bar used by the Source regression.
     back_to(LABEL)
-    folder("LaunchCheck")
+    back_to("C-drive")
+    back_to("Computer")
+    enter_fixture("LaunchCheck")
     # Both entry points exercise the same on-screen File Manager in the same running guest.
     for route in ("double-tap", "context-open"):
         row = locate("LinuxProof.exe", label="elf-row-" + route)

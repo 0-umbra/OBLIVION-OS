@@ -18,7 +18,8 @@ import java.security.NoSuchAlgorithmException;
 public final class WineFileExplorer {
     public static final String MANAGED_NAME = "oblivion-wfm.exe";
     public static final String LEGACY_NAME = "wfm.exe";
-    private static final String MANAGED_SHA = "ed4bd84849c40c12b44f7d936f340c4d69450652b3542b0427d8f1cb7d1ef50e";
+    private static final String MANAGED_SHA = "3ec28650bab9f368030ba62d761426570b31bc5f4e2b61024bedebf69da17515";
+    private static final String PREVIOUS_PREFLIGHT_SHA = "ed4bd84849c40c12b44f7d936f340c4d69450652b3542b0427d8f1cb7d1ef50e";
     private static final String INITIAL_PREFLIGHT_SHA = "7c012b040466a71f8061f8563d105b18c933e614312b89562aa72c90abeb3f2f";
     private static final String FIRST_MANAGED_SHA = "bce8c5b595ce7b4f69fced87bda0b50dda339ac34364831372e4a6c2810cb5be";
     private static final String PREVIOUS_MANAGED_SHA = "96bd48a47b705acabb1c035271767982e688cbd9c3e2d7d8a5f0f08ea144e352";
@@ -89,7 +90,7 @@ public final class WineFileExplorer {
     }
 
     private static boolean knownManagedBuild(String sha) {
-        return INITIAL_PREFLIGHT_SHA.equals(sha) || FIRST_MANAGED_SHA.equals(sha) || PREVIOUS_MANAGED_SHA.equals(sha);
+        return PREVIOUS_PREFLIGHT_SHA.equals(sha) || INITIAL_PREFLIGHT_SHA.equals(sha) || FIRST_MANAGED_SHA.equals(sha) || PREVIOUS_MANAGED_SHA.equals(sha);
     }
 
     private static String sha256(File file) throws IOException {

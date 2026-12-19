@@ -314,7 +314,7 @@ def verify_android_about():
     dialog = wait_for(lambda tree: tree if node(tree, "BTOpenLicenses") is not None else None, "About OBLIVION OS")
     texts = [n.get("text", "") for n in dialog.iter("node")]
     for text in ("About OBLIVION OS", "OBLIVION OS", "A focused Android workspace for running compatible Windows software.",
-                 "https://github.com/0-umbra/OBLIVION-OS"):
+                 "https://github.com/0-umbra/OBLIVION-OS", "Developed by 0_umbra"):
         assert text in texts, texts
     assert node(dialog, "TVAppVersion").get("text"), texts
     assert not any("winlator" in t.lower() for t in texts), texts
@@ -596,6 +596,7 @@ def test(files):
     print("Missing private video and default reset passed", flush=True)
     verify_android_about()
     profile_matrix()
+    compatibility_matrix()
 
 
 def media_trace():
@@ -687,6 +688,64 @@ def profile_matrix():
     print("::warning::Android 13 profile matrix result: " + summary, flush=True)
 
 
+def staged_files():
+    return set(adb("exec-out", "run-as", PKG, "ls", "-1", "files/launcher-wallpapers").decode().splitlines())
+
+
+def compatibility_matrix():
+    # A decoder may legitimately reject optional hardware-specific cases. A
+    # regression cannot pass the matrix without exercising an actual export.
+    cases = (
+        ("avc-480p24", "original"), ("avc-1080p30", "original"),
+        ("avc-1080p60", "prepared"), ("avc-1440p30", "optional"),
+        ("avc-4k30", "optional"), ("avc-480p90", "optional"),
+        ("hevc-720p30", "optional"), ("avc-rotated", "optional"),
+        ("avc-exactly-30s", "original"), ("avc-over-30s", "duration limit"),
+    )
+    report = []
+    for name, expected in cases:
+        source = FIXTURES / "wallpaper-compat" / (name + ".mp4")
+        original = source.read_bytes()
+        remote = f"/sdcard/Download/{source.name}"
+        before = preferences().get("home_wallpaper_uri")
+        before_files = staged_files()
+        result = {"sample": name, "expected": expected}
+        report.append(result)
+        try:
+            publish_fixture(source, source.name)
+            choose("BTWallpaperVideo", source.name)
+            outcome = wait_for(import_outcome, f"import outcome for {name}", 115)
+            result["import"] = outcome
+            if playable_preview(outcome):
+                assert expected != "duration limit", f"Accepted overlong video: {outcome}"
+                result["preview"] = video_changes(name + "-preview")
+                tap_id("BTDialogBack")
+                stored = apply(2)
+                actual = adb("exec-out", "run-as", PKG, "cat", stored)
+                result["route"] = "original" if original == actual else "prepared"
+                if expected != "optional":
+                    assert result["route"] == expected, result
+                remaining = staged_files()
+                leaf = stored.rsplit("/", 1)[-1]
+                assert remaining <= {leaf, leaf + ".poster"}, f"Uncollected wallpaper files: {remaining}"
+                tap_id("RailContainers")
+                result["home"] = video_changes(name + "-home")
+            else:
+                assert expected in ("optional", "duration limit"), f"Required case failed: {result}"
+                if expected == "duration limit":
+                    assert outcome.startswith("Video wallpapers can be up to 30 seconds"), outcome
+                assert preferences().get("home_wallpaper_uri") == before
+                tap_id("RailContainers")
+                result["previous_home"] = video_changes(name + "-rollback")
+                assert staged_files() == before_files, "Failed import left temporary assets"
+            assert adb("exec-out", "cat", remote) == original, "Picker original changed"
+            open_wallpaper()
+        finally:
+            (OUT / "wallpaper-compatibility-matrix.json").write_text(json.dumps(report, indent=2) + "\n")
+            adb("shell", "rm", "-f", remote)
+    print("::warning::Compatibility matrix: " + ", ".join(f"{row['sample']}={row.get('route', 'refused safely')}" for row in report), flush=True)
+
+
 def native_launcher():
     # Run on the freshly provisioned signed ARM64 APK, not the UI-only x86 build.
     from test_arm64_guest_about import create_container
@@ -753,6 +812,11 @@ if "--native-launcher" in sys.argv[2:]:
         (OUT / "native_launcher_crash.log").write_text(crash)
         playback = adb("logcat", "-d", "-s", "OBLIVION-Wallpaper", "MediaPlayer", "MediaExtractor", "MediaCodec").decode(errors="replace")
         (OUT / "native_launcher_playback.log").write_text(playback)
+        for service in ("media.codec", "media.metrics", "SurfaceFlinger", "meminfo"):
+            try:
+                (OUT / f"native-{service}.txt").write_bytes(adb("shell", "dumpsys", service))
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                pass
         # One annotation preserves the latest stages even when Actions caps
         # the number of annotations from this step. The persistent trace also
         # survives Android logcat pruning (redroid has noisy service logs).

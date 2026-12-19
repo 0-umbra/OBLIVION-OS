@@ -4,6 +4,9 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
 
 import static org.junit.Assert.*;
 
@@ -23,5 +26,15 @@ public class WallpaperCopyTest {
             fail("A copied document must never exceed its byte budget");
         }
         catch (WallpaperCopy.TooLarge expected) { assertEquals(65_536, output.size()); }
+    }
+    @Test public void unreadableAndCancelledSourcesDoNotWrite() throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        InputStream missing = new InputStream() {
+            @Override public int read() throws FileNotFoundException { throw new FileNotFoundException(); }
+        };
+        assertThrows(FileNotFoundException.class, () -> WallpaperCopy.copy(missing, output, 128));
+        assertThrows(InterruptedIOException.class, () -> WallpaperCopy.copy(
+                new ByteArrayInputStream(new byte[10]), output, 128, () -> true));
+        assertEquals(0, output.size());
     }
 }

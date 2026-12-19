@@ -488,4 +488,5 @@
     <string name="wallpaper_preparing">Preparing wallpaper…</string>
     <string name="wallpaper_preparing_progress">Preparing wallpaper… %1$d%%</string>
     <string name="wallpaper_video_cancelled">Wallpaper preparation stopped. Your previous wallpaper is still applied.</string>
+    <string name="about_developer_credit">Developed by 0_umbra</string>
 </resources>
