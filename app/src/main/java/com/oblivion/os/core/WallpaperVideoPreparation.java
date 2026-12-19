@@ -8,11 +8,13 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 
 import androidx.annotation.OptIn;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.effect.FrameDropEffect;
 import androidx.media3.effect.Presentation;
+import androidx.media3.transformer.Codec;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
 import androidx.media3.transformer.EditedMediaItem;
@@ -98,18 +100,37 @@ final class WallpaperVideoPreparation {
                         Composition composition = new Composition.Builder(new EditedMediaItemSequence.Builder(item).build())
                                 .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
                                 .build();
+                        VideoEncoderSettings requested = new VideoEncoderSettings.Builder().setBitrate(bitrate).build();
+                        DefaultEncoderFactory factory = new DefaultEncoderFactory.Builder(context)
+                                .setRequestedVideoEncoderSettings(requested).build();
+                        // Observe the delegate's selected configuration; do not replace its
+                        // encoder choice, fallbacks, VBR settings, or output format.
+                        Codec.EncoderFactory observed = new Codec.EncoderFactory() {
+                            @Override public Codec createForAudioEncoding(Format format) throws ExportException {
+                                return factory.createForAudioEncoding(format);
+                            }
+                            @Override public Codec createForVideoEncoding(Format format) throws ExportException {
+                                Codec codec = factory.createForVideoEncoding(format);
+                                Format selected = codec.getConfigurationFormat();
+                                WallpaperTrace.event(context, "compatibility encoder config",
+                                        "requestedBps=" + bitrate + " configuredBps=" + selected.averageBitrate
+                                                + " requestedMode=" + requested.bitrateMode + " size=" + selected.width
+                                                + "x" + selected.height + " configuredFps=" + selected.frameRate);
+                                return codec;
+                            }
+                            @Override public boolean audioNeedsEncoding() { return factory.audioNeedsEncoding(); }
+                            @Override public boolean videoNeedsEncoding() { return factory.videoNeedsEncoding(); }
+                        };
                         transformer = new Transformer.Builder(context)
                                 .setLooper(thread.getLooper())
                                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                                 .setMaxDelayBetweenMuxerSamplesMs(15_000)
-                                .setEncoderFactory(new DefaultEncoderFactory.Builder(context)
-                                        .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder()
-                                                .setBitrate(bitrate).build()).build())
+                                .setEncoderFactory(observed)
                                 .addListener(new Transformer.Listener() {
                                     @Override public void onCompleted(Composition ignored, ExportResult result) {
                                         WallpaperTrace.event(context, "compatibility export", "frames=" + result.videoFrameCount
                                                 + " bytes=" + output.length() + " durationMs=" + result.durationMs
-                                                + " encoder=" + result.videoEncoderName);
+                                                + " encoder=" + result.videoEncoderName + " muxedAverageBps=" + result.averageVideoBitrate);
                                         finish(result.videoFrameCount >= 2 && output.length() > 0 && output.length() <= OUTPUT_LIMIT
                                                 ? null : new IOException("Incomplete wallpaper export"), false);
                                     }

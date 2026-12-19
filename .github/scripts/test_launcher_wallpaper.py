@@ -7,9 +7,10 @@ This is a launcher test; it cannot start Wine or serve as ARM64 device evidence.
 from io import BytesIO
 from statistics import median
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 import re
 import struct
@@ -151,7 +152,7 @@ def document_point(tree, name):
     return center(max(safe, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))) if safe else None
 
 
-def choose(id, name):
+def choose(id, name, picker_capture=None):
     print(f"Wallpaper test: choosing {name} through DocumentsUI", flush=True)
     tap_id(id)
 
@@ -176,6 +177,8 @@ def choose(id, name):
         if action == "List view":
             tap_point(point)
             point = wait_for(lambda tree: document_point(tree, name), name)
+    if picker_capture is not None:
+        screenshot(picker_capture)
     tap_point(point)
 
 
@@ -336,6 +339,9 @@ def verify_android_about():
                  "https://github.com/0-umbra/OBLIVION-OS", "Developed by 0_umbra"):
         assert text in texts, texts
     assert node(dialog, "TVAppVersion").get("text"), texts
+    url = bounds(node(dialog, "TVAboutRepository"))
+    license_action = bounds(node(dialog, "BTOpenLicenses"))
+    assert url[3] - url[1] >= 24 and url[3] < license_action[1], (url, license_action)
     assert not any("winlator" in t.lower() for t in texts), texts
     tap_id("BTOpenLicenses")
     wait_for(lambda tree: next((n for n in tree.iter("node") if "LGPL" in n.get("text", "")), None), "upstream LGPL attribution")
@@ -851,6 +857,136 @@ def compatibility_matrix():
     print("::warning::Compatibility matrix: " + ", ".join(f"{row['sample']}={row.get('route', 'refused safely')}" for row in report), flush=True)
 
 
+def compare_detail_frames(source, prepared, report, tag):
+    output = report["applied_metadata"]
+    width, height = output["width"], output["height"]
+    source_filter = f"fps=30:start_time=0,scale={width}:{height}:flags=bilinear,setsar=1,format=yuv420p"
+    output_filter = "fps=30:start_time=0,setsar=1,format=yuv420p"
+    # Evaluate aligned, same-resolution frames (not a lossless comparison to full source size).
+    args = ["ffmpeg", "-nostdin", "-hide_banner", "-filter_complex_threads", "1", "-i", str(source), "-i", str(prepared)]
+    for metric in ("psnr", "ssim"):
+        graph = (f"[0:v]{source_filter}[reference];[1:v]{output_filter}[result];"
+                 f"[result][reference]{metric}=shortest=1")
+        proc = subprocess.run(args + ["-filter_complex", graph, "-t", "5", "-f", "null", "-"],
+                              check=True, capture_output=True, text=True, timeout=70)
+        log = next(line for line in reversed(proc.stderr.splitlines()) if f"Parsed_{metric}" in line)
+        key = "average" if metric == "psnr" else "All"
+        report[metric] = float(re.search(rf"{key}:([0-9.]+)", log)[1])
+    for timestamp in (1, 3):
+        for name, path, filters in (("source", source, source_filter), ("prepared", prepared, output_filter)):
+            subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", str(timestamp),
+                            "-i", str(path), "-vf", filters, "-frames:v", "1", "-q:v", "2",
+                            str(OUT / f"detail-{tag}-{timestamp}s-{name}.jpg")], check=True, timeout=40)
+
+
+def detail_quality_matrix():
+    folder = Path(os.environ["OBLIVION_DETAIL_FIXTURES"])
+    results = []
+    adb("logcat", "-c")
+    open_wallpaper()
+    sources = sorted(folder.glob("Detail-*.mp4"))
+    assert len(sources) == 2, "Expected both pinned detailed fixtures"
+    sources.append(FIXTURES / "wallpaper-compat" / "avc-1080p60.mp4")
+    for source in sources:
+        tag = source.stem.removeprefix("Detail-")
+        mark = len(media_trace())
+        original = source.read_bytes()
+        row = {"sample": tag, "source_metadata": measured_video(original)}
+        results.append(row)
+        publish_fixture(source, source.name)
+        try:
+            choose("BTWallpaperVideo", source.name, f"detail-{tag}-picker.png")
+            if source == sources[0]:
+                # Sample real import UI; don't pause or fake progress if export ends first.
+                current = ui()
+                state = node(current, "TVWallpaperState")
+                row["initial_import_status"] = state.get("text") if state is not None else None
+                if (row["initial_import_status"] or "").startswith("Preparing wallpaper"):
+                    screenshot("detail-import-progress.png")
+            outcome = wait_for(import_outcome, f"detailed footage import: {tag}", 115)
+            assert playable_preview(outcome), (tag, outcome)
+            row["preview_motion_rgb"] = detailed_motion(f"detail-{tag}-preview.png", preview=True)
+            tap_id("BTDialogBack")
+            stored = apply(2)
+            actual = adb("exec-out", "run-as", PKG, "cat", stored)
+            assert actual != original, f"{tag} did not exercise conversion"
+            row["applied_metadata"] = measured_video(actual)
+            with tempfile.NamedTemporaryFile(suffix=".mp4") as prepared:
+                prepared.write(actual)
+                prepared.flush()
+                compare_detail_frames(source, Path(prepared.name), row, tag)
+            tap_id("RailContainers")
+            row["home_motion_rgb"] = detailed_motion(f"detail-{tag}-home.png")
+            assert adb("exec-out", "cat", f"/sdcard/Download/{source.name}") == original
+            open_wallpaper()
+        finally:
+            row["trace"] = [line for line in media_trace()[mark:] if any(key in line for key in
+                ("compatibility", "first frame", "first render", "layer=", "surface ready"))]
+            (OUT / "detailed-wallpaper-results.json").write_text(json.dumps(results, indent=2) + "\n")
+            adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
+
+
+def detailed_motion(filename, preview=False):
+    region = bounds(wait_for(lambda t: node(t, "DialogWallpaperPreview"), "preview image bounds")) if preview else None
+    raw, first = capture()
+    (OUT / filename).write_bytes(raw)
+    if region is None:
+        region = (first.width * 35 // 100, first.height // 7, first.width * 75 // 100, first.height // 2)
+    reference = first.crop(region)
+    for _ in range(6):
+        time.sleep(.33)
+        _, next_frame = capture()
+        delta = sum(ImageStat.Stat(ImageChops.difference(reference, next_frame.crop(region))).mean) / 3
+        if delta > .5:
+            return round(delta, 2)
+    raise AssertionError(f"No visible frame change: {filename}")
+
+
+def verify_visual_review():
+    with tempfile.TemporaryDirectory() as directory:
+        for name, colors in (("Bright", [(250, 248, 218), (213, 242, 250), (255,255,255)]),
+                             ("Dark", [(16, 21, 35), (38, 27, 64), (8, 8, 16)])):
+            source = Path(directory) / f"Review-{name}.png"
+            image(source, 1440, 720, colors)
+            publish_fixture(source, source.name)
+            open_wallpaper()
+            choose("BTWallpaperImage", source.name, f"review-{name}-document-picker.png")
+            text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
+            apply(1)
+            tap_id("RailInputControls")
+            wait_for(lambda t: node(t, "SProfile"), "Input Profiles over wallpaper")
+            screenshot(f"review-{name}-input-profiles.png")
+            tap_id("RailSettings")
+            tap_id("RailControllers")
+            tap_id("SGamepadModel")
+            screenshot(f"review-{name}-gamepad-models.png")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
+    tap_id("RailInputControls")
+    tap_id("BTAddProfile")
+    wait_for(lambda t: node(t, "EditText"), "profile-name prompt")
+    screenshot("review-controller-profile-prompt.png")
+    tap_id("EditText")
+    adb("shell", "input", "text", "Review-Profile")
+    text_is("EditText", "Review-Profile")
+    if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap_id("BTConfirm")
+    for _ in range(4):
+        tree = ui()
+        if node(tree, "BTControlsEditor") is not None:
+            break
+        _, screen = capture()
+        x = screen.width * 3 // 4
+        adb("shell", "input", "swipe", str(x), str(screen.height * 8 // 10), str(x), str(screen.height // 3), "400")
+    tap_id("BTControlsEditor")
+    tap_id("BTAddElement")
+    screenshot("review-controls-editor.png")
+    tap_id("BTElementSettings")
+    wait_for(lambda t: next((n for n in t.iter("node") if n.get("resource-id", "").endswith(":id/SType")), None), "control element settings")
+    screenshot("review-controls-element-settings.png")
+
+
 def native_launcher():
     # Run on the freshly provisioned signed ARM64 APK, not the UI-only x86 build.
     from test_arm64_guest_about import create_container
@@ -908,6 +1044,26 @@ def native_launcher():
         assert any(value.startswith("moving") for value in observed.values()), "No native ARM64 wallpaper fixture moved; full pipeline evidence retained"
         if drag_failure is not None:
             raise drag_failure
+
+
+if "--visual-review" in sys.argv[2:]:
+    try:
+        verify_visual_review()
+    except Exception as error:
+        print(f"::error::Extended visual review failed: {error}", flush=True)
+        screenshot("review-failure.png")
+        raise
+    sys.exit(0)
+
+
+if "--detail-quality" in sys.argv[2:]:
+    try:
+        detail_quality_matrix()
+    except Exception as error:
+        print(f"::error::Detailed wallpaper quality verification failed: {error}", flush=True)
+        screenshot("detail-quality-failure.png")
+        raise
+    sys.exit(0)
 
 
 if "--native-launcher" in sys.argv[2:]:

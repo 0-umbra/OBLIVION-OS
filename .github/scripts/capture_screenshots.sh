@@ -214,16 +214,36 @@ adb shell -T "run-as $PKG sh -c 'cat > files/rootfs/home/xuser-1/.container'" <<
 {"id":1,"name":"Container-1","screenSize":"1280x720"}
 JSON
 adb shell am start -n "$PKG/.MainActivity"
-sleep 3
-pid="$(adb shell pidof "$PKG" | tr -d '\r')"
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
-grep -q 'com.oblivion.os:id/BTSelectedLaunch' /tmp/ui.xml
-if [ "${1:-}" = "editor" ]; then
-  STEP="container_editor_integration"
-  python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --editor-only
-  exit 0
+# A cold seeded process can still be building its first layout after am start.
+ready=0
+for _ in $(seq 1 10); do
+  if adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 &&
+     adb shell cat /sdcard/ui.xml | grep -F 'com.oblivion.os:id/BTSelectedLaunch' >/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+if [ "$ready" != 1 ]; then
+  shot "seed-fixture-failure.png"
+  adb shell cat /sdcard/ui.xml > "$OUT/seed-fixture.xml" || true
+  exit 1
 fi
+pid="$(adb shell pidof "$PKG" | tr -d '\r')"
+case "${1:-launcher}" in
+  editor)
+    STEP="container_editor_integration"
+    python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --editor-only
+    exit 0 ;;
+  quality)
+    STEP="detailed_wallpaper_measurements"
+    python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --detail-quality
+    exit 0 ;;
+  visual)
+    STEP="extended_visual_review"
+    python3 .github/scripts/test_launcher_wallpaper.py "$OUT" --visual-review
+    exit 0 ;;
+esac
 STEP="shot_containers"; shot "01_containers_home.png"
 
 STEP="container_picker"; tap_id "BTWorkspacePicker"
@@ -273,6 +293,22 @@ if adb shell cmd overlay list | grep -q "$cutout"; then
 fi
 tap_id "RailContainers"
 shot "08_landscape_cutout.png"
+STEP="cutout_about_visibility"
+python3 - <<'PY_CHECK'
+import subprocess
+import xml.etree.ElementTree as ET
+import re
+subprocess.run(['adb','shell','uiautomator','dump','/sdcard/ui.xml'], check=True, capture_output=True)
+root = ET.fromstring(subprocess.check_output(['adb','exec-out','cat','/sdcard/ui.xml']))
+entries = {n.get('resource-id','').rsplit('/',1)[-1]: n for n in root.iter('node')}
+for name in ('RailContainers','RailShortcuts','RailInputControls','RailSettings','RailDiagnostics','RailAbout'):
+    x1,y1,x2,y2 = map(int,re.findall(r'\d+',entries[name].get('bounds')))
+    assert min(x2-x1,y2-y1) >= 94, (name, (x1,y1,x2,y2)) # 48dp at 320dpi, with rounding tolerance.
+PY_CHECK
+tap_id "RailAbout"
+shot "21_about_narrow_cutout.png"
+tap_id "BTDialogBack"
+
 adb shell cmd overlay disable "$cutout" >/dev/null 2>&1 || true
 STEP="no_launcher_crash"
 [ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$pid" ]

@@ -1,12 +1,12 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.oblivion.os.widget.LauncherRailScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/LauncherNavRail"
-    android:layout_width="82dp" android:layout_height="wrap_content"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:layout_marginStart="8dp" android:layout_marginTop="5dp" android:layout_marginBottom="8dp"
     android:clipToOutline="true" android:elevation="4dp" android:background="@drawable/rail_glass"
-    android:fillViewport="true" android:scrollbars="none">
-<LinearLayout android:id="@+id/NavRail" android:layout_width="match_parent"
-    android:layout_height="wrap_content" android:orientation="vertical" android:padding="5dp">
+    android:fillViewport="true" android:scrollbars="vertical">
+<com.oblivion.os.widget.LauncherRailItems android:id="@+id/NavRail" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:padding="5dp">
     <LinearLayout
         android:id="@+id/RailContainers"
         android:layout_width="match_parent"
@@ -186,6 +186,6 @@
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
-</LinearLayout>
+</com.oblivion.os.widget.LauncherRailItems>
 
-</ScrollView>
+</com.oblivion.os.widget.LauncherRailScrollView>

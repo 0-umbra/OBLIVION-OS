@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [launcher, editor]
+        suite: [launcher, editor, quality, visual]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -57,6 +57,16 @@ jobs:
 
       - name: Install compositor image test dependency
         run: python3 -m pip install --user Pillow
+
+      - name: Fetch detailed test footage and prepare comparison tools
+        if: matrix.suite == 'quality'
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          bash .github/scripts/prepare_wallpaper_detail_fixtures.sh "$RUNNER_TEMP/oblivion-detail-fixtures"
+          echo "OBLIVION_DETAIL_FIXTURES=$RUNNER_TEMP/oblivion-detail-fixtures" >> "$GITHUB_ENV"
 
       - name: Run screenshots on Android 13 emulator
         uses: reactivecircus/android-emulator-runner@v2
