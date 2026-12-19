@@ -1,0 +1,59 @@
+/* Disposable CI virtual USB gamepad; sends no events until given a command. */
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <linux/uinput.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+static void check(int result, const char *stage) {
+    if (result < 0) { perror(stage); exit(1); }
+}
+
+static void send_event(int fd, uint16_t type, uint16_t code, int value) {
+    struct input_event event = {.type=type, .code=code, .value=value};
+    if (write(fd, &event, sizeof(event)) != (ssize_t)sizeof(event)) {
+        perror("send event"); exit(1);
+    }
+}
+
+int main(void) {
+    int fd = open("/dev/uinput", O_WRONLY | O_CLOEXEC);
+    check(fd, "open uinput");
+    check(ioctl(fd, UI_SET_EVBIT, EV_KEY), "EV_KEY");
+    check(ioctl(fd, UI_SET_KEYBIT, BTN_SOUTH), "BTN_SOUTH");
+    check(ioctl(fd, UI_SET_KEYBIT, BTN_EAST), "BTN_EAST");
+    check(ioctl(fd, UI_SET_EVBIT, EV_ABS), "EV_ABS");
+    check(ioctl(fd, UI_SET_ABSBIT, ABS_X), "ABS_X");
+    check(ioctl(fd, UI_SET_ABSBIT, ABS_Y), "ABS_Y");
+    struct uinput_user_dev device = {0};
+    snprintf(device.name, sizeof(device.name), "PR9 Review USB Gamepad");
+    device.id.bustype = BUS_USB;
+    device.id.vendor = 0xface;
+    device.id.product = 0x0009;
+    device.id.version = 1;
+    device.absmax[ABS_X] = device.absmax[ABS_Y] = 255;
+    device.absmin[ABS_X] = device.absmin[ABS_Y] = 0;
+    check(write(fd, &device, sizeof(device)) == (ssize_t)sizeof(device) ? 0 : -1, "uinput device");
+    check(ioctl(fd, UI_DEV_CREATE), "create gamepad");
+    printf("ready\n");
+    fflush(stdout);
+    int ch;
+    while ((ch = getchar()) != EOF && ch != 'q') {
+        if (ch != 'a' && ch != 'b') continue;
+        uint16_t code = ch == 'a' ? BTN_SOUTH : BTN_EAST;
+        send_event(fd, EV_KEY, code, 1);
+        send_event(fd, EV_SYN, SYN_REPORT, 0);
+        usleep(80000);
+        send_event(fd, EV_KEY, code, 0);
+        send_event(fd, EV_SYN, SYN_REPORT, 0);
+        printf("sent %c\n", ch);
+        fflush(stdout);
+    }
+    check(ioctl(fd, UI_DEV_DESTROY), "remove gamepad");
+    return close(fd) < 0;
+}
