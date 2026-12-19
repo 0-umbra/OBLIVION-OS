@@ -1116,7 +1116,7 @@ def detailed_motion(filename, preview=False):
     raise AssertionError(f"Not enough visible frame changes: {filename}, observed={changes}")
 
 
-def review_drive_dialogs(label="", dialogs=True):
+def open_drive_editor():
     tap_id("RailContainers")
     tap_id("BTSelectedEdit")
     for _ in range(4):
@@ -1133,7 +1133,11 @@ def review_drive_dialogs(label="", dialogs=True):
     else:
         (OUT / "review-drive-tabs.xml").write_bytes(ET.tostring(tree, encoding="utf-8"))
         raise AssertionError("Drive mapping tab is not reachable by accessible text or description")
-    form = wait_for(lambda t: t if node(t, "BTSearch") is not None else None, "drive mapping form")
+    return wait_for(lambda t: t if node(t, "BTSearch") is not None else None, "drive mapping form")
+
+
+def review_drive_dialogs(label="", dialogs=True):
+    form = open_drive_editor()
     paths = [n.get("text") for n in form.iter("node") if n.get("resource-id") == f"{PKG}:id/EditText"]
     assert "/storage/emulated/0/Download" in paths, paths
     screenshot(f"review-drive-mapping-form{label}.png")
@@ -1159,6 +1163,85 @@ def review_drive_dialogs(label="", dialogs=True):
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
+def drive_control(find, description):
+    for _ in range(6):
+        tree = ui()
+        scroll = node(tree, "ContainerEditorScroll")
+        assert scroll is not None, "Drive editor scroll view missing"
+        x1, y1, x2, y2 = bounds(scroll)
+        target = find(tree)
+        if target is not None:
+            a, b, c, d = bounds(target)
+            if c > a and min(y2, d) - max(y1, b) >= 30:
+                return target
+        x = str((x1 + x2) // 2)
+        adb("shell", "input", "swipe", x, str(y2 - 32), x, str(y1 + 28), "350")
+    raise AssertionError(f"Drive editor did not show {description}")
+
+
+def drive_row(tree, letter):
+    for row in tree.iter("node"):
+        selection = node(row, "Spinner")
+        path = node(row, "EditText")
+        if selection is None or path is None or node(selection, text=letter) is None:
+            continue
+        # Find the individual row, not an ancestor containing all the drives.
+        if sum(1 for n in row.iter("node") if n.get("resource-id") == f"{PKG}:id/Spinner") == 1:
+            if node(row, "BTRemove") is not None:
+                return row
+    return None
+
+
+def verify_drive_save():
+    config_path = "files/rootfs/home/xuser-1/.container"
+    def config():
+        return json.loads(adb("exec-out", "run-as", PKG, "cat", config_path))
+    original = config()
+    # The launcher fixture may omit the drives field, in which case the real
+    # editor supplies Container.DEFAULT_DRIVES. Still check both exact targets.
+    d = "/storage/emulated/0/Download"
+    e = f"/data/data/{PKG}/storage"
+    initial = f"D:{d}E:{e}"
+    assert original.get("drives", initial) == initial, original
+    open_drive_editor()
+    tap(drive_control(lambda t: node(t, "BTAddDrive"), "Add drive"))
+    def on_f(t, control):
+        row = drive_row(t, "F:")
+        return node(row, control) if row is not None else None
+    tap(drive_control(lambda t: on_f(t, "BTSearch"), "F: search action"))
+    tap(wait_for(lambda t: node(t, text="Locations"), "F: Locations menu"))
+    location = f"{original['name']} (Drive C:)"
+    tap(wait_for(lambda t: node(t, text=location), "fixture's C: location"))
+    path = f"/data/data/{PKG}/files/rootfs/home/xuser-1/.wine/drive_c"
+    field = drive_control(lambda t: on_f(t, "EditText"), "selected F: target")
+    # Android presents /data/user/0 and /data/data as aliases; keep and assert
+    # the exact path produced by the editor in its persisted config.
+    selected = field.get("text")
+    assert selected in (path, path.replace("/data/data/", "/data/user/0/")), selected
+    tap_id("BTConfirm")
+    wait_for(lambda t: node(t, "BTSelectedEdit"), "container list after Save changes")
+    saved = initial + "F:" + selected
+    assert config()["drives"] == saved, config()
+    restart_at_home()
+    open_drive_editor()
+    field = drive_control(lambda t: on_f(t, "EditText"), "persisted F: target after reopening")
+    assert field.get("text") == selected, field.attrib
+    screenshot("review-drive-saved-reopened.png")
+    tap(drive_control(lambda t: on_f(t, "BTRemove"), "remove F: for unsaved deletion"))
+    tap_id("BTCancel")
+    wait_for(lambda t: node(t, "BTSelectedEdit"), "container list after Cancel")
+    assert config()["drives"] == saved, config()
+    open_drive_editor()
+    field = drive_control(lambda t: on_f(t, "EditText"), "F: still present after Cancel")
+    assert field.get("text") == selected, field.attrib
+    (OUT / "drive-save-persistence.json").write_text(json.dumps({
+        "original_mappings": {"D:": d, "E:": e}, "added_mapping": {"F:": selected},
+        "config_after_save": saved, "reopened_after_process_restart": True,
+        "cancelled_unsaved_removal": True,
+    }, indent=2) + "\n")
+    print("::notice::Drive save persisted F: and preserved D:/E: across process restart and reopening; Cancel discarded an unsaved removal", flush=True)
+
+
 def review_drive_contrast():
     with tempfile.TemporaryDirectory() as directory:
         for name, colors in (("bright", [(250, 248, 218), (213, 242, 250), (255, 255, 255)]),
@@ -1172,6 +1255,7 @@ def review_drive_contrast():
             apply(1)
             review_drive_dialogs(f"-{name}", dialogs=name == "bright")
             adb("shell", "rm", "-f", f"/sdcard/Download/{image_file.name}")
+    verify_drive_save()
 
 
 def verify_visual_review():
