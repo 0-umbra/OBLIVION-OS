@@ -23,7 +23,8 @@ static void send_event(int fd, uint16_t type, uint16_t code, int value) {
 
 int main(int argc, char **argv) {
     int xbox_identity = argc == 2 && strcmp(argv[1], "xbox-id") == 0;
-    if (argc > 2 || (argc == 2 && !xbox_identity)) return 2;
+    int high_pid = argc == 2 && strcmp(argv[1], "high-pid") == 0;
+    if (argc > 2 || (argc == 2 && !xbox_identity && !high_pid)) return 2;
     int fd = open("/dev/uinput", O_WRONLY | O_CLOEXEC);
     check(fd, "open uinput");
     check(ioctl(fd, UI_SET_EVBIT, EV_KEY), "EV_KEY");
@@ -35,8 +36,8 @@ int main(int argc, char **argv) {
     struct uinput_user_dev device = {0};
     snprintf(device.name, sizeof(device.name), "PR9 Review USB Gamepad");
     device.id.bustype = BUS_USB;
-    device.id.vendor = xbox_identity ? 0x045e : 0xface;
-    device.id.product = xbox_identity ? 0x028e : 0x0009;
+    device.id.vendor = xbox_identity ? 0x045e : high_pid ? 0x1a2b : 0xface;
+    device.id.product = xbox_identity ? 0x028e : high_pid ? 0xbeef : 0x0009;
     device.id.version = 1;
     device.absmax[ABS_X] = device.absmax[ABS_Y] = 32767;
     device.absmin[ABS_X] = device.absmin[ABS_Y] = -32767;

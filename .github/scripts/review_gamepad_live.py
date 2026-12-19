@@ -13,6 +13,14 @@ import time
 from test_arm64_guest_about import OUT, PKG, adb, create_container, exit_guest, foreground_guest, screenshot, tap, ui_target, wait_for
 
 NAME = "PR9 Review USB Gamepad"
+WINEBUS = "files/rootfs/opt/wine/lib/wine/x86_64-unix/winebus.so"
+WINEBUS_BEFORE = "aa3d963ec7a96ac30658dc84038f38ef2e801b819d726b085a09869e6696a827"
+WINEBUS_AFTER = "9c6c45dafb79374eaaa684f85872297c620d436ad5842b8ee44da376e8cb08d6"
+
+
+def installed_winebus():
+    return adb("exec-out", "run-as", PKG, "sha256sum", WINEBUS).decode().split()[0]
+
 
 
 def report_ready(process, expected):
@@ -41,6 +49,13 @@ def prepare(proc, probe_apk):
     env = dict(os.environ, ANDROID_SERIAL="127.0.0.1:5555")
     os.environ["ANDROID_SERIAL"] = env["ANDROID_SERIAL"]
     subprocess.run(["bash", ".github/scripts/prepare_arm64_android.sh"], check=True, env=env)
+    remote, device_id = publish_node((event, major, minor))
+    adb("install", "-g", probe_apk)
+    return remote, device_id
+
+
+def publish_node(host_node, previous_id=None):
+    event, major, minor = host_node
     remote = "/dev/input/" + event
     # redroid does not create host uinput nodes at the Android EventHub path.
     # Capture the pre-publication state, including the actual reader service
@@ -88,7 +103,8 @@ def prepare(proc, probe_apk):
             return None
         match = re.search(r"Device added: id=(\d+),", added)
         assert match is not None and "GAMEPAD" in added and "JOYSTICK" in added, added
-        return int(match.group(1))
+        device_id = int(match.group(1))
+        return device_id if device_id != previous_id else None
     try:
         device_id = wait_for("Android InputReader enumeration of the known kernel gamepad", device, 35)
         print(f"::notice::Android InputReader assigned device ID {device_id} with GAMEPAD and JOYSTICK sources", flush=True)
@@ -99,8 +115,7 @@ def prepare(proc, probe_apk):
         for row in lines:
             if remote in row or NAME in row:
                 print(f"::notice::{row}", flush=True)
-    adb("install", "-g", probe_apk)
-    return remote
+    return remote, device_id
 
 
 @contextmanager
@@ -225,25 +240,72 @@ def set_xbox_bridge_model():
     print("::notice::Saved the existing Xbox 360 model via Settings; the host fixture remains FACE:0009", flush=True)
 
 
-def probe(proc, path, remote, mode):
+def open_fixture(mode):
+    extra = [mode] if mode in ("xbox-id", "high-pid") else []
+    return subprocess.Popen(["sudo", "-n", sys.argv[2], *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+
+def stop_fixture(proc):
+    if proc.poll() is not None:
+        assert proc.returncode == 0, proc.returncode
+        return
+    proc.stdin.write(b"q\n")
+    proc.stdin.flush()
+    assert proc.wait(timeout=8) == 0, proc.returncode
+
+
+def observed_dinput(report):
+    stages = []
+    phase = 0
+    for row in report.splitlines():
+        m = re.match(r"DINPUT STATE x=(-?\d+) y=(-?\d+) buttons=0x([0-9a-f]+)", row)
+        if not m:
+            continue
+        x, y, buttons = int(m[1]), int(m[2]), int(m[3], 16)
+        center = abs(x) < 3000 and abs(y) < 3000
+        conditions = (buttons == 1 and center, buttons == 0 and center,
+                      buttons == 0 and x > 16000 and abs(y) < 3000, buttons == 0 and center,
+                      buttons == 0 and abs(x) < 3000 and y < -16000, buttons == 0 and center)
+        if conditions[phase]:
+            stages.append(row)
+            phase += 1
+            if phase == len(conditions):
+                return stages
+    return None
+
+
+def probe(proc, path, remote, device_id, mode):
     drive = create_container()
     if mode == "xbox-model":
         set_xbox_bridge_model()
+    else:
+        prefs = adb("exec-out", "run-as", PKG, "cat", f"shared_prefs/{PKG}_preferences.xml")
+        assert b'name="gamepad_model"' not in prefs, "expected the default identity (no override)"
+    before = installed_winebus()
+    assert before == WINEBUS_BEFORE, before
     windows = launch_probe(drive, path)
+    expected_id = {"generic": (0xface, 9), "high-pid": (0x1a2b, 0xbeef),
+                   "xbox-id": (0x045e, 0x028e), "xbox-model": (0x045e, 0x028e)}[mode]
+    pnp = f"WINEBUS\\VID_{expected_id[0]:04X}&PID_{expected_id[1]:04X}\\"
+    product_guid = expected_id[1] << 16 | expected_id[0]
 
-    def mark(phrase, timeout=22):
+    def read_stack():
+        return guest_report(windows, "pr9-wine-input-stack.txt")
+
+    def mark(phrase, timeout=22, after=""):
         def read():
             report = guest_report(windows, "pr9-gamepad-probe.txt")
             (OUT / "windows-xinput-probe.txt").write_text(report)
             if "FAIL" in report:
                 raise AssertionError(report)
-            return report if phrase in report else None
+            match = report.partition(after)[2] if after else report
+            return report if phrase in match else None
         return wait_for(f"Windows XInput event {phrase}", read, timeout)
 
-    def send(key):
-        proc.stdin.write((key + "\n").encode())
-        proc.stdin.flush()
-        report_ready(proc, f"sent {key}".encode())
+    def send(key, fixture=proc):
+        fixture.stdin.write((key + "\n").encode())
+        fixture.stdin.flush()
+        report_ready(fixture, f"sent {key}".encode())
 
     with (OUT / "android-gamepad-events.txt").open("wb") as log:
         capture = subprocess.Popen(["adb", "shell", "-tt", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
@@ -268,22 +330,56 @@ def probe(proc, path, remote, mode):
                     send(key)
                     time.sleep(.35)
                 raise
+            after = installed_winebus()
+            assert after == WINEBUS_AFTER, after
+            (OUT / "bundled-winebus-sha256.txt").write_text(f"before={before}\nafter={after}\n")
+            print(f"::notice::Bundled Wine bus updated in place: {after}", flush=True)
             screenshot("windows-gamepad-ready.png")
-            try:
-                wait_for("the registered Wine XInput interface in the independent probe",
-                         lambda: re.search(r"WINEXINPUT SUMMARY present=[1-9]",
-                                           guest_report(windows, "pr9-wine-input-stack.txt")), 10)
-            except RuntimeError as error:
-                print(f"::warning::{error}", flush=True)
-            for key, expected in (("a", "A_UP"), ("r", "RIGHT_CENTER"), ("u", "UP_CENTER")):
-                send(key)
-                mark("PASS " + expected)
-            result = mark("PASS COMPLETE")
-            print(result, flush=True)
-            for line in result.splitlines():
-                if line.startswith("PASS "):
-                    print(f"::notice::Guest XInput {line}", flush=True)
+            def interfaces_ready(start=0):
+                stack = read_stack()[start:]
+                return (any(pnp in line and "service=xinput" in line for line in stack.splitlines()) and
+                        f"productGuidData1={product_guid:08x}" in stack and
+                        "WINEXINPUT SUMMARY present=1 described=1 controllers=1" in stack) or None
+
+            def verify_events(fixture, after="", stack_start=0):
+                for key, expected in (("a", "A_UP"), ("r", "RIGHT_CENTER"), ("u", "UP_CENTER")):
+                    send(key, fixture)
+                    mark("PASS " + expected, after=after)
+                result = mark("PASS HOTPLUG COMPLETE" if after else "PASS COMPLETE", after=after)
+                for line in (result.partition(after)[2] if after else result).splitlines():
+                    if line.startswith("PASS "):
+                        print(f"::notice::Guest XInput {line}", flush=True)
+                dinput = wait_for("DirectInput A down/up, right/center and up/center",
+                                  lambda: observed_dinput(read_stack()[stack_start:]), 12)
+                for line in dinput:
+                    print(f"::notice::Guest DirectInput {line}", flush=True)
+
+            wait_for(f"correct PnP identity and DirectInput device {pnp}", interfaces_ready, 25)
+            print(f"::notice::Registered {pnp} through Wine xinput and DirectInput product {product_guid:08x}", flush=True)
+            verify_events(proc)
             screenshot("windows-gamepad-complete.png")
+            if mode in ("generic", "xbox-id"):
+                removed_at = len(read_stack())
+                stop_fixture(proc)
+                adb("shell", "rm", "-f", remote)
+                mark("DISCONNECTED slot=", 30)
+                wait_for("no attached DirectInput controllers after removal",
+                         lambda: ("DINPUT SUMMARY controllers=0 hr=00000000" in read_stack()[removed_at:]) or None, 25)
+                screenshot("windows-gamepad-unplugged.png")
+                start = len(read_stack())
+                replacement = open_fixture(mode)
+                try:
+                    report_ready(replacement, b"ready")
+                    new_node = wait_for("reconnected uinput kernel node", kernel_node, 15)
+                    _, new_id = publish_node(new_node, previous_id=device_id)
+                    assert new_id != device_id, (device_id, new_id)
+                    mark("RECONNECTED slot=", 30)
+                    wait_for("reconnected PnP and DirectInput with the same VID/PID", lambda: interfaces_ready(start), 25)
+                    verify_events(replacement, "RECONNECTED slot=", start)
+                    screenshot("windows-gamepad-reconnected.png")
+                    print(f"::notice::Hotplug passed in the same Windows process: Android input {device_id} -> {new_id}", flush=True)
+                finally:
+                    stop_fixture(replacement)
         finally:
             capture.terminate()
             capture.wait(timeout=6)
@@ -324,22 +420,19 @@ def main():
             print(f"::error::Native drive verification stopped: {line}", flush=True)
             raise
         return
-    assert mode in ("generic", "xbox-id", "xbox-model"), mode
-    extra = [mode] if mode == "xbox-id" else []
-    process = subprocess.Popen(["sudo", "-n", sys.argv[2], *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert mode in ("generic", "high-pid", "xbox-id", "xbox-model"), mode
+    process = open_fixture(mode)
     try:
-        remote = prepare(process, sys.argv[3])
+        remote, device_id = prepare(process, sys.argv[3])
         with observe_bridge():
-            probe(process, sys.argv[4], remote, mode)
+            probe(process, sys.argv[4], remote, device_id, mode)
     except Exception as error:
         line = str(error).splitlines()[0] if str(error) else type(error).__name__
         print(f"::error::Guest gamepad verification stopped: {line}", flush=True)
         raise
     finally:
         try:
-            process.stdin.write(b"q\n")
-            process.stdin.flush()
-            process.wait(timeout=4)
+            stop_fixture(process)
         except (BrokenPipeError, subprocess.TimeoutExpired):
             process.terminate()
             process.wait(timeout=8)

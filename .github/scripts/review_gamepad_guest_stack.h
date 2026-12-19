@@ -81,6 +81,8 @@ typedef struct {
     LPDIRECTINPUT8A input;
     LPDIRECTINPUTDEVICE8A device;
     DWORD candidates;
+    GUID device_id;
+    BOOL device_present;
 } InputStack;
 
 /* Wine XInput enumerates the private WINEXINPUT interface, not the standard
@@ -125,9 +127,7 @@ static void enumerate_interfaces(FILE *log, const char *label, const GUID *guid,
                         described++;
                         if (caps.UsagePage == 1 && (caps.Usage == 4 || caps.Usage == 5)) {
                             controllers++;
-                            if ((attr.VendorID == 0xface && attr.ProductID == 9) ||
-                                (attr.VendorID == 0x045e && attr.ProductID == 0x028e))
-                                open_hid_reader(reader, label, detail->DevicePath, caps.InputReportByteLength);
+                            open_hid_reader(reader, label, detail->DevicePath, caps.InputReportByteLength);
                         }
                         fprintf(log, "%s CAPS vid=%04x pid=%04x page=%04x usage=%04x report=%u buttonCaps=%u valueCaps=%u\n",
                                 label, attr.VendorID, attr.ProductID, caps.UsagePage, caps.Usage,
@@ -185,7 +185,10 @@ static BOOL CALLBACK enum_directinput(const DIDEVICEINSTANCEA *instance, void *o
     fprintf(stack->log, "DINPUT DEVICE type=%08lx productGuidData1=%08lx instance=%s product=%s\n",
             (unsigned long)instance->dwDevType, (unsigned long)instance->guidProduct.Data1,
             instance->tszInstanceName, instance->tszProductName);
-    if (stack->device) return DIENUM_CONTINUE;
+    if (stack->device) {
+        if (!memcmp(&stack->device_id, &instance->guidInstance, sizeof(stack->device_id))) stack->device_present = TRUE;
+        return DIENUM_CONTINUE;
+    }
     LPDIRECTINPUTDEVICE8A device = NULL;
     HRESULT rc = IDirectInput8_CreateDevice(stack->input, &instance->guidInstance, &device, NULL);
     if (FAILED(rc)) {
@@ -202,7 +205,11 @@ static BOOL CALLBACK enum_directinput(const DIDEVICEINSTANCEA *instance, void *o
     HRESULT range_rc = FAILED(rc) ? rc : IDirectInputDevice8_SetProperty(device, DIPROP_RANGE, &range.diph);
     fprintf(stack->log, "DINPUT setup hr=%08lx range hr=%08lx\n", (unsigned long)rc, (unsigned long)range_rc);
     if (FAILED(rc)) IDirectInputDevice8_Release(device);
-    else stack->device = device;
+    else {
+        stack->device = device;
+        stack->device_id = instance->guidInstance;
+        stack->device_present = TRUE;
+    }
     return DIENUM_CONTINUE;
 }
 
@@ -236,7 +243,13 @@ static DWORD WINAPI review_input_stack(void *opaque) {
             enumerate_pnp(log);
             if (stack.input) {
                 stack.candidates = 0;
+                stack.device_present = FALSE;
                 rc = IDirectInput8_EnumDevices(stack.input, DI8DEVCLASS_GAMECTRL, enum_directinput, &stack, DIEDFL_ATTACHEDONLY);
+                if (SUCCEEDED(rc) && stack.device && !stack.device_present) {
+                    IDirectInputDevice8_Release(stack.device);
+                    stack.device = NULL;
+                    seen = FALSE;
+                }
                 fprintf(log, "DINPUT SUMMARY controllers=%lu hr=%08lx\n", (unsigned long)stack.candidates, (unsigned long)rc);
             }
         }

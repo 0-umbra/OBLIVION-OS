@@ -50,7 +50,7 @@ int main(void) {
     if (!get_state) { fputs("FAIL no XInputGetState export\n", log); Sleep(130000); fclose(log); return 2; }
     DWORD slot = XUSER_MAX_COUNT;
     DWORD begin = GetTickCount();
-    unsigned stage = 0;
+    unsigned stage = 0, cycle = 0;
     BOOL reported_slots = FALSE;
     BOOL have_previous = FALSE;
     XINPUT_GAMEPAD previous = {0};
@@ -72,7 +72,7 @@ int main(void) {
                 if (code == ERROR_SUCCESS && state.Gamepad.wButtons == 0 &&
                     abs(state.Gamepad.sThumbLX) < 3000 && abs(state.Gamepad.sThumbLY) < 3000) {
                     slot = i;
-                    fprintf(log, "READY slot=%lu\n", (unsigned long)slot);
+                    fprintf(log, "%s slot=%lu\n", cycle ? "RECONNECTED" : "READY", (unsigned long)slot);
                     SetWindowTextA(panel, "OBLIVION guest XInput probe: neutral controller detected");
                     break;
                 }
@@ -97,18 +97,28 @@ int main(void) {
                         pad.sThumbLX, pad.sThumbLY);
                 SetWindowTextA(panel, stages[stage]);
                 if (++stage == sizeof(stages)/sizeof(stages[0])) {
-                    fputs("PASS COMPLETE\n", log);
+                    fputs(cycle ? "PASS HOTPLUG COMPLETE\n" : "PASS COMPLETE\n", log);
                     SetWindowTextA(panel, "OBLIVION guest XInput probe: A, RIGHT, UP passed");
-                    Sleep(5000);
-                    DestroyWindow(panel);
-                    fclose(log);
-                    return 0;
+                    if (cycle) {
+                        Sleep(5000);
+                        DestroyWindow(panel);
+                        fclose(log);
+                        return 0;
+                    }
                 }
             }
+        } else if (!cycle && stage == sizeof(stages)/sizeof(stages[0])) {
+            fprintf(log, "DISCONNECTED slot=%lu\n", (unsigned long)slot);
+            SetWindowTextA(panel, "OBLIVION guest input probe: controller disconnected");
+            cycle++;
+            stage = 0;
+            slot = XUSER_MAX_COUNT;
+            have_previous = FALSE;
         }
         Sleep(12);
     }
-    fprintf(log, "FAIL stopped at %s\n", slot == XUSER_MAX_COUNT ? "neutral controller enumeration" : stages[stage]);
+    fprintf(log, "FAIL stopped at %s\n", slot == XUSER_MAX_COUNT ? "neutral controller enumeration" :
+            stage == sizeof(stages)/sizeof(stages[0]) ? "device removal" : stages[stage]);
     fclose(log);
     return 4;
 }
