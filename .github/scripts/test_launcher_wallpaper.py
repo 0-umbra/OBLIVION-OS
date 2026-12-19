@@ -422,12 +422,21 @@ def verify_editor():
                                 "Wine tab with persistent action dock")
                 assert node(tree, "BTCancel") is not None
                 tap_id("BTConfirm")
+                wait_for(lambda t: node(t, "BTWorkspacePicker"), "container dock after save", 60)
+                tap_id("BTWorkspacePicker")
                 row = text_is("TVTitle", saved_name, timeout=60)
                 data = adb("exec-out", "run-as", PKG, "cat", f"files/rootfs/home/xuser-{identifier}/.container")
                 assert json.loads(data)["name"] == saved_name, data
+                screenshot(f"container_picker_{operation}_{orientation}.png")
                 if operation == "create":
                     tap(row)
                     text_is("TVSelectedName", created)
+                else:
+                    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                wait_for(lambda t: t if node(t, "ContainerListPanel") is None else None,
+                         "closed picker after selection or Back")
+                text_is("TVSelectedState", "Stopped")
+                screenshot(f"home_dock_{operation}_{orientation}.png")
             tap_id("RailSettings")
             ensure_landscape(f"settings-{orientation}")
             tap_id("RailAbout")

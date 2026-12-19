@@ -206,6 +206,7 @@ public class MainActivity extends AppCompatActivity {
         if (fragments.isStateSaved() || isFinishing()) return;
         if (destinationDialog != null) { destinationDialog.dismiss(); return; }
         if (currentFragment instanceof BaseFileManagerFragment && ((BaseFileManagerFragment<?>) currentFragment).onBackPressed()) return;
+        if (currentFragment instanceof ContainersFragment && ((ContainersFragment) currentFragment).dismissPicker()) return;
         if (fragments.popBackStackImmediate()) return;
         if (editInputControls) {
             setResult(RESULT_OK);

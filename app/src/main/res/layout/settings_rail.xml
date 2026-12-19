@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:minHeight="42dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:paddingStart="8dp"
         android:paddingEnd="4dp"
         android:clickable="true"
@@ -34,7 +34,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/mouse"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -45,7 +45,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:minHeight="42dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:paddingStart="8dp"
         android:paddingEnd="4dp"
         android:clickable="true"
@@ -67,7 +67,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/settings_controllers"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -78,7 +78,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:minHeight="42dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:paddingStart="8dp"
         android:paddingEnd="4dp"
         android:clickable="true"
@@ -100,7 +100,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/sound"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -111,7 +111,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:minHeight="42dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:paddingStart="8dp"
         android:paddingEnd="4dp"
         android:clickable="true"
@@ -133,7 +133,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/system"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -144,7 +144,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:minHeight="42dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:paddingStart="8dp"
         android:paddingEnd="4dp"
         android:clickable="true"
@@ -166,7 +166,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/advanced"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -177,7 +177,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:minHeight="42dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:paddingStart="8dp"
         android:paddingEnd="4dp"
         android:clickable="true"
@@ -199,7 +199,7 @@
             android:layout_marginStart="6dp"
             android:text="@string/wallpaper"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>

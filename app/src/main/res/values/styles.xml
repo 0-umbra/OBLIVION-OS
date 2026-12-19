@@ -241,6 +241,12 @@
         <item name="android:textColor">?attr/colorOnAccent</item>
     </style>
 
+    <style name="WorkspaceLaunchButton" parent="ButtonPositive">
+        <item name="android:lines">2</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+    </style>
+
     <style name="WallpaperButton" parent="ButtonNeutral">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">44dp</item>

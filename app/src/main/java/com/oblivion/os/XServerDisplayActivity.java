@@ -485,6 +485,26 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         else drawerLayout.closeDrawers();
     }
 
+    enum ContainerPhase {
+        STOPPED(R.string.workspace_stopped), STARTING(R.string.workspace_starting),
+        RUNNING(R.string.workspace_running), STOPPING(R.string.workspace_stopping);
+
+        final int label;
+        ContainerPhase(int label) { this.label = label; }
+    }
+
+    // UI-thread snapshots only. No launcher code acquires a lease or drives teardown.
+    static boolean hasContainerSession() { return sessionOwner != null; }
+
+    static ContainerPhase containerPhase(int id) {
+        XServerDisplayActivity owner = sessionOwner;
+        if (owner == null || owner.isGenerateWineprefix() || owner.getIntent().getIntExtra("container_id", 0) != id) {
+            return ContainerPhase.STOPPED;
+        }
+        if (owner.session.isClosing()) return ContainerPhase.STOPPING;
+        return owner.session.isStarting() ? ContainerPhase.STARTING : ContainerPhase.RUNNING;
+    }
+
     public static void onSessionTaskRemoved() {
         XServerDisplayActivity owner = sessionOwner;
         if (owner != null) owner.closeSession("task removed", true, null, Activity::finish);

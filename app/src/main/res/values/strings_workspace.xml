@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="choose_workspace">Choose a container</string>
+    <string name="workspace_picker_summary">Choose a container. Selected: %1$s</string>
+    <string name="close_workspace_picker">Close container picker. Selected: %1$s</string>
+    <string name="workspace_stopped">Stopped</string>
+    <string name="workspace_starting">Starting</string>
+    <string name="workspace_running">Running</string>
+    <string name="workspace_stopping">Stopping</string>
+    <string name="workspace_resume">Return to session</string>
+</resources>

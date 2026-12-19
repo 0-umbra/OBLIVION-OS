@@ -41,6 +41,17 @@ public class ContainersFragment extends Fragment {
     private TextView selectedName;
     private TextView selectedInfo;
     private TextView selectedState;
+    private TextView launchButton;
+    private View picker;
+    private View chevron;
+    private View outsidePicker;
+    private final Runnable refreshSession = new Runnable() {
+        @Override public void run() {
+            if (selectedPanel == null || !isResumed()) return;
+            updateSessionStatus();
+            if (XServerDisplayActivity.hasContainerSession()) selectedPanel.postDelayed(this, 500);
+        }
+    };
     private ContainerManager manager;
     private PreloaderDialog preloaderDialog;
 
@@ -64,7 +75,7 @@ public class ContainersFragment extends Fragment {
         manager = new ContainerManager(getContext());
         loadContainersList();
         AppCompatActivity activity = (AppCompatActivity)getActivity();
-        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.containers);
+        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.app_name);
     }
 
     @Nullable
@@ -79,7 +90,21 @@ public class ContainersFragment extends Fragment {
         selectedInfo = view.findViewById(R.id.TVSelectedInfo);
         selectedState = view.findViewById(R.id.TVSelectedState);
 
-        // Reference home: one floating list column on the left.
+        picker = view.findViewById(R.id.BTWorkspacePicker);
+        chevron = view.findViewById(R.id.IVWorkspaceChevron);
+        outsidePicker = view.findViewById(R.id.WorkspacePickerScrim);
+        launchButton = view.findViewById(R.id.BTSelectedLaunch);
+        picker.setOnClickListener(v -> setPickerOpen(listPanel.getVisibility() != View.VISIBLE));
+        outsidePicker.setOnClickListener(v -> setPickerOpen(false));
+        setPickerOpen(false);
+        View dock = view.findViewById(R.id.WorkspaceDockColumn);
+        View emptyCard = view.findViewById(R.id.EmptyWorkspaceCard);
+        view.addOnLayoutChangeListener((v, left, top, right, bottom, pl, pt, pr, pb) -> {
+            int gutter = Math.round(32 * v.getResources().getDisplayMetrics().density);
+            int maxWidth = Math.round(356 * v.getResources().getDisplayMetrics().density);
+            setWidth(dock, Math.min(maxWidth + gutter, right - left));
+            setWidth(emptyCard, Math.min(maxWidth, Math.max(1, right - left - gutter)));
+        });
         recyclerView.setLayoutManager(new LinearLayoutManager(recyclerView.getContext()));
         view.findViewById(R.id.BTEmptyCreate).setOnClickListener((v) -> openContainerCreator());
 
@@ -103,9 +128,9 @@ public class ContainersFragment extends Fragment {
         recyclerView.setAdapter(adapter);
         boolean isEmpty = containers.isEmpty();
         emptyState.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
-        listPanel.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        setPickerOpen(false);
         if (selectedPanel != null) selectedPanel.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
-        updateSelectedPanel(adapter);
+        updateSelectedPanel();
     }
 
     private Container getSelectedContainer() {
@@ -118,7 +143,7 @@ public class ContainersFragment extends Fragment {
     }
 
     /** Keeps the floating launch card in sync with the selected row. */
-    private void updateSelectedPanel(ContainersAdapter adapter) {
+    private void updateSelectedPanel() {
         if (selectedPanel == null) return;
         Container selected = getSelectedContainer();
         if (selected == null) {
@@ -129,14 +154,65 @@ public class ContainersFragment extends Fragment {
         selectedName.setText(selected.getName());
         selectedInfo.setText(getString(R.string.container_summary,
             selected.getScreenSize(), selected.getWineVersion()));
-        selectedState.setText(R.string.container_ready);
+        updateSessionStatus();
+    }
+
+    private static void setWidth(View target, int width) {
+        if (width <= 0 || target.getLayoutParams().width == width) return;
+        ViewGroup.LayoutParams params = target.getLayoutParams();
+        params.width = width;
+        target.setLayoutParams(params);
+    }
+
+    private void setPickerOpen(boolean open) {
+        listPanel.animate().cancel();
+        listPanel.setVisibility(open ? View.VISIBLE : View.GONE);
+        listPanel.setAlpha(open ? 0f : 1f);
+        if (open) listPanel.animate().alpha(1f).setDuration(150).start();
+        outsidePicker.setVisibility(open ? View.VISIBLE : View.GONE);
+        chevron.setRotation(open ? 180 : 0);
+        picker.setContentDescription(getString(open ? R.string.close_workspace_picker : R.string.workspace_picker_summary,
+                selectedName.getText()));
+    }
+
+    boolean dismissPicker() {
+        if (listPanel == null || listPanel.getVisibility() != View.VISIBLE) return false;
+        setPickerOpen(false);
+        return true;
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        refreshSession.run();
+    }
+
+    @Override public void onPause() {
+        selectedPanel.removeCallbacks(refreshSession);
+        setPickerOpen(false);
+        super.onPause();
+    }
+
+    private void updateSessionStatus() {
+        Container selected = getSelectedContainer();
+        if (selected == null) return;
+        XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(selected.id);
+        String label = getString(phase.label);
+        if (!label.contentEquals(selectedState.getText())) selectedState.setText(label);
+        launchButton.setEnabled(phase != XServerDisplayActivity.ContainerPhase.STARTING &&
+                phase != XServerDisplayActivity.ContainerPhase.STOPPING &&
+                (phase == XServerDisplayActivity.ContainerPhase.RUNNING || !XServerDisplayActivity.hasContainerSession()));
+        launchButton.setText(phase == XServerDisplayActivity.ContainerPhase.RUNNING ? R.string.workspace_resume : R.string.start_container);
+        picker.setContentDescription(getString(listPanel.getVisibility() == View.VISIBLE
+                ? R.string.close_workspace_picker : R.string.workspace_picker_summary, selected.getName()));
     }
 
     private void runContainer(Container container) {
         Activity activity = getActivity();
         if (activity == null) return;
         Intent intent = new Intent(activity, XServerDisplayActivity.class);
-        intent.putExtra("container_id", container.id);
+        boolean resume = XServerDisplayActivity.containerPhase(container.id) == XServerDisplayActivity.ContainerPhase.RUNNING;
+        if (!resume) intent.putExtra("container_id", container.id);
+        if (!resume && XServerDisplayActivity.hasContainerSession()) return;
         activity.startActivity(intent);
     }
 
@@ -171,14 +247,12 @@ public class ContainersFragment extends Fragment {
             private final ImageView imageView;
             private final TextView title;
             private final TextView subtitle;
-            private final TextView state;
 
             private ViewHolder(View view) {
                 super(view);
                 this.imageView = view.findViewById(R.id.ImageView);
                 this.title = view.findViewById(R.id.TVTitle);
                 this.subtitle = view.findViewById(R.id.TVSubtitle);
-                this.state = view.findViewById(R.id.TVState);
                 this.menuButton = view.findViewById(R.id.BTMenu);
             }
         }
@@ -204,17 +278,17 @@ public class ContainersFragment extends Fragment {
             holder.title.setText(item.getName());
             holder.subtitle.setText(getString(R.string.container_summary,
                 item.getScreenSize(), item.getWineVersion()));
-            holder.state.setText(R.string.container_ready);
             holder.itemView.setSelected(position == selectedPosition);
             final int rowPosition = position;
             holder.itemView.setOnClickListener((view) -> {
+                setPickerOpen(false);
                 if (rowPosition == selectedPosition) return;
                 int previous = selectedPosition;
                 selectedPosition = rowPosition;
                 selectedContainerId = item.id;
                 notifyItemChanged(previous);
                 notifyItemChanged(selectedPosition);
-                updateSelectedPanel(this);
+                updateSelectedPanel();
             });
             // Launch lives on the floating card for the selected container;
             // every row keeps its management overflow.

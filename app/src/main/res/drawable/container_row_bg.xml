@@ -2,6 +2,7 @@
     <item>
         <selector>
             <item android:state_selected="true" android:drawable="@drawable/surface_card_selected" />
+            <item android:state_focused="true" android:drawable="@drawable/surface_card_selected" />
             <item android:drawable="@drawable/surface_card_compact" />
         </selector>
     </item>

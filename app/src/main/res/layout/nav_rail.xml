@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="41dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
@@ -26,12 +26,13 @@
             app:tint="@color/nav_rail_tint"
             android:contentDescription="@string/containers" />
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:layout_marginTop="1dp"
             android:text="@string/containers"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -42,7 +43,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="41dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
@@ -55,12 +56,13 @@
             app:tint="@color/nav_rail_tint"
             android:contentDescription="@string/shortcuts" />
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:layout_marginTop="1dp"
             android:text="@string/shortcuts"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -71,7 +73,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="41dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
@@ -84,12 +86,13 @@
             app:tint="@color/nav_rail_tint"
             android:contentDescription="@string/input_controls" />
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:layout_marginTop="1dp"
             android:text="@string/input_controls"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -100,7 +103,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="41dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
@@ -113,12 +116,13 @@
             app:tint="@color/nav_rail_tint"
             android:contentDescription="@string/settings" />
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:layout_marginTop="1dp"
             android:text="@string/settings"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -129,7 +133,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="41dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
@@ -142,12 +146,13 @@
             app:tint="@color/nav_rail_tint"
             android:contentDescription="@string/diagnostics" />
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:layout_marginTop="1dp"
             android:text="@string/diagnostics"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>
@@ -158,7 +163,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:minHeight="41dp"
+        android:minHeight="@dimen/minimum_touch_target"
         android:clickable="true"
         android:focusable="true"
         android:paddingTop="3dp"
@@ -171,12 +176,13 @@
             app:tint="@color/nav_rail_tint"
             android:contentDescription="@string/about" />
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:layout_marginTop="1dp"
             android:text="@string/about"
             android:textSize="10sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end"
             android:textColor="@color/nav_rail_tint" />
     </LinearLayout>

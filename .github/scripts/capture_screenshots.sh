@@ -226,7 +226,11 @@ if [ "${1:-}" = "editor" ]; then
 fi
 STEP="shot_containers"; shot "01_containers_home.png"
 
+STEP="container_picker"; tap_id "BTWorkspacePicker"
+shot "13_container_picker.png"
 STEP="container_menu"; tap_id "BTMenu"
+shot "14_container_context.png"
+adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_BACK
 STEP="nav_shortcuts"; tap_id "RailShortcuts"
 shot "02_navigation_shortcuts.png"
