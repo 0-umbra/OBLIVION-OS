@@ -118,6 +118,10 @@ def observe_bridge():
         finally:
             capture.terminate()
             capture.wait(timeout=8)
+            summarize_bridge(path)
+
+
+def summarize_bridge(path):
     # IPv4 + UDP header precede the first bridge byte. Summarize metadata
     # only; the artifact keeps a capped capture for further diagnosis.
     counts = Counter()
@@ -168,7 +172,10 @@ def probe(proc, path, remote):
         capture = subprocess.Popen(["adb", "shell", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
         try:
             try:
-                mark("READY slot=", 65)
+                mark("START Win32", 100)
+                mark("DLL xinput", 95)
+                mark("WINDOW Win32", 45)
+                mark("READY slot=", 95)
             except (RuntimeError, AssertionError):
                 report = OUT / "windows-xinput-probe.txt"
                 if report.is_file():
@@ -199,7 +206,7 @@ def probe(proc, path, remote):
                 (OUT / "android-gamepad-dispatch.txt").write_bytes(dispatch)
                 (OUT / "windows-probe-android-startup.txt").write_bytes(adb("shell", "logcat", "-d", "-s", "OBLIVION-Startup", "AndroidRuntime"))
                 for row in dispatch.decode(errors="replace").splitlines():
-                    if ("KeyEvent(" in row and ("BUTTON_A" in row or "keyCode=96" in row)) or ("MotionEvent(" in row and "source=0x01000010" in row):
+                    if ("KeyEvent(" in row and ("BUTTON_A" in row or "keyCode=96" in row)) or ("MotionEvent(" in row and re.search(r"source=0x0*1000010\b", row, flags=re.I)):
                         print(f"::notice::Android input dispatch: {row.strip()}", flush=True)
                 screenshot("windows-gamepad-last-state.png")
             except (subprocess.SubprocessError, OSError) as error:

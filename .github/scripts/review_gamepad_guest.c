@@ -29,7 +29,8 @@ int main(void) {
     if (!get_state) { fputs("FAIL no XInputGetState export\n", log); fclose(log); return 2; }
     HWND panel = CreateWindowExA(0, "STATIC", "OBLIVION guest XInput probe: waiting for controller", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                                  CW_USEDEFAULT, CW_USEDEFAULT, 620, 130, NULL, NULL, GetModuleHandleA(NULL), NULL);
-    if (!panel) { fputs("FAIL no probe window\n", log); fclose(log); return 3; }
+    if (!panel) { fprintf(log, "FAIL no probe window error=%lu\n", (unsigned long)GetLastError()); fclose(log); return 3; }
+    fputs("WINDOW Win32 probe window created\n", log);
     DWORD slot = XUSER_MAX_COUNT;
     DWORD begin = GetTickCount();
     unsigned stage = 0;
@@ -46,6 +47,7 @@ int main(void) {
         XINPUT_STATE state;
         if (slot == XUSER_MAX_COUNT) {
             for (DWORD i = 0; i < XUSER_MAX_COUNT; i++) {
+                if (!reported_slots) fprintf(log, "CALL XInputGetState slot=%lu\n", (unsigned long)i);
                 DWORD code = get_state(i, &state);
                 if (!reported_slots) {
                     fprintf(log, "XINPUT slot=%lu result=%lu\n", (unsigned long)i, (unsigned long)code);

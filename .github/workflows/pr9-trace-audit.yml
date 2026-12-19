@@ -60,6 +60,22 @@ jobs:
           fi
           head -15 virtual-android-before.txt | while IFS= read -r line; do echo "::notice::Before publication: $line"; done
           grep -m3 -E 'Input Reader|Input Dispatcher|Permission Denial' virtual-android-input-reader.txt | while IFS= read -r line; do echo "::notice::Android dumpsys: $line"; done
+  previous-event-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: live-virtual-gamepad-evidence
+          run-id: 50499473485
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-events
+      - name: Record exact boundary from the previous run
+        run: |
+          cd "$RUNNER_TEMP/prior-events"
+          for file in windows-xinput-probe.txt android-gamepad-events.txt; do
+            if [ -s "$file" ]; then head -30 "$file" | while IFS= read -r line; do echo "::notice::$file: $line"; done; fi
+          done
+          grep -E 'KeyEvent\(|MotionEvent\(' android-gamepad-dispatch.txt | tail -24 | while IFS= read -r line; do echo "::notice::Dispatcher: $line"; done
   verify-launcher-traces:
     runs-on: ubuntu-latest
     steps:
