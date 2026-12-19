@@ -99,14 +99,14 @@ def folder(name):
     double_tap(point)
 
 
-def enter_fixture(folder_name="Source"):
+def enter_fixture():
     # OCR of short drive labels depends on device DPI and often mistakes the
     # drive icon plus C: for letters. Drive the normal address edit instead.
     _, top = locate("Name")
     crumb = locate("Computer", label="computer-address", last=True,
                    region=lambda p: 0 < top - p[1] < 55)
     tap((crumb[0] + 100, crumb[1]))
-    adb("shell", "input", "text", f"'C:\\TouchFixture\\{folder_name}'")
+    adb("shell", "input", "text", r"'C:\TouchFixture\Source'")
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
 
 
@@ -168,7 +168,8 @@ ELF_FIXTURE = bytes([127, 69, 76, 70, 2, 1, 1] + [0] * 11 + [62, 0] + [0] * 44)
 
 
 def safe_open_checks(directory):
-    enter_fixture("LaunchCheck")
+    back_to(LABEL)
+    folder("LaunchCheck")
     # Both entry points exercise the same on-screen File Manager in the same running guest.
     for route in ("double-tap", "context-open"):
         row = locate("LinuxProof.exe", label="elf-row-" + route)
@@ -213,10 +214,7 @@ def main():
     wait_for("guest desktop", foreground_guest, 80)
     time.sleep(8)
     open_drawer_wfm()
-    safe_open_checks(launch_check)
-    verify(launch_check + "/BlenderTest.tar.xz", archive.getvalue())
-    back_to(LABEL)
-    folder("Source")
+    enter_fixture()
 
     point = locate("Alpha.txt", label="touch-source")
     hold(point)
@@ -282,6 +280,9 @@ def main():
     except Exception:
         scan("virtual-cursor-failure")
         raise
+    else:
+        safe_open_checks(launch_check)
+        verify(launch_check + "/BlenderTest.tar.xz", archive.getvalue())
     finally:
         exit_guest()
         screenshot("touch-android-exit.png")
