@@ -788,10 +788,14 @@ def test(files):
     open_wallpaper()
     tap_id("BTWallpaperPreview")
     text_is("TVWallpaperPreviewHint", "Muted looping video")
+    before_trim = set(media_trace())
     adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL")
-    text_is("TVWallpaperPreviewHint", "Showing a still frame to save memory.")
+    # Use release/teardown evidence here. A UI dump on a loaded runner can
+    # arrive after the temporary poster has already recovered to live video.
+    wait_trace(before_trim, "preview", "trim using still, Android level=15", 10)
+    wait_trace(before_trim, "preview", "surface destroyed matched=false", 10)
     tap_id("BTDialogBack")
-    print("1080p video Apply, restart, and trim-memory poster passed", flush=True)
+    print("1080p video Apply, restart, and critical decoder release passed", flush=True)
 
     adb("shell", "run-as", PKG, "rm", stored)
     restart_at_home()
