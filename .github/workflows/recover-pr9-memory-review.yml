@@ -1,5 +1,4 @@
-# Temporary, branch-scoped relay for artifact redirects the workspace cannot read.
-name: Recover PR 9 memory and guest review evidence
+name: Recover PR 9 playback and drive evidence
 on:
   push:
     branches: ['arena/e837348b-oblivion-os']
@@ -10,43 +9,75 @@ permissions:
 jobs:
   recover:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
-      - name: Recover evidence and failed assertions
+      - name: Preserve validated recovery and capture drive test output
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download 50486602059 -n oblivion-recovery-evidence -D "$RUNNER_TEMP/recovery"
-          gh run download 50486602051 -n file-manager-android-arm64-evidence -D "$RUNNER_TEMP/guest"
-          gh run download 50486742438 -n live-virtual-gamepad-evidence -D "$RUNNER_TEMP/gamepad"
-          gh run view 50486742438 --job 155781209282 --log-failed > "$RUNNER_TEMP/gamepad.log" || true
-          gh run view 50486364852 --job 155779878392 --log-failed > "$RUNNER_TEMP/recovery.log" || true
-          # Keep failed-check details available in annotations even if Git relay cannot push.
-          (grep -E 'modprobe:|AssertionError:|RuntimeError:|OSError:|test_launcher_wallpaper.py.*line [0-9]' \
-            "$RUNNER_TEMP"/{gamepad,recovery}.log || true) | tail -12 | while IFS= read -r line; do echo "::notice::${line//%/%25}"; done
-          cat "$RUNNER_TEMP/recovery/wallpaper-memory-recovery.json" | head -70
-          (grep -E 'trim|fallback|source|first render' "$RUNNER_TEMP/recovery/wallpaper-memory.log" || true) | tail -15 | while IFS= read -r line; do echo "::notice::${line//%/%25}"; done
+          gh run download 50487513383 -n oblivion-recovery-evidence -D "$RUNNER_TEMP/recovery"
+          gh run download 50487513383 -n oblivion-visual-evidence -D "$RUNNER_TEMP/visual"
+          for _ in {1..24}; do
+            if gh api repos/0-umbra/OBLIVION-OS/actions/runs/50487513383/artifacts --jq '.artifacts[].name' | grep -Fx oblivion-quality-evidence; then
+              gh run download 50487513383 -n oblivion-quality-evidence -D "$RUNNER_TEMP/quality"
+              break
+            fi
+            sleep 10
+          done
           python3 -m pip install --user Pillow
           python3 - <<'PY'
-          import os, shutil
+          import os,shutil
           from pathlib import Path
           from PIL import Image
           temp = Path(os.environ['RUNNER_TEMP'])
-          review = Path('screenshots/review/b8d5a06-guest-errors')
-          review.mkdir(parents=True, exist_ok=True)
-          for name in ('wine-startup-error', 'in-session-file-manager-error'):
-              with Image.open(temp/'guest'/f'{name}.png') as src:
-                  shot = src.convert('RGB'); shot.thumbnail((1600,900))
-                  shot.save(review/f'{name}.jpg', quality=93, optimize=True)
-          for name in ('wallpaper-memory-recovery.json',):
-              shutil.copy2(temp/'recovery'/name, f'docs/wallpaper-memory-b8d5a06-{name.removeprefix("wallpaper-memory-")}')
+          out = Path('screenshots/review/4095161-memory'); out.mkdir(parents=True, exist_ok=True)
+          captures = [temp/'visual'/'review-failure.png', temp/'recovery'/'memory-prepared-after.png']
+          captures += sorted((temp/'recovery'/'motion').glob('recovery-*-after-*.png'))
+          for path in captures:
+              if path.is_file():
+                  with Image.open(path) as src:
+                      shot = src.convert('RGB'); shot.thumbnail((1600,900))
+                      shot.save(out/f'{path.stem}.jpg', quality=91, optimize=True)
+          shutil.copy2(temp/'recovery'/'wallpaper-memory-recovery.json', 'docs/wallpaper-memory-results-4095161.json')
+          report = temp/'quality'/'detailed-wallpaper-results.json'
+          if report.is_file():
+              shutil.copy2(report, 'docs/wallpaper-detailed-results-4095161.json')
           PY
           git fetch origin "$GITHUB_REF_NAME"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add screenshots/review/b8d5a06-guest-errors docs/wallpaper-memory-b8d5a06-recovery.json
-          git commit -m 'ci: preserve real Wine and in-session error screenshots [skip ci]'
+          git add screenshots/review/4095161-memory docs/wallpaper-*4095161.json
+          git commit -m 'ci: preserve advancing Preview and Home frames after trim [skip ci]'
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+  virtual-gamepad:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run event-node retry on the already verified ARM64 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          gh run download 50487513378 -n oblivion-os-debug -D "$RUNNER_TEMP/apk"
+          bash .github/scripts/prepare_arm64_android.sh
+          export ANDROID_SERIAL=127.0.0.1:5555
+          if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
+          IFS=: read -r major minor < /sys/class/misc/uinput/dev
+          if ! adb shell test -c /dev/uinput; then adb shell mknod /dev/uinput c "$major" "$minor"; fi
+          cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
+          adb push "$RUNNER_TEMP/review-gamepad" /data/local/tmp/pr9-review-gamepad
+          adb shell chmod 755 /data/local/tmp/pr9-review-gamepad
+          adb install -g "$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)"
+          python3 .github/scripts/review_gamepad_live.py "$RUNNER_TEMP/arm64-evidence" 2>&1 | tee "$RUNNER_TEMP/arm64-evidence/gamepad-review.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-virtual-gamepad-evidence
+          path: ${{ runner.temp }}/arm64-evidence
+      - name: Stop disposable Android
+        if: always()
+        run: docker rm -f oblivion-android || true
