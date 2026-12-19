@@ -3,12 +3,12 @@
     android:layout_width="match_parent" android:layout_height="match_parent">
     <View android:id="@+id/WorkspacePickerScrim" android:layout_width="match_parent"
         android:layout_height="match_parent" android:visibility="gone" android:importantForAccessibility="no" />
-    <!-- The expandable shelf occupies only the trailing column and never covers Launch. -->
+    <!-- The bounded picker moves with the launcher controls. -->
     <LinearLayout android:id="@+id/WorkspaceDockColumn" android:layout_width="match_parent"
-        android:layout_height="match_parent" android:layout_gravity="end" android:gravity="bottom"
+        android:layout_height="wrap_content" android:layout_gravity="end" android:gravity="bottom"
         android:paddingHorizontal="12dp" android:paddingBottom="10dp" android:orientation="vertical">
-        <FrameLayout android:id="@+id/ContainerListPanel" android:layout_width="match_parent"
-            android:layout_height="0dp" android:layout_weight="1" android:visibility="gone">
+        <com.oblivion.os.widget.WorkspacePickerPanel android:id="@+id/ContainerListPanel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_gravity="bottom" android:layout_marginBottom="8dp"
                 android:background="@drawable/workspace_glass" android:orientation="vertical"
@@ -21,9 +21,14 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:clipToPadding="false" android:scrollbars="vertical" />
             </LinearLayout>
-        </FrameLayout>
+        </com.oblivion.os.widget.WorkspacePickerPanel>
         <LinearLayout android:id="@+id/SelectedPanel" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
+            <ImageButton android:id="@+id/BTMoveWorkspace" style="@style/BaseImageButton"
+                android:layout_gravity="end" android:layout_marginBottom="4dp"
+                android:src="@drawable/icon_move" android:background="@drawable/workspace_glass"
+                android:foreground="?attr/selectableItemBackground" android:tint="@color/oblivion_moon"
+                android:contentDescription="@string/move_workspace" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center_vertical" android:orientation="horizontal">
                 <LinearLayout android:id="@+id/BTWorkspacePicker" android:layout_width="0dp"

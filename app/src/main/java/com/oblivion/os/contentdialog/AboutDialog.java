@@ -3,6 +3,8 @@ package com.oblivion.os.contentdialog;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.LayoutInflater;
 import android.widget.TextView;
 
 import com.oblivion.os.R;
@@ -20,7 +22,12 @@ public class AboutDialog extends ContentDialog {
         super(context, R.layout.about_dialog);
         setTitle(R.string.about_product_title);
         enableBackButton();
-        findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
+        // The shared shell reserves the footer before measuring the scroll body.
+        findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        findViewById(R.id.BTConfirm).setVisibility(View.GONE);
+        ViewGroup actions = findViewById(R.id.LLBottomBarPanel);
+        actions.setVisibility(View.VISIBLE);
+        LayoutInflater.from(context).inflate(R.layout.about_licenses_action, actions, true);
 
         try {
             final PackageInfo pInfo = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);

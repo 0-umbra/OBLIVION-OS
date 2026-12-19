@@ -3,12 +3,15 @@ package com.oblivion.os;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -19,6 +22,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
+import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -27,6 +31,8 @@ import com.oblivion.os.container.ContainerManager;
 import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.contentdialog.StorageInfoDialog;
 import com.oblivion.os.core.PreloaderDialog;
+import com.oblivion.os.core.AppUtils;
+import com.oblivion.os.widget.WorkspacePickerPanel;
 import com.oblivion.os.xenvironment.RootFS;
 
 import java.util.ArrayList;
@@ -99,12 +105,22 @@ public class ContainersFragment extends Fragment {
         setPickerOpen(false);
         View dock = view.findViewById(R.id.WorkspaceDockColumn);
         View emptyCard = view.findViewById(R.id.EmptyWorkspaceCard);
-        view.addOnLayoutChangeListener((v, left, top, right, bottom, pl, pt, pr, pb) -> {
+        WorkspacePickerPanel shelf = (WorkspacePickerPanel) listPanel;
+        AppUtils.padForLauncherActions(view);
+        WorkspacePosition placement = new WorkspacePosition(view, dock, view.findViewById(R.id.BTMoveWorkspace));
+        View.OnLayoutChangeListener fitDock = (v, left, top, right, bottom, pl, pt, pr, pb) -> {
             int gutter = Math.round(32 * v.getResources().getDisplayMetrics().density);
             int maxWidth = Math.round(356 * v.getResources().getDisplayMetrics().density);
-            setWidth(dock, Math.min(maxWidth + gutter, right - left));
-            setWidth(emptyCard, Math.min(maxWidth, Math.max(1, right - left - gutter)));
-        });
+            int usableWidth = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
+            setWidth(dock, Math.min(maxWidth + gutter, usableWidth));
+            setWidth(emptyCard, Math.min(maxWidth, Math.max(1, usableWidth - gutter)));
+            int available = view.getHeight() - view.getPaddingTop() - view.getPaddingBottom();
+            shelf.setHeightLimit(Math.max(0, available - selectedPanel.getHeight() - dock.getPaddingBottom()));
+            placement.apply();
+        };
+        view.addOnLayoutChangeListener(fitDock);
+        dock.addOnLayoutChangeListener(fitDock);
+        selectedPanel.addOnLayoutChangeListener(fitDock);
         recyclerView.setLayoutManager(new LinearLayoutManager(recyclerView.getContext()));
         view.findViewById(R.id.BTEmptyCreate).setOnClickListener((v) -> openContainerCreator());
 
@@ -162,6 +178,88 @@ public class ContainersFragment extends Fragment {
         ViewGroup.LayoutParams params = target.getLayoutParams();
         params.width = width;
         target.setLayoutParams(params);
+    }
+
+    /** Store fractions of available travel, not device pixels, across viewport changes. */
+    private static final class WorkspacePosition {
+        private static final String KEY_X = "launcher_dock_x";
+        private static final String KEY_Y = "launcher_dock_y";
+        private final View root, dock;
+        private final SharedPreferences prefs;
+        private float x, y, downX, downY, startX, startY;
+        private static final int NO_POINTER = -1;
+        private int pointer = NO_POINTER;
+        private boolean dragging;
+
+        WorkspacePosition(View root, View dock, View handle) {
+            this.root = root;
+            this.dock = dock;
+            prefs = PreferenceManager.getDefaultSharedPreferences(root.getContext());
+            x = clamp(prefs.getFloat(KEY_X, root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 0f : 1f));
+            y = clamp(prefs.getFloat(KEY_Y, 1f));
+            int slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
+            handle.setOnClickListener(v -> {
+                if (travelX() == 0) y = y < .5f ? 1f : 0f;
+                else x = x < .5f ? 1f : 0f;
+                apply();
+                save();
+            });
+            handle.setOnTouchListener((v, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        pointer = event.getPointerId(0);
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = x;
+                        startY = y;
+                        dragging = false;
+                        v.setPressed(true);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (event.getPointerId(0) != pointer) return true;
+                        float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+                        if (dragging || Math.hypot(dx, dy) > slop) {
+                            dragging = true;
+                            v.setPressed(false);
+                            if (travelX() > 0) x = clamp(startX + dx / travelX());
+                            if (travelY() > 0) y = clamp(startY + dy / travelY());
+                            apply();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_POINTER_UP:
+                        if (event.getPointerId(event.getActionIndex()) != pointer) return true;
+                        // End the gesture rather than jumping to a second finger.
+                        if (dragging) save();
+                        dragging = false;
+                        pointer = NO_POINTER;
+                        v.setPressed(false);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        v.setPressed(false);
+                        if (pointer == NO_POINTER) return true;
+                        if (dragging) save();
+                        else v.performClick();
+                        pointer = NO_POINTER;
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setPressed(false);
+                        if (dragging) save();
+                        pointer = NO_POINTER;
+                        return true;
+                    default:
+                        return true;
+                }
+            });
+        }
+
+        private float travelX() { return Math.max(0, root.getWidth() - root.getPaddingLeft() - root.getPaddingRight() - dock.getWidth()); }
+        private float travelY() { return Math.max(0, root.getHeight() - root.getPaddingTop() - root.getPaddingBottom() - dock.getHeight()); }
+        private static float clamp(float value) { return Math.max(0, Math.min(1, value)); }
+        private void save() { prefs.edit().putFloat(KEY_X, x).putFloat(KEY_Y, y).apply(); }
+        void apply() {
+            dock.setTranslationX(root.getPaddingLeft() + x * travelX() - dock.getLeft());
+            dock.setTranslationY(root.getPaddingTop() + y * travelY() - dock.getTop());
+        }
     }
 
     private void setPickerOpen(boolean open) {

@@ -282,6 +282,10 @@ if adb logcat -b crash -d | grep -F "Process: $PKG,"; then
 fi
 # Run real launcher-only media tests after the existing same-PID checks.
 STEP="wallpaper_document_integration"
+if ! command -v ffprobe >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y --no-install-recommends ffmpeg
+fi
 python3 .github/scripts/test_launcher_wallpaper.py "$OUT"
 echo "Done:"
 ls -la "$OUT"

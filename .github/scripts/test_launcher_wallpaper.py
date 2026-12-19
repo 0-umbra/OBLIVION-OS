@@ -391,6 +391,24 @@ def launch_and_sample(label):
         ensure_landscape(f"startup-{label}-{mode}")
 
 
+def verify_movable_dock():
+    tree = wait_for(lambda t: t if node(t, "BTMoveWorkspace") is not None and node(t, "BTSelectedLaunch") is not None else None,
+                    "launcher panel movement handle")
+    x, y = center(bounds(node(tree, "BTMoveWorkspace")))
+    old_launch = center(bounds(node(tree, "BTSelectedLaunch")))
+    adb("shell", "input", "swipe", str(x), str(y), str(x - 260), str(y - 80), "460")
+    moved = wait_for(lambda t: t if node(t, "BTSelectedLaunch") is not None
+                     and center(bounds(node(t, "BTSelectedLaunch")))[0] < old_launch[0] - 100 else None,
+                     "launch action to move together with its panel")
+    moved_launch = center(bounds(node(moved, "BTSelectedLaunch")))
+    screenshot("home_dock_dragged.png")
+    tap_id("RailSettings")
+    tap_id("RailContainers")
+    wait_for(lambda t: t if node(t, "BTSelectedLaunch") is not None
+             and center(bounds(node(t, "BTSelectedLaunch"))) == moved_launch else None,
+             "persistent launcher position after navigation")
+
+
 def verify_editor():
     # wm user-rotation writes WindowManager's display policy directly. Writing
     # Settings.System.USER_ROTATION can leave the emulator's existing lock in effect.
@@ -403,6 +421,8 @@ def verify_editor():
             time.sleep(1)
             launch_and_sample(orientation)
             ensure_landscape(f"launcher-{orientation}")
+            if rotation == "1":
+                verify_movable_dock()
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 print(f"Checking {operation} with {orientation} rotation", flush=True)
@@ -457,9 +477,15 @@ def verify_editor():
                 text_is("TVSelectedState", "Stopped")
                 screenshot(f"home_dock_{operation}_{orientation}.png")
             tap_id("RailSettings")
+            settings = wait_for(lambda t: t if node(t, "SettingsScroll") is not None and node(t, "BTConfirm") is not None else None,
+                                "settings scroll and separate Save action")
+            assert bounds(node(settings, "SettingsScroll"))[3] <= bounds(node(settings, "BTConfirm"))[1], "Save obscures settings viewport"
             ensure_landscape(f"settings-{orientation}")
             tap_id("RailAbout")
             wait_for(lambda t: node(t, "BTDialogBack"), "About dialog")
+            licenses = wait_for(lambda t: node(t, "BTOpenLicenses"), "visible initial About licenses action")
+            _, y1, _, y2 = bounds(licenses)
+            assert y2 - y1 >= 90, "About licenses is visibly clipped at 320 dpi"
             ensure_landscape(f"dialog-{orientation}")
             tap_id("BTDialogBack")
             tap_id("RailContainers")
@@ -720,6 +746,19 @@ def staged_files():
     return set(adb("exec-out", "run-as", PKG, "ls", "-1", "files/launcher-wallpapers").decode().splitlines())
 
 
+def measured_video(data):
+    """Read the actual bytes applied by Android, not the encoder request."""
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as file:
+        file.write(data)
+        file.flush()
+        info = json.loads(subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height,avg_frame_rate,codec_name,profile,pix_fmt,bit_rate:format=bit_rate",
+            "-of", "json", file.name,
+        ], timeout=20))
+    return {**info["streams"][0], "container_bit_rate": info.get("format", {}).get("bit_rate"), "bytes": len(data)}
+
+
 def compatibility_matrix():
     # A decoder may legitimately reject optional hardware-specific cases. A
     # regression cannot pass the matrix without exercising an actual export.
@@ -753,6 +792,12 @@ def compatibility_matrix():
                 result["route"] = "original" if original == actual else "prepared"
                 if expected != "optional":
                     assert result["route"] == expected, result
+                result["source_metadata"] = measured_video(original)
+                result["applied_metadata"] = measured_video(actual)
+                if result["route"] == "prepared":
+                    output = result["applied_metadata"]
+                    assert output["codec_name"] == "h264" and output["width"] > 0 and output["height"] > 0, result
+                    assert int(output.get("bit_rate", 0)) > 0, result
                 remaining = staged_files()
                 leaf = stored.rsplit("/", 1)[-1]
                 assert remaining <= {leaf, leaf + ".poster"}, f"Uncollected wallpaper files: {remaining}"
@@ -771,6 +816,9 @@ def compatibility_matrix():
         finally:
             (OUT / "wallpaper-compatibility-matrix.json").write_text(json.dumps(report, indent=2) + "\n")
             adb("shell", "rm", "-f", remote)
+    measurements = {row["sample"]: row["applied_metadata"] for row in report if row.get("route") == "prepared"}
+    # Keep measured output reachable through GitHub annotations even when artifact redirects fail.
+    print("::notice::Measured applied compatibility outputs (ffprobe): " + json.dumps(measurements), flush=True)
     print("::warning::Compatibility matrix: " + ", ".join(f"{row['sample']}={row.get('route', 'refused safely')}" for row in report), flush=True)
 
 

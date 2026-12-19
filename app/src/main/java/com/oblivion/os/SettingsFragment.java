@@ -180,6 +180,7 @@ public class SettingsFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.settings_fragment, container, false);
+        AppUtils.padForLauncherActions(view.findViewById(R.id.SettingsActions));
         final Context context = getContext();
         preferences = PreferenceManager.getDefaultSharedPreferences(context);
 
@@ -776,12 +777,8 @@ public class SettingsFragment extends Fragment {
         // Keep the wallpaper panel compact: the inline preview and actions already explain this section.
         summary.setVisibility(index == 5 ? View.GONE : View.VISIBLE);
         summary.setText(summaries[index]);
-        View column = root.findViewById(R.id.SettingsColumn);
-        column.setPadding(column.getPaddingLeft(), column.getPaddingTop(), column.getPaddingRight(),
-                (int)com.oblivion.os.core.UnitUtils.dpToPx(index == 5 ? 8 : 64));
         // Wallpaper has its own explicit Apply action, separate from system settings.
-        View savePill = root.findViewById(R.id.BTConfirm);
-        if (savePill != null) savePill.setVisibility(sectionIds[index] == R.id.SectionWallpaper ? View.GONE : View.VISIBLE);
+        root.findViewById(R.id.SettingsActions).setVisibility(index == 5 ? View.GONE : View.VISIBLE);
         if (scroll != null) scroll.scrollTo(0, 0);
     }
 
