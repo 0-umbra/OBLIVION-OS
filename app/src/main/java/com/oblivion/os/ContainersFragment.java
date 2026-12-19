@@ -32,7 +32,6 @@ import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.contentdialog.StorageInfoDialog;
 import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.core.AppUtils;
-import com.oblivion.os.widget.WorkspacePickerPanel;
 import com.oblivion.os.xenvironment.RootFS;
 
 import java.util.ArrayList;
@@ -104,23 +103,13 @@ public class ContainersFragment extends Fragment {
         outsidePicker.setOnClickListener(v -> setPickerOpen(false));
         setPickerOpen(false);
         View dock = view.findViewById(R.id.WorkspaceDockColumn);
-        View emptyCard = view.findViewById(R.id.EmptyWorkspaceCard);
-        WorkspacePickerPanel shelf = (WorkspacePickerPanel) listPanel;
         AppUtils.padForLauncherActions(view);
         WorkspacePosition placement = new WorkspacePosition(view, dock, view.findViewById(R.id.BTMoveWorkspace));
-        View.OnLayoutChangeListener fitDock = (v, left, top, right, bottom, pl, pt, pr, pb) -> {
-            int gutter = Math.round(32 * v.getResources().getDisplayMetrics().density);
-            int maxWidth = Math.round(356 * v.getResources().getDisplayMetrics().density);
-            int usableWidth = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
-            setWidth(dock, Math.min(maxWidth + gutter, usableWidth));
-            setWidth(emptyCard, Math.min(maxWidth, Math.max(1, usableWidth - gutter)));
-            int available = view.getHeight() - view.getPaddingTop() - view.getPaddingBottom();
-            shelf.setHeightLimit(Math.max(0, available - selectedPanel.getHeight() - dock.getPaddingBottom()));
-            placement.apply();
-        };
-        view.addOnLayoutChangeListener(fitDock);
-        dock.addOnLayoutChangeListener(fitDock);
-        selectedPanel.addOnLayoutChangeListener(fitDock);
+        // WorkspaceHomeLayout measures widths before layout, so new fragments
+        // and inset changes use the same available travel when restoring a position.
+        View.OnLayoutChangeListener positionDock = (v, l, t, r, b, ol, ot, or, ob) -> placement.apply();
+        view.addOnLayoutChangeListener(positionDock);
+        dock.addOnLayoutChangeListener(positionDock);
         recyclerView.setLayoutManager(new LinearLayoutManager(recyclerView.getContext()));
         view.findViewById(R.id.BTEmptyCreate).setOnClickListener((v) -> openContainerCreator());
 
@@ -171,13 +160,6 @@ public class ContainersFragment extends Fragment {
         selectedInfo.setText(getString(R.string.container_summary,
             selected.getScreenSize(), selected.getWineVersion()));
         updateSessionStatus();
-    }
-
-    private static void setWidth(View target, int width) {
-        if (width <= 0 || target.getLayoutParams().width == width) return;
-        ViewGroup.LayoutParams params = target.getLayoutParams();
-        params.width = width;
-        target.setLayoutParams(params);
     }
 
     /** Store fractions of available travel, not device pixels, across viewport changes. */

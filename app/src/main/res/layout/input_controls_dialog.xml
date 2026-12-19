@@ -24,7 +24,7 @@
             android:id="@+id/BTSettings"
             android:contentDescription="@string/input_controls"
             android:layout_marginLeft="8dp"
-            app:tint="?attr/colorPrimary"
+            app:tint="?attr/colorPrimaryVariant"
             android:src="@drawable/icon_settings" />
     </LinearLayout>
 

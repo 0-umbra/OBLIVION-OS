@@ -15,7 +15,7 @@ public final class WorkspacePickerPanel extends FrameLayout {
     public void setHeightLimit(int pixels) {
         if (heightLimit == pixels) return;
         heightLimit = pixels;
-        requestLayout();
+        forceLayout();
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

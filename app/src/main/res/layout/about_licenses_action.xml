@@ -1,4 +1,9 @@
-<Button xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/BTOpenLicenses" style="@style/WorkspaceLaunchButton"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:text="@string/open_source_licenses" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp" android:text="@string/about_developer_credit"
+        android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
+    <Button android:id="@+id/BTOpenLicenses" style="@style/ButtonPositive"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/open_source_licenses" />
+</LinearLayout>

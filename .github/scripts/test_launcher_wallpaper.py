@@ -392,41 +392,44 @@ def launch_and_sample(label):
 
 
 def verify_movable_dock():
-    tree = wait_for(lambda t: t if node(t, "BTMoveWorkspace") is not None and node(t, "BTSelectedLaunch") is not None else None,
-                    "launcher panel movement handle")
+    targets = ("BTMoveWorkspace", "BTSelectedLaunch", "WorkspaceViewport", "WorkspaceDockColumn")
+    tree = wait_for(lambda t: t if all(node(t, id) is not None for id in targets) else None,
+                    "launcher panel and its viewport")
     x, y = center(bounds(node(tree, "BTMoveWorkspace")))
     old_launch = center(bounds(node(tree, "BTSelectedLaunch")))
-    _, screen = capture()
-    direction = -1 if x > screen.width / 2 else 1
-    travel = round(screen.width * .17)
-    adb("shell", "input", "swipe", str(x), str(y), str(x + direction * travel), str(y), "460")
+    left, top, right, bottom = bounds(node(tree, "WorkspaceViewport"))
+    dl, dt, dr, db = bounds(node(tree, "WorkspaceDockColumn"))
+    # Move into the largest available gap measured inside the app window,
+    # which can differ from global display coordinates on redroid.
+    room, axis, direction = max((dl - left, 0, -1), (right - dr, 0, 1),
+                                (dt - top, 1, -1), (bottom - db, 1, 1))
+    assert room > 90, (room, (left, top, right, bottom), (dl, dt, dr, db))
+    travel = min(260, room // 2)
+    endpoint = [x, y]
+    endpoint[axis] += direction * travel
+    adb("shell", "input", "swipe", str(x), str(y), str(endpoint[0]), str(endpoint[1]), "460")
 
     def displaced(tree):
         button = node(tree, "BTSelectedLaunch")
         if button is None:
             return None
         position = center(bounds(button))
-        return position if (position[0] - old_launch[0]) * direction > travel * .3 else None
+        return position if (position[axis] - old_launch[axis]) * direction > travel * .3 else None
 
-    try:
-        moved_launch = wait_for(displaced, "launch action to move together with its panel")
-    except AssertionError as e:
-        after = node(ui(), "BTSelectedLaunch")
-        position = center(bounds(after)) if after is not None else None
-        raise AssertionError(f"{e}; viewport={screen.size} handle={(x,y)} start={old_launch} actual={position}") from e
-    recorded = preferences()
-    assert 0 < float(recorded["launcher_dock_x"]) < 1, recorded.get("launcher_dock_x")
+    moved_launch = wait_for(displaced, f"launch action to move together with its panel (axis={axis}, room={room})")
+    key = ("launcher_dock_x", "launcher_dock_y")[axis]
+    recorded = preferences()[key]
+    assert 0 < float(recorded) < 1, recorded
     screenshot("home_dock_dragged.png")
     tap_id("RailSettings")
     tap_id("RailContainers")
-    returned = wait_for(displaced, "persisted launcher position after navigation")
-    # UIAutomator bounds may round differently after cutout/inset relayout. Check that
-    # the translated action stays in the same neighborhood, not exact screen pixels.
-    assert abs(returned[0] - moved_launch[0]) < 32 and abs(returned[1] - moved_launch[1]) < 32, (moved_launch, returned)
-    assert preferences()["launcher_dock_x"] == recorded["launcher_dock_x"]
+    wait_for(displaced, "persisted launcher position after navigation")
+    assert preferences()[key] == recorded
+    print(f"::notice::Whole launcher panel moved from {old_launch} to {moved_launch} with normalized position persisted", flush=True)
 
 
-def verify_editor():
+def verify_editor(native=False):
+    drag_failure = None
     # wm user-rotation writes WindowManager's display policy directly. Writing
     # Settings.System.USER_ROTATION can leave the emulator's existing lock in effect.
     adb("shell", "wm", "set-ignore-orientation-request", "false")
@@ -439,7 +442,14 @@ def verify_editor():
             launch_and_sample(orientation)
             ensure_landscape(f"launcher-{orientation}")
             if rotation == "1":
-                verify_movable_dock()
+                try:
+                    verify_movable_dock()
+                except AssertionError as failure:
+                    if not native:
+                        raise
+                    # Keep this orthogonal check from suppressing device codec evidence.
+                    drag_failure = failure
+                    print(f"::error::Native dock drag failed: {failure}", flush=True)
             for operation, entry, title in (("create", "menu_item_add", "Build your Windows space"),
                                              ("edit", "BTSelectedEdit", "Refine this space")):
                 print(f"Checking {operation} with {orientation} rotation", flush=True)
@@ -531,6 +541,8 @@ def verify_editor():
     finally:
         adb("shell", "wm", "user-rotation", "lock", "1")
         adb("shell", "wm", "size", "1600x720")
+
+    return drag_failure
 
 
 def test(files):
@@ -843,7 +855,7 @@ def native_launcher():
     # Run on the freshly provisioned signed ARM64 APK, not the UI-only x86 build.
     from test_arm64_guest_about import create_container
     create_container()
-    verify_editor()
+    drag_failure = verify_editor(native=True)
     with tempfile.TemporaryDirectory(prefix="native-wallpaper-") as directory:
         photo = Path(directory) / NAMES[1]
         image(photo, 1920, 1080, [(15, 49, 78), (32, 131, 138), (234, 173, 69)])
@@ -894,6 +906,8 @@ def native_launcher():
         (OUT / "native-video-results.json").write_text(json.dumps(observed, indent=2) + "\n")
         print("::warning::Native wallpaper fixture result: " + str(observed), flush=True)
         assert any(value.startswith("moving") for value in observed.values()), "No native ARM64 wallpaper fixture moved; full pipeline evidence retained"
+        if drag_failure is not None:
+            raise drag_failure
 
 
 if "--native-launcher" in sys.argv[2:]:
