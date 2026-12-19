@@ -104,10 +104,13 @@ jobs:
           grep -E "^package:|^application-label:|^native-code:" <<< "$BADGING"
           grep -q "^package: name='com.oblivion.os' " <<< "$BADGING"
           grep -q "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$BADGING"
-          sha256sum "$APK"
+          raw_sha=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "::notice::APK SHA-256: $raw_sha"
 
           echo "--- signature certificate fingerprints (SHA-256/MD5 + valid-from), printed for cross-run comparison ---"
-          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+          certs=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
+          printf '%s\n' "$certs"
+          sed -n 's/^Signer #1 certificate SHA-256 digest: /::notice::Signer certificate SHA-256: /p' <<< "$certs"
 
           echo "--- zipalign 4-byte alignment check ---"
           "$BUILD_TOOLS/zipalign" -c -p 4 "$APK" && echo "zipalign: OK"

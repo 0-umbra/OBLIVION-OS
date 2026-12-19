@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/review-gamepad.yml'
       - '.github/scripts/review_gamepad_*'
+      - 'app/src/main/assets/wine-fixes/**'
+      - 'app/src/main/assets/rootfs.tzst'
+      - 'app/src/main/java/com/oblivion/os/xenvironment/BundledWineBus.java'
+      - 'tools/patch_bundled_winebus.py'
   workflow_dispatch:
 permissions:
   contents: read

@@ -87,6 +87,7 @@ import com.oblivion.os.widget.XServerView;
 import com.oblivion.os.winhandler.TaskManagerDialog;
 import com.oblivion.os.winhandler.WinHandler;
 import com.oblivion.os.xconnector.UnixSocketConfig;
+import com.oblivion.os.xenvironment.BundledWineBus;
 import com.oblivion.os.xenvironment.RootFS;
 import com.oblivion.os.xenvironment.XEnvironment;
 import com.oblivion.os.xenvironment.components.ALSAServerComponent;
@@ -386,6 +387,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 }
 
                 if (session.isClosing()) return;
+                if (wineInfo == WineInfo.MAIN_WINE_INFO) BundledWineBus.apply(this, rootFS);
                 stage = "setupXEnvironment";
                 logStartupStage(stage);
                 setupXEnvironment();

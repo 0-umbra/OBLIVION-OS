@@ -1,0 +1,13 @@
+--- a/dlls/winebus.sys/bus_winlator.c
++++ b/dlls/winebus.sys/bus_winlator.c
+@@ -325,8 +325,8 @@ static void gamepad_create(int index, char *data)
+         .input = -1,
+         .manufacturer = {'W','i','n','l','a','t','o','r',0},
+         .version = 0,
+-        .vid = *(short*)(data + 3),
+-        .pid = *(short*)(data + 5),
++        .vid = (uint8_t)data[3] | ((UINT)(uint8_t)data[4] << 8),
++        .pid = (uint8_t)data[5] | ((UINT)(uint8_t)data[6] << 8),
+         .is_gamepad = FALSE,
+     };
+     int name_len = data[7];
