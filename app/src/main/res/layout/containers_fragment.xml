@@ -25,7 +25,7 @@
         <LinearLayout android:id="@+id/SelectedPanel" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
             <ImageButton android:id="@+id/BTMoveWorkspace" style="@style/BaseImageButton"
-                android:layout_gravity="end" android:layout_marginBottom="4dp"
+                android:layout_gravity="center_horizontal" android:layout_marginBottom="4dp"
                 android:src="@drawable/icon_move" android:background="@drawable/workspace_glass"
                 android:foreground="?attr/selectableItemBackground" android:tint="@color/oblivion_moon"
                 android:contentDescription="@string/move_workspace" />

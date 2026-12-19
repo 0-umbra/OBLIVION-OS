@@ -16,3 +16,9 @@ Reference times use [the two-part Zalith reference inventory](zalith-2-reference
 | P2 75–78: Android notification shade | System interaction unchanged. | Confirm Android Back and gesture transitions on the handset. |
 
 **Release gate:** A full screenshot review and guest/device regression are still required. Stock Steam Legacy vendor UI is the documented branding exception. A passing x86 or ARM64 redroid run is not a Moto E13 test.
+
+## Follow-up after the first visual review
+
+The Home reference's moving window now has a dedicated grip: dragging moves the picker, container identity, Edit and Launch together within the safe Home viewport; activating the grip also repositions the panel for keyboard/accessibility use. Position uses normalized distances so it can be restored on a different viewport. This is launcher chrome, not a draggable guest window.
+
+Input Profiles now places its labels on a theme surface; settings summaries use a contrast-controlled background; Save occupies an inset-aware footer outside the scroll viewport; About uses a separate licenses footer below scrollable content. These are implementation notes. A new capture, not the old 20-image set, is required to visually close each finding.

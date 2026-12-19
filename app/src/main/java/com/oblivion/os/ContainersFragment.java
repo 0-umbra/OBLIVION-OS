@@ -217,14 +217,7 @@ public class ContainersFragment extends Fragment {
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         if (event.getPointerId(0) != pointer) return true;
-                        float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
-                        if (dragging || Math.hypot(dx, dy) > slop) {
-                            dragging = true;
-                            v.setPressed(false);
-                            if (travelX() > 0) x = clamp(startX + dx / travelX());
-                            if (travelY() > 0) y = clamp(startY + dy / travelY());
-                            apply();
-                        }
+                        updateDrag(v, event, slop);
                         return true;
                     case MotionEvent.ACTION_POINTER_UP:
                         if (event.getPointerId(event.getActionIndex()) != pointer) return true;
@@ -237,6 +230,7 @@ public class ContainersFragment extends Fragment {
                     case MotionEvent.ACTION_UP:
                         v.setPressed(false);
                         if (pointer == NO_POINTER) return true;
+                        updateDrag(v, event, slop);
                         if (dragging) save();
                         else v.performClick();
                         pointer = NO_POINTER;
@@ -250,6 +244,16 @@ public class ContainersFragment extends Fragment {
                         return true;
                 }
             });
+        }
+
+        private void updateDrag(View handle, MotionEvent event, int slop) {
+            float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+            if (!dragging && Math.hypot(dx, dy) <= slop) return;
+            dragging = true;
+            handle.setPressed(false);
+            if (travelX() > 0) x = clamp(startX + dx / travelX());
+            if (travelY() > 0) y = clamp(startY + dy / travelY());
+            apply();
         }
 
         private float travelX() { return Math.max(0, root.getWidth() - root.getPaddingLeft() - root.getPaddingRight() - dock.getWidth()); }

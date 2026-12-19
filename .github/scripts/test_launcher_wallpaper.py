@@ -396,17 +396,34 @@ def verify_movable_dock():
                     "launcher panel movement handle")
     x, y = center(bounds(node(tree, "BTMoveWorkspace")))
     old_launch = center(bounds(node(tree, "BTSelectedLaunch")))
-    adb("shell", "input", "swipe", str(x), str(y), str(x - 260), str(y - 80), "460")
-    moved = wait_for(lambda t: t if node(t, "BTSelectedLaunch") is not None
-                     and center(bounds(node(t, "BTSelectedLaunch")))[0] < old_launch[0] - 100 else None,
-                     "launch action to move together with its panel")
-    moved_launch = center(bounds(node(moved, "BTSelectedLaunch")))
+    _, screen = capture()
+    direction = -1 if x > screen.width / 2 else 1
+    travel = round(screen.width * .17)
+    adb("shell", "input", "swipe", str(x), str(y), str(x + direction * travel), str(y), "460")
+
+    def displaced(tree):
+        button = node(tree, "BTSelectedLaunch")
+        if button is None:
+            return None
+        position = center(bounds(button))
+        return position if (position[0] - old_launch[0]) * direction > travel * .3 else None
+
+    try:
+        moved_launch = wait_for(displaced, "launch action to move together with its panel")
+    except AssertionError as e:
+        after = node(ui(), "BTSelectedLaunch")
+        position = center(bounds(after)) if after is not None else None
+        raise AssertionError(f"{e}; viewport={screen.size} handle={(x,y)} start={old_launch} actual={position}") from e
+    recorded = preferences()
+    assert 0 < float(recorded["launcher_dock_x"]) < 1, recorded.get("launcher_dock_x")
     screenshot("home_dock_dragged.png")
     tap_id("RailSettings")
     tap_id("RailContainers")
-    wait_for(lambda t: t if node(t, "BTSelectedLaunch") is not None
-             and center(bounds(node(t, "BTSelectedLaunch"))) == moved_launch else None,
-             "persistent launcher position after navigation")
+    returned = wait_for(displaced, "persisted launcher position after navigation")
+    # UIAutomator bounds may round differently after cutout/inset relayout. Check that
+    # the translated action stays in the same neighborhood, not exact screen pixels.
+    assert abs(returned[0] - moved_launch[0]) < 32 and abs(returned[1] - moved_launch[1]) < 32, (moved_launch, returned)
+    assert preferences()["launcher_dock_x"] == recorded["launcher_dock_x"]
 
 
 def verify_editor():
