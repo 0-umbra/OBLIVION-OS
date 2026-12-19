@@ -1425,6 +1425,12 @@ def native_launcher():
             raise drag_failure
 
 
+if "--drive-save-only" in sys.argv[2:]:
+    verify_drive_save()
+    tap_id("BTCancel")
+    sys.exit(0)
+
+
 if "--drive-review" in sys.argv[2:]:
     try:
         review_drive_contrast()

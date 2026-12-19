@@ -154,8 +154,7 @@ def summarize_bridge(path):
         print(f"::notice::Android emitted Wine bridge state: {state}", flush=True)
 
 
-def probe(proc, path, remote):
-    drive = create_container()
+def launch_probe(drive, path):
     windows = drive + "/windows"
     target = windows + "/pr9-gamepad-probe.exe"
     adb("push", path, "/data/local/tmp/pr9-gamepad-probe.exe")
@@ -164,10 +163,39 @@ def probe(proc, path, remote):
     print(launch.decode(errors="replace").strip(), flush=True)
     assert b"Error" not in launch and b"Exception" not in launch, launch
     wait_for("Wine probe's guest Activity", foreground_guest, 65)
+    return windows
+
+
+def guest_report(windows, name):
+    content = adb("exec-out", "run-as", PKG, "cat", f"{windows}/{name}")
+    (OUT / name).write_bytes(content)
+    return content.decode(errors="replace")
+
+
+def verify_guest_drive(apk, path):
+    os.environ["ANDROID_SERIAL"] = "127.0.0.1:5555"
+    subprocess.run(["bash", ".github/scripts/prepare_arm64_android.sh"], check=True)
+    adb("install", "-g", apk)
+    drive = create_container()
+    subprocess.run([sys.executable, ".github/scripts/test_launcher_wallpaper.py", str(OUT), "--drive-save-only"], check=True)
+    local = OUT / "pr9-drive-sentinel.txt"
+    local.write_bytes(b"OBLIVION PR9 UI-saved F drive\n")
+    adb("push", str(local), "/data/local/tmp/pr9-drive-sentinel.txt")
+    adb("shell", "run-as", PKG, "cp", "/data/local/tmp/pr9-drive-sentinel.txt", f"{drive}/{local.name}")
+    (OUT / "android-document-providers.txt").write_bytes(adb("shell", "dumpsys", "package", "providers"))
+    windows = launch_probe(drive, path)
+    proof = wait_for("Win32 process to read the UI-saved F: sentinel", lambda: guest_report(windows, "pr9-guest-drive.txt"), 100)
+    assert proof.strip() == "PASS F: guest read exact sentinel", proof
+    print(f"::notice::{proof.strip()}", flush=True)
+    exit_guest()
+
+
+def probe(proc, path, remote):
+    windows = launch_probe(create_container(), path)
 
     def mark(phrase, timeout=22):
         def read():
-            report = adb("exec-out", "run-as", PKG, "cat", windows + "/pr9-gamepad-probe.txt").decode(errors="replace")
+            report = guest_report(windows, "pr9-gamepad-probe.txt")
             (OUT / "windows-xinput-probe.txt").write_text(report)
             if "FAIL" in report:
                 raise AssertionError(report)
@@ -196,8 +224,11 @@ def probe(proc, path, remote):
                     print("::notice::No Windows probe report was found", flush=True)
                 # Capture Android's real routing independently from guest slot
                 # negotiation. These events cannot make the guest test pass.
+                # Give DirectInput a fresh sequence too; its result must not
+                # satisfy the independent XInput acceptance requirement.
                 for key in ("a", "r", "u"):
                     send(key)
+                    time.sleep(.35)
                 raise
             screenshot("windows-gamepad-ready.png")
             for key, expected in (("a", "A_UP"), ("r", "RIGHT_CENTER"), ("u", "UP_CENTER")):
@@ -212,6 +243,14 @@ def probe(proc, path, remote):
         finally:
             capture.terminate()
             capture.wait(timeout=6)
+            for name in ("pr9-gamepad-probe.txt", "pr9-wine-input-stack.txt"):
+                try:
+                    evidence = guest_report(windows, name)
+                    lines = list(dict.fromkeys(line for line in evidence.splitlines() if not line.startswith("HID PATH")))
+                    for line in lines[:24]:
+                        print(f"::notice::{name}: {line}", flush=True)
+                except subprocess.SubprocessError:
+                    print(f"::notice::Guest did not produce {name}", flush=True)
             try:
                 dispatch = adb("shell", "dumpsys", "input")
                 (OUT / "android-gamepad-dispatch.txt").write_bytes(dispatch)
@@ -230,7 +269,13 @@ def probe(proc, path, remote):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    process = subprocess.Popen(["sudo", "-n", sys.argv[2]], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    mode = sys.argv[5] if len(sys.argv) > 5 else "generic"
+    if mode == "drive":
+        verify_guest_drive(sys.argv[3], sys.argv[4])
+        return
+    assert mode in ("generic", "xbox-id"), mode
+    extra = [mode] if mode == "xbox-id" else []
+    process = subprocess.Popen(["sudo", "-n", sys.argv[2], *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         remote = prepare(process, sys.argv[3])
         with observe_bridge():
