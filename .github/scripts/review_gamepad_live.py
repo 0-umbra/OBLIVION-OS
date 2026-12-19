@@ -193,7 +193,10 @@ def verify_guest_drive(apk, path):
     adb("shell", "run-as", PKG, "cp", "/data/local/tmp/pr9-drive-sentinel.txt", f"{drive}/{local.name}")
     windows = launch_probe(drive, path)
     def read_drive():
-        return guest_report(windows, "pr9-guest-drive.txt").strip() or None
+        # adb exec-out can report the remote cat failure as ordinary stdout.
+        # Only a record written by the Win32 process is a terminal result.
+        report = guest_report(windows, "pr9-guest-drive.txt").strip()
+        return report if report.startswith(("PASS F:", "FAIL F:", "NO F:")) else None
     proof = wait_for("Win32 process to read the UI-saved F: sentinel", read_drive, 100)
     print(f"::notice::Windows drive result: {proof}", flush=True)
     assert proof == "PASS F: guest read exact sentinel", proof
@@ -266,6 +269,12 @@ def probe(proc, path, remote, mode):
                     time.sleep(.35)
                 raise
             screenshot("windows-gamepad-ready.png")
+            try:
+                wait_for("the registered Wine XInput interface in the independent probe",
+                         lambda: re.search(r"WINEXINPUT SUMMARY present=[1-9]",
+                                           guest_report(windows, "pr9-wine-input-stack.txt")), 10)
+            except RuntimeError as error:
+                print(f"::warning::{error}", flush=True)
             for key, expected in (("a", "A_UP"), ("r", "RIGHT_CENTER"), ("u", "UP_CENTER")):
                 send(key)
                 mark("PASS " + expected)

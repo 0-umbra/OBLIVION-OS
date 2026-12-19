@@ -230,7 +230,7 @@ static DWORD WINAPI review_input_stack(void *opaque) {
     while (GetTickCount() - start < 130000 && IsWindow(window)) {
         DWORD elapsed = GetTickCount() - start;
         if (elapsed >= next_scan) {
-            next_scan = elapsed + 12000;
+            next_scan = elapsed + (elapsed < 15000 ? 1500 : 6000);
             enumerate_interfaces(log, "HID", &hid, &hid_reader);
             enumerate_interfaces(log, "WINEXINPUT", &winexinput_interface, &xinput_reader);
             enumerate_pnp(log);
