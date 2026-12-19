@@ -145,11 +145,10 @@
     <string name="wallpaper_video_decode_error">Could not decode the video. It may be damaged or too demanding for this device.</string>
     <string name="wallpaper_video_verify_first">Preview this video to verify playback before applying.</string>
     <string name="wallpaper_video_previous_kept">Playback could not be verified. Your previous wallpaper is still applied.</string>
-    <string name="wallpaper_video_budget">This video exceeds the playback budget on this device. Try H.264 MP4, at most 1080p and about 30 fps.</string>
     <string name="wallpaper_video_timeout">The video did not produce a frame in time. Try a smaller H.264 MP4.</string>
     <string name="wallpaper_video_android_version">Video wallpaper requires Android 8.1 or newer.</string>
     <string name="wallpaper_image_size_error">This image exceeds the 64 MiB import limit.</string>
-    <string name="wallpaper_size_error">This video exceeds the 128 MiB import limit. Choose a shorter clip.</string>
+    <string name="wallpaper_size_error">This video is too large to import safely. Choose a shorter clip.</string>
     <string name="wallpaper_storage_error">Could not store the wallpaper. Check the available space and try again.</string>
     <string name="wallpaper_memory_error">Not enough memory for this wallpaper. Close other apps or choose a smaller file.</string>
     <string name="wallpaper_save_error">Could not save wallpaper settings. The previous wallpaper is unchanged.</string>
@@ -484,4 +483,9 @@
     <string name="container_launch_pe">Detected: Windows PE (%1$s). This is not a supported x86/x64 Windows application image.</string>
     <string name="container_launch_archive">Detected: %1$s archive or compressed file. Open the container File Manager to use 7-Zip, or extract it to a separate folder with another trusted archive utility. Linux applications inside it are still unsupported. The original file was not changed.</string>
     <string name="container_launch_unknown">Unsupported or malformed executable format. Choose a valid Windows x86/x64 program.</string>
+    <string name="wallpaper_video_duration">Video wallpapers can be up to 30 seconds. Trim a copy in your video editor, then select the shorter clip. Your original was not changed.</string>
+    <string name="wallpaper_video_prepare_error">This video could not be prepared on this device. Try a different clip. Your previous wallpaper is still applied.</string>
+    <string name="wallpaper_preparing">Preparing wallpaper…</string>
+    <string name="wallpaper_preparing_progress">Preparing wallpaper… %1$d%%</string>
+    <string name="wallpaper_video_cancelled">Wallpaper preparation stopped. Your previous wallpaper is still applied.</string>
 </resources>

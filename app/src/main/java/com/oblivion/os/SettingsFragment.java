@@ -86,6 +86,8 @@ public class SettingsFragment extends Fragment {
     public static final byte APP_THEME_DARK = 1;
     private Callback<Uri> selectWineFileCallback;
     private WallpaperView wallpaperPreview;
+    private java.util.concurrent.atomic.AtomicBoolean wallpaperImportCancelled;
+    private int wallpaperProgress = -2;
     private ContentDialog previewDialog;
     private Uri wallpaperUri;
     private boolean videoNeedsPreview;
@@ -151,8 +153,15 @@ public class SettingsFragment extends Fragment {
     }
 
     @Override
+    public void onStop() {
+        if (wallpaperImportCancelled != null) wallpaperImportCancelled.set(true);
+        super.onStop();
+    }
+
+    @Override
     public void onDestroyView() {
         wallpaperOperation++;
+        if (wallpaperImportCancelled != null) wallpaperImportCancelled.set(true);
         wallpaperBusy = false;
         wallpaperSaving = false;
         wallpaperMessage = 0;
@@ -791,6 +800,10 @@ public class SettingsFragment extends Fragment {
                 : changed ? R.string.wallpaper_ready
                 : wallpaperType == HomeWallpaperStore.TYPE_VIDEO ? R.string.wallpaper_video_active
                 : wallpaperType == HomeWallpaperStore.TYPE_IMAGE ? R.string.wallpaper_image_active : R.string.wallpaper_default_active);
+        if (wallpaperBusy && !wallpaperSaving && wallpaperProgress >= -1) {
+            status.setText(wallpaperProgress < 0 ? getString(R.string.wallpaper_preparing)
+                    : getString(R.string.wallpaper_preparing_progress, wallpaperProgress));
+        }
         root.findViewById(R.id.BTWallpaperApply).setEnabled(!wallpaperBusy && changed && !videoNeedsPreview);
         for (int control : new int[]{R.id.BTWallpaperImage, R.id.BTWallpaperVideo, R.id.BTWallpaperPreview,
                 R.id.BTWallpaperReset, R.id.SBWallpaperDim, R.id.SBWallpaperBlur}) {
@@ -810,12 +823,26 @@ public class SettingsFragment extends Fragment {
         final Handler ui = new Handler(Looper.getMainLooper());
         final int operation = ++wallpaperOperation;
         wallpaperBusy = true;
+        wallpaperProgress = -2;
+        final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        wallpaperImportCancelled = cancelled;
         wallpaperMessage = 0;
         updateWallpaperControls(getView());
         WallpaperMedia.IMPORT.execute(() -> {
             Uri draft = null;
             int message = 0;
-            try { draft = WallpaperMedia.importDocument(app, uri, type); }
+            try {
+                draft = WallpaperMedia.importDocument(app, uri, type, new WallpaperMedia.ImportObserver() {
+                    @Override public boolean isCancelled() { return cancelled.get(); }
+                    @Override public void onProgress(int percent) {
+                        ui.post(() -> {
+                            if (operation != wallpaperOperation || cancelled.get()) return;
+                            wallpaperProgress = percent;
+                            updateWallpaperControls(getView());
+                        });
+                    }
+                });
+            }
             catch (IOException | RuntimeException | OutOfMemoryError e) {
                 message = WallpaperMedia.reportFailure(app, "Import", e);
             }
@@ -828,6 +855,13 @@ public class SettingsFragment extends Fragment {
                     return;
                 }
                 wallpaperBusy = false;
+                wallpaperImportCancelled = null;
+                if (cancelled.get()) {
+                    discardWallpaperDraft(selected);
+                    wallpaperMessage = R.string.wallpaper_video_cancelled;
+                    updateWallpaperControls(getView());
+                    return;
+                }
                 if (selected != null) {
                     discardWallpaperDraft(wallpaperUri);
                     wallpaperUri = selected;

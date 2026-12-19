@@ -35,6 +35,10 @@ import java.util.regex.Pattern;
 
 /** Launcher media transactions use private files. Guest wallpaper storage stays independent. */
 public final class WallpaperMedia {
+    public interface ImportObserver {
+        boolean isCancelled();
+        void onProgress(int percent);
+    }
     public static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-render-io"));
     public static final ExecutorService PLAYBACK_IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-playback-io"));
     public static final ExecutorService IMPORT = Executors.newSingleThreadExecutor(r -> new Thread(r, "wallpaper-import"));
@@ -43,7 +47,7 @@ public final class WallpaperMedia {
     private static final long MAX_IMAGE_BYTES = 64L * 1024 * 1024;
     private static final int LOW_MEMORY_IMAGE_EDGE = 800;
     private static final int MAX_VIDEO_POSTER_EDGE = 720;
-    private static final long MAX_VIDEO_BYTES = 128L * 1024 * 1024;
+    private static final long MAX_VIDEO_BYTES = 256L * 1024 * 1024;
     private static final long MAX_DRAFT_AGE = 24L * 60 * 60 * 1000;
     private static final String ASSET_SCHEME = "oblivion-wallpaper";
     private static final String ASSET_PREFIX = "import-";
@@ -315,7 +319,8 @@ public final class WallpaperMedia {
     }
 
     /** Stage an owned, verified source while the picker read grant is still usable. */
-    public static Uri importDocument(Context context, Uri picked, int type) throws IOException {
+    public static Uri importDocument(Context context, Uri picked, int type,
+                                     ImportObserver observer) throws IOException {
         if (picked == null || !"content".equals(picked.getScheme())) throw new MediaFailure(R.string.wallpaper_read_error);
         File dir = directory(context);
         if ((!dir.isDirectory() && !dir.mkdirs()) || !dir.isDirectory()) throw new MediaFailure(R.string.wallpaper_storage_error);
@@ -333,28 +338,55 @@ public final class WallpaperMedia {
                 if (bytes == 0) throw new MediaFailure(R.string.wallpaper_video_decode_error);
                 MediaFormat format = readVideoFormat(context, null, asset);
                 WallpaperTrace.event(context, "metadata", videoDescription(format));
+                long duration = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+                WallpaperTrace.event(context, "import duration", "microseconds=" + duration);
+                if (!WallpaperVideoPolicy.validDuration(duration)) throw new MediaFailure(duration > 0
+                        ? R.string.wallpaper_video_duration : R.string.wallpaper_video_decode_error);
+                final int width = formatInt(format, MediaFormat.KEY_WIDTH, 0);
+                final int height = formatInt(format, MediaFormat.KEY_HEIGHT, 0);
+                final float fps = frameRate(format);
+                if (!WallpaperVideoPolicy.safeSource(width, height, fps)) throw new MediaFailure(R.string.wallpaper_video_prepare_error);
+                if (observer.isCancelled()) throw new IOException("Wallpaper import cancelled");
                 String preferred = decoderCandidates(context, format);
                 WallpaperTrace.event(context, "codec preferred", preferred == null ? "none advertised" : preferred);
                 boolean lowRam = isLowRam(context);
-                if (lowRam && !fitsLowRam(format)) {
-                    WallpaperTrace.event(context, "import policy", "over low-RAM source budget; previous selection retained");
-                    throw new MediaFailure(R.string.wallpaper_video_budget);
-                }
-                WallpaperVideoProbe.Result probe = WallpaperVideoProbe.firstFrame(context, asset);
+                boolean direct = WallpaperVideoPolicy.direct(width, height, fps);
+                WallpaperVideoProbe.Result probe = direct ? WallpaperVideoProbe.firstFrame(context, asset) : null;
                 if (probe == WallpaperVideoProbe.Result.MEMORY_LIMIT) throw new MediaFailure(R.string.wallpaper_memory_error);
-                if (probe == WallpaperVideoProbe.Result.TIMED_OUT) throw new MediaFailure(R.string.wallpaper_video_timeout);
-                boolean needsPreview = probe == WallpaperVideoProbe.Result.DECODER_FAILURE && preferred != null;
-                if (probe != WallpaperVideoProbe.Result.FRAME && !needsPreview)
-                    throw new MediaFailure(R.string.wallpaper_video_codec_error);
+                boolean normalized = false;
+                if (probe != WallpaperVideoProbe.Result.FRAME) {
+                    File prepared = File.createTempFile(ASSET_PREFIX, ".video", dir);
+                    try {
+                        WallpaperTrace.event(context, "compatibility preparation", direct
+                                ? "direct probe did not deliver a frame" : "source exceeds the direct playback size/rate target");
+                        observer.onProgress(-1);
+                        int rotation = formatInt(format, MediaFormat.KEY_ROTATION, 0);
+                        boolean portraitRotation = Math.abs(rotation) % 180 == 90;
+                        WallpaperVideoPreparation.prepare(context, asset, prepared,
+                                portraitRotation ? height : width, portraitRotation ? width : height, lowRam, observer);
+                        MediaFormat output = readVideoFormat(context, null, prepared);
+                        WallpaperTrace.event(context, "compatibility output", videoDescription(output));
+                        if (!"video/avc".equals(output.getString(MediaFormat.KEY_MIME)) || !fitsLowRam(output)
+                                || !output.containsKey(MediaFormat.KEY_DURATION)
+                                || !WallpaperVideoPolicy.validDuration(output.getLong(MediaFormat.KEY_DURATION)))
+                            throw new IOException("Compatibility output is outside the wallpaper budget");
+                        deleteAsset(asset); // Only the private staging copy; never the picker document.
+                        asset = prepared;
+                        normalized = true;
+                    } catch (IOException | RuntimeException e) {
+                        deleteAsset(prepared);
+                        WallpaperTrace.event(context, "compatibility stage refused", e.getClass().getSimpleName());
+                        // Detached queues can fail on some hosts. A bounded original with a matching
+                        // decoder may still prove itself on the attached preview. Never try huge originals.
+                        if (!direct || preferred == null || observer.isCancelled())
+                            throw new MediaFailure(R.string.wallpaper_video_prepare_error, e);
+                    }
+                }
+                if (observer.isCancelled()) throw new IOException("Wallpaper import cancelled");
+                if (!pendingPreviewFile(asset).createNewFile()) throw new MediaFailure(R.string.wallpaper_storage_error);
                 Bitmap poster;
-                if (needsPreview) {
-                    // A valid track and matching codec can still fail on the headless
-                    // probe's queue. Let the attached renderer decide, but never
-                    // allow that draft to replace a working wallpaper unverified.
-                    if (!pendingPreviewFile(asset).createNewFile()) throw new MediaFailure(R.string.wallpaper_storage_error);
-                    poster = decodeImage(context, null, 480);
-                    WallpaperTrace.event(context, "import conditional", "detached probe failed; attached preview must advance before Apply");
-                } else {
+                if (!normalized && probe != WallpaperVideoProbe.Result.FRAME) poster = decodeImage(context, null, 480);
+                else {
                     try { poster = extractVideoPoster(context, null, asset, lowRam ? 480 : MAX_VIDEO_POSTER_EDGE); }
                     catch (IOException | RuntimeException | OutOfMemoryError failure) {
                         reportFailure(context, "Video poster unavailable; using default artwork", failure);
@@ -362,7 +394,7 @@ public final class WallpaperMedia {
                     }
                 }
                 writeBitmap(poster, posterFile(asset));
-                WallpaperTrace.event(context, "import staged", "original bytes retained; poster saved; requiresPreview=" + needsPreview);
+                WallpaperTrace.event(context, "import staged", "compatibilityCopy=" + normalized + "; requiresPreview=true");
             }
             else {
                 // Preserve the encoded original (including orientation) and render from the
@@ -439,10 +471,11 @@ public final class WallpaperMedia {
         int oldDim = prefs.getInt(HomeWallpaperStore.KEY_DIM, HomeWallpaperStore.DEFAULT_DIM);
         int oldBlur = prefs.getInt(HomeWallpaperStore.KEY_BLUR, HomeWallpaperStore.DEFAULT_BLUR);
         Uri durable = uri;
-        if (uri != null && localFile(context, uri) == null) durable = importDocument(context, uri, type);
+        boolean existingGrant = uri != null && localFile(context, uri) == null
+                && "content".equals(uri.getScheme()) && uri.toString().equals(oldUri) && type == oldType;
         boolean committed = false;
         try {
-            if (durable != null) {
+            if (durable != null && !existingGrant) {
                 File file = localFile(context, durable);
                 if (type == HomeWallpaperStore.TYPE_VIDEO && needsVideoPreview(context, durable))
                     throw new MediaFailure(R.string.wallpaper_video_verify_first);

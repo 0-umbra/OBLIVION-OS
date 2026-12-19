@@ -509,9 +509,8 @@ def test(files):
     # not push the video out of the short landscape Downloads viewport.
     publish_fixture(files[3], NAMES[3])
     choose("BTWallpaperVideo", NAMES[3])
-    text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper", 40)
-    tap_id("BTWallpaperPreview")
-    text_is("TVWallpaperPreviewHint", "Muted looping video")
+    outcome = wait_for(import_outcome, "terminal direct video import", 115)
+    assert playable_preview(outcome), outcome
     video_changes("preview")
     screenshot("10_wallpaper_video_preview.png")
     tap_id("BTDialogBack")
@@ -609,7 +608,7 @@ def import_outcome(tree):
         return None
     text = state.get("text", "")
     if text.startswith(("Preview ready", "Preview this video", "Could not", "This device cannot",
-                        "This video exceeds", "The video did not", "Not enough memory")):
+                        "This video exceeds", "This video could not", "Video wallpapers can", "The video did not", "Not enough memory")):
         return text
     return None
 
@@ -651,7 +650,7 @@ def profile_matrix():
             publish_fixture(clip, filename)
             assert adb("exec-out", "cat", f"/sdcard/Download/{filename}") == clip.read_bytes()
             choose("BTWallpaperVideo", filename)
-            outcome = wait_for(import_outcome, "terminal import result", 40)
+            outcome = wait_for(import_outcome, "terminal import result", 115)
             report["import"] = outcome
             if not playable_preview(outcome):
                 report["preview"] = "refused or no advancing attached preview"
@@ -664,7 +663,9 @@ def profile_matrix():
                 report["preview"] = video_changes(f"{clip.stem}-preview")
                 tap_id("BTDialogBack")
                 stored = apply(2)
-                assert adb("exec-out", "run-as", PKG, "cat", stored) == clip.read_bytes()
+                stored_bytes = adb("exec-out", "run-as", PKG, "cat", stored)
+                report["path"] = "original" if stored_bytes == clip.read_bytes() else "prepared"
+                assert adb("exec-out", "cat", f"/sdcard/Download/{filename}") == clip.read_bytes()
                 tap_id("RailContainers")
                 report["home"] = video_changes(f"{clip.stem}-home")
                 # Allow the trace to capture and report a complete quality sample.
@@ -712,7 +713,7 @@ def native_launcher():
             open_wallpaper()
             prior = preferences()["home_wallpaper_uri"]
             choose("BTWallpaperVideo", filename)
-            outcome = wait_for(import_outcome, "terminal native import status", 40)
+            outcome = wait_for(import_outcome, "terminal native import status", 115)
             if not playable_preview(outcome):
                 observed[filename] = "refused or no advancing attached preview; prior bytes intact"
                 assert preferences()["home_wallpaper_uri"] == prior
@@ -724,8 +725,8 @@ def native_launcher():
                 video_changes(f"{tag}-preview")
                 tap_id("BTDialogBack")
                 path = apply(2)
-                previous_bytes = clip.read_bytes()
-                assert adb("exec-out", "run-as", PKG, "cat", path) == previous_bytes
+                previous_bytes = adb("exec-out", "run-as", PKG, "cat", path)
+                assert adb("exec-out", "cat", f"/sdcard/Download/{filename}") == clip.read_bytes()
                 tap_id("RailContainers")
                 video_changes(f"{tag}-home")
                 pid = adb("shell", "pidof", PKG).strip()
