@@ -16,6 +16,12 @@ jobs:
           run-id: 50501957560
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/xbox
+      - uses: actions/download-artifact@v4
+        with:
+          name: guest-input-evidence-generic
+          run-id: 50501957560
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/generic
       - name: Verify exact Windows XInput states and Wine driver registration
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,10 +35,24 @@ jobs:
           states = [s for s in report.splitlines() if s.startswith('PASS ')]
           assert [row.split()[1] for row in states] == expected, states
           print('::notice::' + ' | '.join(states))
-          stack = list(dict.fromkeys((root/'pr9-wine-input-stack.txt').read_text().splitlines()))
-          for row in stack:
-              if not (' PATH ' in row or row == 'STACK START'):
-                  print(f'::notice::{row}')
+          for label in ['xbox','generic']:
+              root = Path(os.environ['RUNNER_TEMP'])/label
+              stack = list(dict.fromkeys((root/'pr9-wine-input-stack.txt').read_text().splitlines()))
+              for group in ['PNP', 'HID', 'WINEXINPUT', 'DINPUT']:
+                  relevant = [r for r in stack if r.startswith(group + ' ') and ' PATH ' not in r]
+                  print(f'::notice::{label} {group}: ' + ' | '.join(relevant[:12]))
+              report = (root/'pr9-gamepad-probe.txt').read_text()
+              print(f'::notice::{label} XInput: ' + ' | '.join(r for r in report.splitlines() if r.startswith(('READY', 'XINPUT', 'FAIL'))))
+              for packet in re.split(r'(?m)(?=^\d{2}:\d{2}:\d{2}\.)', (root/'windows-bridge-loopback.txt').read_text()):
+                  raw = b''.join(bytes.fromhex(row) for row in re.findall(r'(?m)^\s+0x[0-9a-f]+:\s+([0-9a-f ]+)$', packet))
+                  offset = ((raw[0] & 15) * 4) if raw else 0
+                  if offset < 20 or len(raw) < offset + 18: continue
+                  if int.from_bytes(raw[offset:offset+2], 'big') == 7947 and raw[offset+8:offset+10] == b'\x08\x01':
+                      data = raw[offset+9:]
+                      vid = int.from_bytes(data[4:6], 'little')
+                      pid = int.from_bytes(data[6:8], 'little')
+                      print(f'::notice::{label} bridge identity={vid:04x}:{pid:04x} buttons={data[1]} axisMode={data[2]}')
+                      break
           PY
           gh api repos/0-umbra/OBLIVION-OS/check-runs/155827096917/annotations --paginate --jq '.[] | select(.message | contains("Bridge slot 0 identity=")) | .message' || true
   inspect-earlier-drive:
