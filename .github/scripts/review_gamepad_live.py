@@ -1,107 +1,121 @@
 #!/usr/bin/env python3
-"""Verify binding rows are created by live Android InputReader button events."""
-from contextlib import contextmanager
+"""Boot the disposable client with a single host uinput device and verify guest XInput."""
+import os
+from pathlib import Path
 import re
 import select
 import subprocess
+import sys
 import time
 
-from test_arm64_guest_about import OUT, PKG, adb, screenshot, tap, ui_target, wait_for
+from test_arm64_guest_about import OUT, PKG, adb, create_container, exit_guest, foreground_guest, screenshot, wait_for
 
 NAME = "PR9 Review USB Gamepad"
-REMOTE = "/data/local/tmp/pr9-review-gamepad"
-
-
-def target(id=None, text=None):
-    return ui_target(f"{PKG}:id/{id}" if id else None, text)
 
 
 def report_ready(process, expected):
     ready, _, _ = select.select([process.stdout], [], [], 8)
-    assert ready, f"No reply from USB gamepad fixture: {expected}"
-    assert process.stdout.readline().strip() == expected
+    assert ready, f"No reply from USB gamepad fixture: {expected!r}"
+    actual = process.stdout.readline().strip()
+    assert actual == expected, (expected, actual)
 
 
-@contextmanager
-def publish_event_node():
-    # redroid shares the kernel but its /dev is separate. A host uevent may
-    # not create a node in that namespace. Expose just this test device by
-    # its exact name and kernel-assigned input major/minor, not host input.
-    command = ("for f in /sys/class/input/event*; do "
-               "[ \"$(cat \"$f/device/name\" 2>/dev/null)\" = 'PR9 Review USB Gamepad' ] || continue; "
-               "echo \"${f##*/} $(cat \"$f/dev\")\"; done")
-    def find_event():
-        entries = adb("shell", command).decode().splitlines()
-        return next((m for entry in entries if (m := re.fullmatch(r"(event\d+) (\d+):(\d+)", entry.rstrip()))), None)
-    match = wait_for("the virtual gamepad kernel event device", find_event, 15)
-    event, major, minor = match.groups()
-    node = f"/dev/input/{event}"
-    created = False
-    try:
-        present = adb("shell", f"test -c {node} && echo yes || echo no").strip() == b"yes"
-        if not present:
-            adb("shell", "mkdir", "-p", "/dev/input")
-            adb("shell", "mknod", node, "c", major, minor)
-            created = True
-            # Set ownership before publishing a fresh inotify create event.
-            adb("shell", "chown", "root:input", node)
-            adb("shell", "chmod", "660", node)
-            adb("shell", "restorecon", node)
-            adb("shell", "mv", node, node + ".pr9")
-            adb("shell", "mv", node + ".pr9", node)
-        yield
-    finally:
-        if created:
-            adb("shell", "rm", "-f", node, node + ".pr9")
+def kernel_node():
+    for event in sorted(Path("/sys/class/input").glob("event*")):
+        try:
+            if (event / "device/name").read_text().strip() == NAME:
+                major, minor = (event / "dev").read_text().strip().split(":")
+                assert re.fullmatch(r"event\d+", event.name) and major.isdigit() and minor.isdigit()
+                return event.name, major, minor
+        except FileNotFoundError:
+            continue
+    return None
 
 
-def review(process):
+def prepare(proc, probe_apk):
+    report_ready(proc, b"ready")
+    event, major, minor = wait_for("host kernel node for the exact virtual gamepad name", kernel_node, 15)
+    print(f"::notice::Linux uinput created {NAME} as {event} ({major}:{minor})", flush=True)
+    root = Path(os.environ["RUNNER_TEMP"]) / "pr9-review-input"
+    root.mkdir()
+    node = str(root / event)
+    subprocess.run(["sudo", "mknod", "-m", "660", node, "c", major, minor], check=True)
+    subprocess.run(["sudo", "chown", "0:1004", node], check=True)
+    env = dict(os.environ, OBLIVION_REVIEW_INPUT_DIR=str(root), ANDROID_SERIAL="127.0.0.1:5555")
+    os.environ["ANDROID_SERIAL"] = env["ANDROID_SERIAL"]
+    subprocess.run(["bash", ".github/scripts/prepare_arm64_android.sh"], check=True, env=env)
+    remote = "/dev/input/" + event
+    (OUT / "virtual-android-input-nodes.txt").write_bytes(adb("shell", "ls", "-lZ", "/dev/input"))
+    (OUT / "virtual-android-kernel-device.txt").write_bytes(adb("shell", "getevent", "-lp", remote))
     def device():
         found = adb("shell", "dumpsys", "input")
+        (OUT / "virtual-android-input-reader.txt").write_bytes(found)
         return found if NAME.encode() in found else None
-    (OUT / "live-gamepad-input.txt").write_bytes(wait_for("real Android input-device enumeration", device, 30))
-    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity", "--ez", "edit_input_controls", "true")
-    tap(wait_for("add profile", lambda: target("BTAddProfile"), 45))
-    tap(wait_for("profile name", lambda: target("EditText")))
-    adb("shell", "input", "text", "Live-Gamepad-Review")
-    if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap(wait_for("save named profile", lambda: target("BTConfirm")))
-    controller = None
-    for _ in range(7):
-        controller = target("TVTitle", NAME)
-        if controller is not None:
-            break
-        width, height = map(int, re.findall(rb"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
-        width, height = max(width, height), min(width, height)
-        adb("shell", "input", "swipe", str(width * 3 // 4), str(height * 8 // 10),
-            str(width * 3 // 4), str(height // 3), "400")
-    assert controller is not None, "The enumerated input device did not appear as a connected controller"
-    screenshot("live-gamepad-connected.png")
-    tap(controller)
-    wait_for("live binding activity", lambda: target(text=NAME))
-    for button in ("a", "b"):
-        label = "BUTTON " + button.upper()
-        assert target("TVTitle", label) is None, f"Preexisting fixture mapping: {label}"
-        process.stdin.write((button + "\n").encode())
-        process.stdin.flush()
-        report_ready(process, f"sent {button}".encode())
-        wait_for(f"binding row from live {label} press", lambda: target("TVTitle", label))
-    screenshot("live-gamepad-pressed-bindings.png")
-    print("::notice::Live Linux input events produced Android BUTTON A and BUTTON B binding rows", flush=True)
+    wait_for("Android InputReader/Dispatcher enumeration of the bound gamepad", device, 35)
+    print("::notice::Android enumerated the exact virtual gamepad", flush=True)
+    adb("install", "-g", probe_apk)
+    return remote
 
 
-if __name__ == "__main__":
-    process = subprocess.Popen(["adb", "shell", "-T", REMOTE], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+def probe(proc, path, remote):
+    drive = create_container()
+    windows = drive + "/windows"
+    target = windows + "/pr9-gamepad-probe.exe"
+    adb("push", path, "/data/local/tmp/pr9-gamepad-probe.exe")
+    adb("shell", "run-as", PKG, "cp", "/data/local/tmp/pr9-gamepad-probe.exe", target)
+    adb("shell", "am", "start", "-n", f"{PKG}/.XServerDisplayActivity", "--ei", "container_id", "1", "--es", "exec_path", target)
+    wait_for("Wine probe's guest Activity", foreground_guest, 65)
+
+    def mark(phrase, timeout=22):
+        def read():
+            report = adb("exec-out", "run-as", PKG, "cat", windows + "/pr9-gamepad-probe.txt").decode(errors="replace")
+            (OUT / "windows-xinput-probe.txt").write_text(report)
+            if "FAIL" in report:
+                raise AssertionError(report)
+            return report if phrase in report else None
+        return wait_for(f"Windows XInput event {phrase}", read, timeout)
+
+    with (OUT / "android-gamepad-events.txt").open("wb") as log:
+        capture = subprocess.Popen(["adb", "shell", "getevent", "-lt", remote], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            mark("READY slot=", 65)
+            screenshot("windows-gamepad-ready.png")
+            for key, expected in (("a", "A_UP"), ("r", "RIGHT_CENTER"), ("u", "UP_CENTER")):
+                proc.stdin.write((key + "\n").encode())
+                proc.stdin.flush()
+                report_ready(proc, f"sent {key}".encode())
+                mark("PASS " + expected)
+            result = mark("PASS COMPLETE")
+            print(result, flush=True)
+            screenshot("windows-gamepad-complete.png")
+        finally:
+            capture.terminate()
+            capture.wait(timeout=6)
+    kernel = (OUT / "android-gamepad-events.txt").read_text()
+    assert ("BTN_SOUTH" in kernel or "BTN_A" in kernel) and "ABS_X" in kernel and "ABS_Y" in kernel, kernel
+    exit_guest()
+    print("::notice::Verified Android's virtual gamepad and guest XInput A/down-up, right/center, up/center", flush=True)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    process = subprocess.Popen(["sudo", "-n", sys.argv[2]], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
-        report_ready(process, b"ready")
-        with publish_event_node():
-            review(process)
+        remote = prepare(process, sys.argv[3])
+        probe(process, sys.argv[4], remote)
+    except Exception as error:
+        line = str(error).splitlines()[0] if str(error) else type(error).__name__
+        print(f"::error::Guest gamepad verification stopped: {line}", flush=True)
+        raise
     finally:
         try:
             process.stdin.write(b"q\n")
             process.stdin.flush()
             process.wait(timeout=4)
         except (BrokenPipeError, subprocess.TimeoutExpired):
-            process.kill()
-            process.wait()
+            process.terminate()
+            process.wait(timeout=8)
+
+
+if __name__ == "__main__":
+    main()

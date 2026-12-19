@@ -1,4 +1,4 @@
-name: Live virtual gamepad review
+name: Virtual gamepad to Windows guest
 on:
   push:
     branches: ['arena/**']
@@ -14,26 +14,28 @@ jobs:
   gamepad:
     needs: apk
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 11
+    timeout-minutes: 17
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: oblivion-os-debug
           path: ${{ runner.temp }}/apk
-      - name: Start disposable ARM64 Android
-        run: bash .github/scripts/prepare_arm64_android.sh
-      - name: Feed real Android input events from a Linux virtual USB device
+      - name: Compile Linux input fixture and Windows XInput probe
         run: |
-          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 adb
           if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
-          IFS=: read -r major minor < /sys/class/misc/uinput/dev
-          if ! adb shell test -c /dev/uinput; then adb shell mknod /dev/uinput c "$major" "$minor"; fi
+          if [ ! -c /dev/uinput ]; then
+            IFS=: read -r major minor < /sys/class/misc/uinput/dev
+            sudo mknod -m 660 /dev/uinput c "$major" "$minor"
+          fi
           cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
-          adb push "$RUNNER_TEMP/review-gamepad" /data/local/tmp/pr9-review-gamepad
-          adb shell chmod 755 /data/local/tmp/pr9-review-gamepad
-          adb install -g "$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)"
-          python3 .github/scripts/review_gamepad_live.py "$RUNNER_TEMP/arm64-evidence"
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe"
+      - name: Verify live Android input reaches the Wine guest
+        run: |
+          python3 .github/scripts/review_gamepad_live.py "$RUNNER_TEMP/arm64-evidence" "$RUNNER_TEMP/review-gamepad" \
+            "$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)" "$RUNNER_TEMP/review-gamepad.exe"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
