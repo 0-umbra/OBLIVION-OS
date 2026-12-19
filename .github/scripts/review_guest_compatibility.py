@@ -3,6 +3,7 @@
 from io import BytesIO
 from pathlib import Path
 import hashlib
+import ipaddress
 import json
 import re
 import subprocess
@@ -185,18 +186,19 @@ def verify_component(drive, exe):
     exit_guest()
     setup()
     wait_for('downloaded component still selected', lambda: spinner_contains(BOX64))
-    # redroid uses the container's Ethernet bridge; toggling Android Wi-Fi
-    # and mobile data does not cut that link. Isolate only this app's outbound
-    # connections in the disposable host, leaving ADB and the runner online.
-    uid = adb('shell', 'run-as', PKG, 'id', '-u').decode().strip()
-    assert uid.isdecimal() and int(uid) >= 10000, uid
-    rule = ('OUTPUT', '-m', 'owner', '--uid-owner', uid, '-j', 'REJECT')
-    blocked = []
+    # Android Wi-Fi toggles do not affect Docker Ethernet, and this
+    # Android image could not install an owner rule in its own namespace.
+    # Block only HTTPS originating from this disposable bridge container
+    # at the Linux host. The published ADB connection on 5555 stays up.
+    details = json.loads(subprocess.check_output(['docker', 'inspect', 'oblivion-android']))[0]
+    network = details['NetworkSettings']['Networks']['bridge']
+    address = str(ipaddress.IPv4Address(network['IPAddress']))
+    assert not network['GlobalIPv6Address'], 'unexpected IPv6-enabled redroid bridge'
+    command = ['sudo', 'iptables', '-w']
+    rule = ['DOCKER-USER', '-s', address, '-p', 'tcp', '--dport', '443', '-j', 'REJECT', '--reject-with', 'tcp-reset']
+    subprocess.run(command + ['-I'] + rule, check=True, timeout=15)
     try:
-        for firewall in ('iptables', 'ip6tables'):
-            adb('shell', firewall, '-I', *rule)
-            blocked.append(firewall)
-        print('::notice::Offline test blocked app egress on both IP families without disabling ADB', flush=True)
+        print('::notice::Offline test blocked redroid HTTPS on the Docker host without disabling ADB', flush=True)
         pick('BTInstallBox64')
         pick(text='Download File')
         tap(wait_for('offline catalog error', lambda: ui_target(text='Could not load the component catalog. '
@@ -212,8 +214,7 @@ def verify_component(drive, exe):
         back()
         print('::notice::Offline catalog failure preserved built-in and installed Box64 inventory and archive bytes', flush=True)
     finally:
-        for firewall in reversed(blocked):
-            adb('shell', firewall, '-D', *rule)
+        subprocess.run(command + ['-D'] + rule, check=True, timeout=15)
 
 
 def main():
