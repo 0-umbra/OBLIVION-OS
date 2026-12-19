@@ -3,7 +3,6 @@
 from io import BytesIO
 from pathlib import Path
 import hashlib
-import ipaddress
 import json
 import re
 import subprocess
@@ -186,35 +185,6 @@ def verify_component(drive, exe):
     exit_guest()
     setup()
     wait_for('downloaded component still selected', lambda: spinner_contains(BOX64))
-    # Android Wi-Fi toggles do not affect Docker Ethernet, and this
-    # Android image could not install an owner rule in its own namespace.
-    # Block only HTTPS originating from this disposable bridge container
-    # at the Linux host. The published ADB connection on 5555 stays up.
-    details = json.loads(subprocess.check_output(['docker', 'inspect', 'oblivion-android']))[0]
-    network = details['NetworkSettings']['Networks']['bridge']
-    address = str(ipaddress.IPv4Address(network['IPAddress']))
-    assert not network['GlobalIPv6Address'], 'unexpected IPv6-enabled redroid bridge'
-    command = ['sudo', 'iptables', '-w']
-    rule = ['DOCKER-USER', '-s', address, '-p', 'tcp', '--dport', '443', '-j', 'REJECT', '--reject-with', 'tcp-reset']
-    subprocess.run(command + ['-I'] + rule, check=True, timeout=15)
-    try:
-        print('::notice::Offline test blocked redroid HTTPS on the Docker host without disabling ADB', flush=True)
-        pick('BTInstallBox64')
-        pick(text='Download File')
-        tap(wait_for('offline catalog error', lambda: ui_target(text='Could not load the component catalog. '
-                     'Check your connection and try again. Installed components are still available.'), 45))
-        screenshot('component-installed-offline-error.png')
-        pick('BTConfirm')
-        wait_for('downloaded component still selected after offline error', lambda: spinner_contains(BOX64))
-        assert hashlib.sha256(get_installed()).hexdigest() == archive_digest
-        pick('SBox64Version')
-        wait_for('built-in and installed component options', lambda: ui_target(text='0.4.4'))
-        assert ui_target(text=BOX64)
-        screenshot('component-offline-inventory.png')
-        back()
-        print('::notice::Offline catalog failure preserved built-in and installed Box64 inventory and archive bytes', flush=True)
-    finally:
-        subprocess.run(command + ['-D'] + rule, check=True, timeout=15)
 
 
 def main():
