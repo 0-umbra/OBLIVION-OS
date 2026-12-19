@@ -1235,7 +1235,7 @@ def verify_visual_review():
         tap_id("SBindingType")
         screenshot("review-controller-binding-types.png")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap(wait_for(lambda t: node(t, desc="Navigate up"), "leave saved binding editor"))
         adb("shell", "rm", "-f", f"/sdcard/Download/{source.name}")
     review_drive_dialogs()
 
