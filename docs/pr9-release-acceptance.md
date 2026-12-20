@@ -1,5 +1,7 @@
 # PR #9 release acceptance report
 
+For the latest candidate, focused replay, and release verdict, see [first-release preparation](pr9-first-release-preparation.md). The report below records earlier evidence.
+
 PR #9 stays open. The [Zalith reference matrix](first-release-redesign-matrix.md) contains the visual acceptance evidence; historical “needed” entries describe the *earlier* captures, not regressions in the newer reviewed rows. The [Moto E13 checklist](pr9-moto-e13-acceptance.md) is ready but entirely unexecuted on the handset.
 
 ## Build and update compatibility
