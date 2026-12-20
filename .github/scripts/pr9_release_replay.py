@@ -97,7 +97,7 @@ def inspect_storage(theme, ink):
 
 def storage(apk):
     seed_android13(apk)
-    inspect_storage('light', bytes.fromhex('1d1b20'))
+    inspect_storage('light', bytes.fromhex('17171f'))
     click('LauncherSettings'); click('RailSettings'); click('RailSystem'); click('RBDark'); click('BTConfirm')
     wait_for('return to Containers after saving dark theme', lambda: ui_target(f'{PKG}:id/BTWorkspacePicker'))
     inspect_storage('dark', bytes.fromhex('e4e1ec'))
