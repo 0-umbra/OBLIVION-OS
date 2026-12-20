@@ -20,6 +20,7 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Require the existing authorized signer, build, and verify before uploading
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -48,7 +49,18 @@ jobs:
           if [[ "$cert" != "$expected" ]]; then
             echo '::error::Configured certificate differs from installed candidate. No APK signed.'; exit 1
           fi
-          if ! ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon > "$RUNNER_TEMP/pr9-private-build.log" 2>&1; then
+          build_apk() {
+            ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon > "$RUNNER_TEMP/pr9-private-build.log" 2>&1
+          }
+          build_ok=false
+          if build_apk; then
+            build_ok=true
+          elif grep -q '429 from server' "$RUNNER_TEMP/pr9-private-build.log"; then
+            echo '::warning::Maven Central rate-limited dependency resolution. Retrying once.'
+            sleep 30
+            if build_apk; then build_ok=true; fi
+          fi
+          if [[ "$build_ok" != true ]]; then
             python3 - <<'PYBUILD'
           import os, re
           from pathlib import Path
