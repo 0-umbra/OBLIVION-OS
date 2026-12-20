@@ -38,12 +38,12 @@
     </style>
 
     <style name="AppThemeLight" parent="@style/AppThemeBase">
-        <item name="glassTop">#F2F5F6FF</item>
-        <item name="glassBottom">#E2E1E6F7</item>
-        <item name="glassEdge">#B0FFFFFF</item>
-        <item name="glassSelectedTop">#FAE8E9FF</item>
-        <item name="modalTop">#FFF2F4FF</item>
-        <item name="modalBottom">#FCE0E5F5</item>
+        <item name="glassTop">#FCFAF5</item>
+        <item name="glassBottom">#F8F6F0</item>
+        <item name="glassEdge">#D5D0C5</item>
+        <item name="glassSelectedTop">#E7E2D8</item>
+        <item name="modalTop">#FCFAF5</item>
+        <item name="modalBottom">#F4F1EA</item>
         <item name="colorAccent">@color/oblivion_periwinkle</item>
         <item name="android:colorAccent">@color/oblivion_periwinkle</item>
         <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
@@ -75,16 +75,16 @@
     </style>
 
     <style name="AppThemeDark" parent="@style/AppThemeBase">
-        <item name="glassTop">#D52D304A</item>
-        <item name="glassBottom">#D0181A2A</item>
-        <item name="glassEdge">#66B6BFF1</item>
-        <item name="glassSelectedTop">#E0393F66</item>
-        <item name="modalTop">#FF24283D</item>
-        <item name="modalBottom">#FC191B2B</item>
+        <item name="glassTop">#282A2D</item>
+        <item name="glassBottom">#252729</item>
+        <item name="glassEdge">#45494C</item>
+        <item name="glassSelectedTop">#3B3F42</item>
+        <item name="modalTop">#282A2D</item>
+        <item name="modalBottom">#222426</item>
         <item name="colorAccent">@color/oblivion_periwinkle</item>
         <item name="android:colorAccent">@color/oblivion_periwinkle</item>
         <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
-        <item name="colorSecondaryAccent">@color/oblivion_moon_label</item>
+        <item name="colorSecondaryAccent">#A5C6D4</item>
         <item name="colorControlActivated">@color/oblivion_periwinkle</item>
         <item name="android:colorControlActivated">@color/oblivion_periwinkle</item>
         <item name="colorControlHighlight">@color/oblivion_periwinkle_ripple</item>

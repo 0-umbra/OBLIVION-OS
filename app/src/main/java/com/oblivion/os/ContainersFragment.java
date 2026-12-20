@@ -100,6 +100,7 @@ public class ContainersFragment extends Fragment {
         chevron = view.findViewById(R.id.IVWorkspaceChevron);
         outsidePicker = view.findViewById(R.id.WorkspacePickerScrim);
         launchButton = view.findViewById(R.id.BTSelectedLaunch);
+        com.oblivion.os.core.WorkspaceMotion.press(launchButton);
         picker.setOnClickListener(v -> setPickerOpen(listPanel.getVisibility() != View.VISIBLE));
         outsidePicker.setOnClickListener(v -> setPickerOpen(false));
         setPickerOpen(false);

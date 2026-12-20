@@ -48,6 +48,7 @@ import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.contentdialog.GamepadPlayerConfigDialog;
 import com.oblivion.os.contentdialog.SoundFontTestDialog;
 import com.oblivion.os.core.AppUtils;
+import com.oblivion.os.core.WorkspaceMotion;
 import com.oblivion.os.core.HomeWallpaperStore;
 import com.oblivion.os.core.WallpaperMedia;
 import com.oblivion.os.core.diagnostics.DiagnosticLog;
@@ -215,6 +216,8 @@ public class SettingsFragment extends Fragment {
         loadBox64PresetSpinner(view, sBox64Preset);
 
         final RadioGroup rgAppTheme = view.findViewById(R.id.RGAppTheme);
+        final CheckBox reduceMotion = view.findViewById(R.id.CBReduceMotion);
+        reduceMotion.setChecked(preferences.getBoolean(WorkspaceMotion.REDUCE_MOTION, false));
         final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_LIGHT) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
         rgAppTheme.check(oldAppThemeId);
 
@@ -333,6 +336,7 @@ public class SettingsFragment extends Fragment {
             }
             else editor.remove("gamepad_model");
 
+            editor.putBoolean(WorkspaceMotion.REDUCE_MOTION, reduceMotion.isChecked());
             int newAppThemeId = rgAppTheme.getCheckedRadioButtonId();
             editor.putInt("app_theme", newAppThemeId == R.id.RBLight ? APP_THEME_LIGHT : APP_THEME_DARK);
 
@@ -360,11 +364,14 @@ public class SettingsFragment extends Fragment {
             if (editor.commit()) {
                 if (!restartApp) {
                     MainActivity activity = (MainActivity)getActivity();
-                    if (activity != null) activity.selectDestination(R.id.menu_item_containers);
+                    if (activity != null) {
+                        WorkspaceMotion.confirmed(view, R.string.workspace_settings_saved);
+                        activity.goHome();
+                    }
                 }
                 else {
                     Activity activity = getActivity();
-                    if (activity != null) AppUtils.restartActivity(activity);
+                    if (activity != null) activity.recreate();
                 }
             }
         });
@@ -377,12 +384,27 @@ public class SettingsFragment extends Fragment {
         final int[] railIds = new int[] {
             R.id.RailMouse, R.id.RailControllers, R.id.RailSound,
             R.id.RailSystem, R.id.RailAdvanced, R.id.RailWallpaper};
-        showSettingsSection(view, sectionIds, railIds, Math.min(selectedSection, sectionIds.length - 1), settingsScroll);
+        updateSettingsTabs(view, railIds, Math.min(selectedSection, railIds.length - 1));
         for (int i = 0; i < railIds.length; i++) {
             final int index = i;
-            view.findViewById(railIds[i]).setOnClickListener((v) ->
-                showSettingsSection(view, sectionIds, railIds, index, settingsScroll));
+            View tab = view.findViewById(railIds[i]);
+            WorkspaceMotion.press(tab);
+            tab.setOnClickListener(v -> {
+                updateSettingsTabs(view, railIds, index);
+                int y = view.findViewById(sectionIds[index]).getTop();
+                if (WorkspaceMotion.enabled(context)) settingsScroll.smoothScrollTo(0, y);
+                else settingsScroll.scrollTo(0, y);
+            });
         }
+        settingsScroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
+            int section = 0;
+            for (int i = 1; i < sectionIds.length; i++) {
+                if (view.findViewById(sectionIds[i]).getTop() <= y + 24) section = i;
+            }
+            if (!settingsScroll.canScrollVertically(1) && y > 0) section = sectionIds.length - 1;
+            if (selectedSection != section) updateSettingsTabs(view, railIds, section);
+        });
+        WorkspaceMotion.press(view.findViewById(R.id.BTConfirm));
 
         wallpaperPreview = view.findViewById(R.id.WallpaperPreview);
         wallpaperPreview.setImageLimit(640);
@@ -776,26 +798,16 @@ public class SettingsFragment extends Fragment {
         }
     }
 
-    /** Shows one settings category (rail item), hides the rest, resets scroll. */
-    private void showSettingsSection(View root, int[] sectionIds, int[] railIds, int index, ScrollView scroll) {
-        for (int i = 0; i < sectionIds.length; i++) {
-            root.findViewById(sectionIds[i]).setVisibility(i == index ? View.VISIBLE : View.GONE);
-            root.findViewById(railIds[i]).setSelected(i == index);
-        }
-        selectedSection = index;
-        TextView title = root.findViewById(R.id.TVSettingsSectionTitle);
-        int[] titles = {R.string.mouse, R.string.settings_controllers, R.string.sound, R.string.system, R.string.advanced, R.string.wallpaper};
-        title.setText(titles[index]);
-        TextView summary = root.findViewById(R.id.TVSettingsSectionSummary);
-        int[] summaries = {R.string.cursor_settings_summary, R.string.controller_settings_summary,
-                R.string.sound_settings_summary, R.string.system_settings_summary, R.string.advanced_settings_summary,
-                R.string.wallpaper_settings_summary};
-        // Keep the wallpaper panel compact: the inline preview and actions already explain this section.
-        summary.setVisibility(index == 5 ? View.GONE : View.VISIBLE);
-        summary.setText(summaries[index]);
-        // Wallpaper has its own explicit Apply action, separate from system settings.
-        root.findViewById(R.id.SettingsActions).setVisibility(index == 5 ? View.GONE : View.VISIBLE);
-        if (scroll != null) scroll.scrollTo(0, 0);
+    private void updateSettingsTabs(View root, int[] ids, int selected) {
+        selectedSection = selected;
+        for (int i = 0; i < ids.length; i++) root.findViewById(ids[i]).setSelected(i == selected);
+        View tab = root.findViewById(ids[selected]);
+        android.widget.HorizontalScrollView tabs = root.findViewById(R.id.SettingsTabs);
+        tabs.post(() -> {
+            int x = Math.max(0, tab.getLeft() - (tabs.getWidth() - tab.getWidth()) / 2);
+            if (WorkspaceMotion.enabled(root.getContext())) tabs.smoothScrollTo(x, 0);
+            else tabs.scrollTo(x, 0);
+        });
     }
 
     private boolean hasWallpaperChanges() {

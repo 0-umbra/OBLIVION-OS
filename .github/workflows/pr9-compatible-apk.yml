@@ -136,3 +136,30 @@ jobs:
         with:
           name: pr9-compatible-pip-return-evidence
           path: ${{ runner.temp }}/arm64-evidence
+  workstation:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          path: ${{ runner.temp }}/update
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Check real startup, persistent navigation, appearance and compact layout
+        run: |
+          apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
+          echo "::notice::Runtime APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
+          adb install -g "$apk"
+          python3 .github/scripts/pr9_release_workstation.py "$RUNNER_TEMP/arm64-evidence"
+      - name: Save logs from the test host
+        if: always()
+        run: |
+          timeout 15 adb logcat -d -t 2000 > "$RUNNER_TEMP/arm64-evidence/launcher-logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-workstation-evidence
+          path: ${{ runner.temp }}/arm64-evidence

@@ -19,7 +19,12 @@
         android:id="@+id/LauncherChrome"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:orientation="horizontal">
+        <include layout="@layout/workstation_sidebar" />
+        <View android:id="@+id/WorkspaceDivider" android:layout_width="1dp" android:layout_height="match_parent"
+            android:background="?attr/colorOutline" android:visibility="gone" />
+        <LinearLayout android:id="@+id/WorkspaceContent" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/Toolbar"
@@ -36,5 +41,6 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

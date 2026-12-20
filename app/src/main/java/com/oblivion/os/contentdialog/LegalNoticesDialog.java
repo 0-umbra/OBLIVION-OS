@@ -26,6 +26,10 @@ public class LegalNoticesDialog extends ContentDialog {
         enableBackButton();
         findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
 
+        bindNotices(context, getContentView());
+    }
+
+    public static void bindNotices(Context context, View panel) {
         // Upstream copyright + license, then OBLIVION OS's own obligation.
         String legalHTML = String.join("<br /><br />",
             "<b>OBLIVION OS</b> is licensed under the GNU Lesser General Public "
@@ -39,7 +43,7 @@ public class LegalNoticesDialog extends ContentDialog {
                 + "other components below are licensed by their respective authors."
         );
 
-        TextView tvLegalBody = findViewById(R.id.TVLegalBody);
+        TextView tvLegalBody = panel.findViewById(R.id.TVLegalBody);
         tvLegalBody.setText(Html.fromHtml(legalHTML, Html.FROM_HTML_MODE_LEGACY));
         tvLegalBody.setMovementMethod(LinkMovementMethod.getInstance());
 
@@ -56,11 +60,11 @@ public class LegalNoticesDialog extends ContentDialog {
             "Winlator © its authors (<a href=\"https://github.com/brunodev85/winlator\">github.com/brunodev85/winlator</a>), LGPL-2.1-or-later"
         );
 
-        TextView tvCreditsAndThirdPartyApps = findViewById(R.id.TVCreditsAndThirdPartyApps);
+        TextView tvCreditsAndThirdPartyApps = panel.findViewById(R.id.TVCreditsAndThirdPartyApps);
         tvCreditsAndThirdPartyApps.setText(Html.fromHtml(creditsAndThirdPartyAppsHTML, Html.FROM_HTML_MODE_LEGACY));
         tvCreditsAndThirdPartyApps.setMovementMethod(LinkMovementMethod.getInstance());
         String notice = FileUtils.readString(context, "file_explorer_notice.txt");
         int license = notice.indexOf("MIT License");
-        if (license >= 0) ((TextView)findViewById(R.id.TVWfmLicense)).setText(notice.substring(license));
+        if (license >= 0) ((TextView)panel.findViewById(R.id.TVWfmLicense)).setText(notice.substring(license));
     }
 }
