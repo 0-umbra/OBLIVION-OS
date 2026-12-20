@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [keyboard, storage]
+        mode: [wallpaper]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -37,8 +37,12 @@ jobs:
           if [ '${{ matrix.mode }}' = keyboard ]; then
             adb install "$RUNNER_TEMP/probes/control.apk"
             python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" keyboard "$apk" "$RUNNER_TEMP/probes/guest.exe"
-          else
+          elif [ '${{ matrix.mode }}' = storage ]; then
             python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/arm64-evidence" ring-carbon "$apk"
+          else
+            adb install -g "$apk"
+            PYTHONPATH=.github/scripts python3 -c 'from test_arm64_guest_about import create_container; create_container()' "$RUNNER_TEMP/arm64-evidence"
+            python3 .github/scripts/test_launcher_wallpaper.py "$RUNNER_TEMP/arm64-evidence" --workstation-image-only
           fi
       - name: Preserve screenshots and logs
         if: always()

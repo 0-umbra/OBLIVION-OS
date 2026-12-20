@@ -1609,6 +1609,33 @@ def native_launcher():
             raise drag_failure
 
 
+if "--workstation-image-only" in sys.argv[2:]:
+    # Use the platform picker and the existing store, not seeded app preferences.
+    adb("shell", "wm", "size", "720x1600")
+    with tempfile.TemporaryDirectory(prefix="oblivion-workstation-wallpaper-") as directory:
+        sample = Path(directory) / "Oblivion-workstation-coast.png"
+        image(sample, 1280, 720, [(13, 43, 52), (41, 104, 122), (184, 151, 101)])
+        publish_fixture(sample, sample.name)
+        try:
+            open_wallpaper()
+            choose("BTWallpaperImage", sample.name)
+            text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
+            screenshot("workstation-wallpaper-draft.png")
+            stored = apply(1)
+            assert adb("exec-out", "run-as", PKG, "cat", stored) == sample.read_bytes()
+            restart_at_home()
+            screenshot("workstation-wallpaper-home.png")
+            open_wallpaper()
+            text_is("TVWallpaperState", "Custom image wallpaper")
+            screenshot("workstation-wallpaper-restored.png")
+            print("::notice::Actual DocumentsUI image import, Apply, durable asset bytes and cold restart passed", flush=True)
+        except Exception as exc:
+            print(f"::error::{str(exc).splitlines()[0]}", flush=True)
+            screenshot("workstation-wallpaper-failure.png")
+            raise
+    sys.exit(0)
+
+
 if "--drive-save-only" in sys.argv[2:]:
     verify_drive_save()
     tap_id("BTCancel")
