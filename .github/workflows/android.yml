@@ -4,6 +4,10 @@ name: Android CI
 on:
   push:
     branches: [develop, 'arena/**']
+    # Artifact-only follow-up validates existing binaries, not a fresh build.
+    paths-ignore:
+      - '.github/workflows/pr9-release-replay.yml'
+      - '.github/scripts/pr9_release_*.py'
   pull_request:
     branches: [develop]
   workflow_dispatch:

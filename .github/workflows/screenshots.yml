@@ -10,6 +10,10 @@ name: UI Screenshots
 on:
   push:
     branches: ['arena/**']
+    # Artifact-only follow-up validates existing binaries, not a fresh build.
+    paths-ignore:
+      - '.github/workflows/pr9-release-replay.yml'
+      - '.github/scripts/pr9_release_*.py'
   workflow_dispatch:
 permissions:
   contents: write
