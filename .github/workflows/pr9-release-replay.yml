@@ -1,0 +1,162 @@
+name: PR 9 pinned release candidate replay
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths:
+      - '.github/workflows/pr9-release-replay.yml'
+      - '.github/scripts/pr9_release_replay.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: 50523553584
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Inspect existing APK bytes (no build)
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          sha=a6b6089ec775bbb28bb0cb6b83cb6337b67ca061efe5bb0ca32276eb8bd96e5e
+          cert=de0f9048300e9a660cd4d560d9a210de9b78d9d599a93a8c1ebf044f403209db
+          echo "$sha  $apk" | sha256sum -c -
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -q "^package: name='com.oblivion.os' " <<< "$badging"
+          grep -qx "native-code: 'arm64-v8a' " <<< "$badging" || grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          grep -Fx "Signer #1 certificate SHA-256 digest: $cert" <<< "$certs"
+          "$tools/zipalign" -c -p 4 "$apk"
+          echo "::notice::Existing APK bytes verified: $sha; signer $cert; package com.oblivion.os; arm64-v8a; signature and alignment OK"
+  android13:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [drive, storage]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: android13-ui-test-apk
+          run-id: 50523553534
+          github-token: ${{ github.token }}
+          path: app/build/outputs/apk/debug
+      - name: Enable hosted emulator acceleration and screenshot analysis
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --user Pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            mkdir -p "$RUNNER_TEMP/oblivion-ui-captures"
+            if [ '${{ matrix.mode }}' = drive ]; then
+              bash .github/scripts/capture_screenshots.sh drive
+            else
+              python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/oblivion-ui-captures" storage "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+            fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pinned-android13-${{ matrix.mode }}
+          path: ${{ runner.temp }}/oblivion-ui-captures
+      - name: Preserve successful Storage Info inspection frames
+        if: success() && matrix.mode == 'storage'
+        run: |
+          git fetch --depth=1 origin "$GITHUB_REF_NAME"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then exit 0; fi
+          dest=screenshots/review/pr9-pinned-storage
+          mkdir -p "$dest"
+          cp "$RUNNER_TEMP/oblivion-ui-captures"/storage-*.png "$dest/"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$dest"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Record pinned PR 9 Storage Info screenshots [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [about, generic, xbox-id, drive, ui]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: 50523553584
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'about'
+        with:
+          name: wfm-win32-probe
+          run-id: 50523553544
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/probe
+      - name: Prepare unmodified Windows and virtual HID test fixtures
+        if: matrix.mode != 'about' && matrix.mode != 'ui'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 adb tcpdump
+          if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
+          if [ ! -c /dev/uinput ]; then
+            IFS=: read -r major minor < /sys/class/misc/uinput/dev
+            sudo mknod -m 660 /dev/uinput c "$major" "$minor"
+          fi
+          cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe" -ldinput8 -ldxguid -lsetupapi -lhid -lole32 -lcfgmgr32
+      - name: Start disposable ARM64 Android for About or UI replay
+        if: matrix.mode == 'about' || matrix.mode == 'ui'
+        run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Replay against pinned signed candidate
+        run: |
+          out="$RUNNER_TEMP/arm64-evidence"
+          mkdir -p "$out"
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "a6b6089ec775bbb28bb0cb6b83cb6337b67ca061efe5bb0ca32276eb8bd96e5e  $apk" | sha256sum -c -
+          case '${{ matrix.mode }}' in
+            about)
+              adb install -g "$apk"
+              python3 .github/scripts/test_arm64_guest_about.py "$out" "$RUNNER_TEMP/probe/check-about.exe" "$RUNNER_TEMP/probe/test-file-ops.exe"
+              python3 .github/scripts/review_arm64_guest_errors.py "$out" ;;
+            ui)
+              adb install -g "$apk"
+              python3 .github/scripts/pr9_release_replay.py "$out" ui ;;
+            drive)
+              python3 .github/scripts/review_gamepad_live.py "$out" "$RUNNER_TEMP/review-gamepad" "$apk" "$RUNNER_TEMP/review-gamepad.exe" drive ;;
+            *)
+              python3 .github/scripts/review_gamepad_live.py "$out" "$RUNNER_TEMP/review-gamepad" "$apk" "$RUNNER_TEMP/review-gamepad.exe" '${{ matrix.mode }}' ;;
+          esac
+      - name: Collect logs before stopping the disposable runner
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 12 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -t 1000 > "$RUNNER_TEMP/arm64-evidence/replay-logcat.txt" 2>&1 || true
+          docker logs --tail 120 oblivion-android > "$RUNNER_TEMP/arm64-evidence/replay-redroid.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pinned-arm64-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
