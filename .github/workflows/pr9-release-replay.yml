@@ -68,11 +68,7 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p "$RUNNER_TEMP/oblivion-ui-captures"
-            if [ '${{ matrix.mode }}' = drive ]; then
-              bash .github/scripts/capture_screenshots.sh drive
-            else
-              python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/oblivion-ui-captures" storage "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
-            fi
+            if [ '${{ matrix.mode }}' = drive ]; then bash .github/scripts/capture_screenshots.sh drive; else python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/oblivion-ui-captures" storage "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
