@@ -54,6 +54,8 @@ def check():
     click('RailDiagnostics')
     click('BTDiagnosticsExport')
     # Verify the real share route, then cancel without sending data anywhere.
+    wait_for('Android share chooser', lambda: re.search(r'(?:topResumedActivity|mResumedActivity).*?(?:ChooserActivity|ResolverActivity)',
+             adb('shell','dumpsys','activity','activities').decode(errors='replace')),18)
     adb('shell','input','keyevent','KEYCODE_BACK')
     wait_for('returned to Diagnostics',lambda: shown('TVDiagnosticLog'))
     screenshot('carbon-light-diagnostics.png')
@@ -95,7 +97,7 @@ def check():
     print('::notice::Cold restart defaults to the desktop; dark appearance and Reduce Motion survive Activity recreation',flush=True)
 
     # Landscape compact-width/short-height and expanded landscape geometry.
-    for size,dpi,label in [('720x960','320','compact'),('1000x1760','240','expanded')]:
+    for size,dpi,label in [('620x960','320','compact'),('1000x1760','240','expanded')]:
         adb('shell','wm','size',size); adb('shell','wm','density',dpi)
         time.sleep(2)
         if not shown('WorkspaceHome'): sidebar()
@@ -105,6 +107,10 @@ def check():
         l,t,r,b = rect('WorkspaceSidebarScroll')
         swipe((l+r)//2,b-12,t+12)
         assert rect('WorkspaceContent') == (left,top,right,bottom)
+        if label == 'compact':
+            click('RailAbout')
+            assert shown('BTOpenLicenses') or shown('TVAboutRepository')
+            assert rect('BTOpenLicenses')[2] <= right if shown('BTOpenLicenses') else True
         screenshot(f'carbon-dark-{label}.png')
     print('::notice::Compact and expanded landscapes keep the sidebar and content independently scrollable',flush=True)
 

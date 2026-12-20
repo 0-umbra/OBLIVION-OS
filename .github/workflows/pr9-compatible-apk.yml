@@ -147,7 +147,7 @@ jobs:
           name: oblivion-os-pr9-compatible-v35
           path: ${{ runner.temp }}/update
       - run: bash .github/scripts/prepare_arm64_android.sh
-      - name: Check real startup, persistent navigation, appearance and compact layout
+      - name: Check real startup, persistent navigation, appearance and adaptive panes
         run: |
           apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
           echo "::notice::Runtime APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"

@@ -32,6 +32,7 @@ public class WorkspaceInfoFragment extends Fragment {
             LegalNoticesDialog.bindNotices(requireContext(), notices);
             int inset = Math.round(16 * getResources().getDisplayMetrics().density);
             notices.setPadding(inset, inset, inset, inset);
+            fillPane(notices);
             return notices;
         }
         if (page == DIAGNOSTICS) {
@@ -52,6 +53,7 @@ public class WorkspaceInfoFragment extends Fragment {
             return screen;
         }
         View screen = inflater.inflate(R.layout.about_dialog, parent, false);
+        fillPane(screen);
         LinearLayout body = (LinearLayout) ((ViewGroup) screen).getChildAt(0);
         int inset = Math.round(16 * getResources().getDisplayMetrics().density);
         body.setPadding(inset, inset, inset, inset);
@@ -64,6 +66,17 @@ public class WorkspaceInfoFragment extends Fragment {
         licenses.setOnClickListener(v -> ((MainActivity) requireActivity()).showFragment(new WorkspaceInfoFragment().withPage(LEGAL)));
         WorkspaceMotion.press(licenses);
         return screen;
+    }
+
+    private static void fillPane(View page) {
+        // The same body is also used in a width-constrained session dialog.
+        // The launcher page must instead fill its measured content column.
+        ViewGroup.LayoutParams layout = page.getLayoutParams();
+        if (layout != null) {
+            layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            layout.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            page.setLayoutParams(layout);
+        }
     }
 
     private void readLog(View screen) {
