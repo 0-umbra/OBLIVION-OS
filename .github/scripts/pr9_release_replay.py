@@ -80,17 +80,39 @@ def inspect_storage(theme, ink):
     ids = ('TVDriveCSize', 'TVCacheSize', 'TVTotalSize', 'TVUsedSpace')
     fields = {name: rid(tree, name) for name in ids}
     assert all(n is not None and re.search(r'\d', n.get('text', '')) for n in fields.values()), fields
+    assert re.fullmatch(r'\d+%', fields['TVUsedSpace'].get('text', '')), fields['TVUsedSpace'].attrib
     image = Image.open(BytesIO(screenshot(f'storage-{theme}.png'))).convert('RGB')
     ratios = []
+    reference = coords(fields[ids[0]])
+    reference_height = reference[3] - reference[1]
     for name in ids[:3]:
-        box = coords(fields[name]); crop = image.crop(box)
+        box = coords(fields[name])
+        if box[3] - box[1] < reference_height:
+            # The dialog body scrolls independently of its header and footer.
+            scroll = next(n for n in tree.iter('node') if n.get('class') == 'android.widget.ScrollView'
+                          and rid(n, name) is not None)
+            x1, y1, x2, y2 = coords(scroll)
+            x = (x1 + x2) // 2
+            adb('shell', 'input', 'swipe', str(x), str(y1 + (y2-y1)*4//5), str(x), str(y1 + (y2-y1)//5), '450')
+            box = coords(rid(ui_tree(), name))
+            image = Image.open(BytesIO(screenshot(f'storage-{theme}-scrolled.png'))).convert('RGB')
+        assert box[3] - box[1] >= reference_height, (name, box, reference_height)
         assert 0 <= box[0] < box[2] <= image.width and 0 <= box[1] < box[3] <= image.height, box
+        crop = image.crop(box)
         colors = crop.getcolors(crop.width*crop.height)
-        assert sum(n for n,c in colors if max(abs(a-b) for a,b in zip(c,ink)) < 5) >= 4, name
-        low, high = sorted((luminance(max(colors)[1]), luminance(ink)))
+        # Bold text can be the most common color in the tight text bounds.
+        # Match its expected theme ink, then use the dominant non-ink pixels
+        # as the surface instead of accidentally comparing ink to itself.
+        def near_ink(color):
+            return max(abs(a-b) for a,b in zip(color,ink)) < 5
+        assert sum(n for n,c in colors if near_ink(c)) >= 4, (name, box)
+        bg_count, background = max((n,c) for n,c in colors if not near_ink(c))
+        assert bg_count >= 8, (name, box, bg_count)
+        low, high = sorted((luminance(background), luminance(ink)))
         ratios.append((high+.05)/(low+.05))
     assert min(ratios) >= 4.5, ratios
     key('KEYCODE_BACK')
+    wait_for('Storage Info dismissed', lambda: True if ui_target(f'{PKG}:id/TVDriveCSize') is None else None)
     wait_for('return to Containers from Storage Info via Android Back', lambda: ui_target(f'{PKG}:id/BTWorkspacePicker'))
     notice(f'Storage {theme}: values {[n.get("text") for n in fields.values()]}, contrast {[round(r,2) for r in ratios]}, Android Back passed')
 
