@@ -83,3 +83,28 @@ jobs:
         with:
           name: pr9-input-investigation-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
+  thumbnails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-pip
+          run-id: 50605831819
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/historical
+      - name: Retain inspectable historical PiP samples
+        run: |
+          python3 -m pip install --user Pillow
+          python3 - <<'PYIMAGE'
+          import base64, io, os
+          from pathlib import Path
+          from PIL import Image
+          for path in sorted((Path(os.environ['RUNNER_TEMP']) / 'historical').glob('cycle-1-desktop-*.png')):
+              with Image.open(path) as img:
+                  out = io.BytesIO()
+                  img.thumbnail((560,320))
+                  img.convert('RGB').save(out,format='JPEG',quality=53)
+                  encoded = base64.b64encode(out.getvalue()).decode()
+                  for i in range(0,len(encoded),1900):
+                      print(f'::notice::{path.stem}:{i//1900:03d} {encoded[i:i+1900]}')
+          PYIMAGE

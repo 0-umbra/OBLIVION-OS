@@ -60,6 +60,10 @@ def text_target(text):
 def start_control():
     shell('am','start','-n',COMP)
     wait_for('Android control foreground', lambda: foreground(COMP), 18)
+    def oriented():
+        frame = image('control-orientation.png')
+        return True if frame.width > frame.height else None
+    wait_for('control landscape rotation to settle', oriented, 16)
 
 
 def field(fixture, name='pr9-input-session.txt'):
@@ -106,6 +110,28 @@ def bottom_change(before, after):
     return round(sum(ImageStat.Stat(ImageChops.difference(before.crop(r),after.crop(r))).mean)/3, 2)
 
 
+def probe_key(label):
+    def locate():
+        try:
+            point = ui_target(text=label)
+            if point: return point
+        except (subprocess.SubprocessError, RuntimeError, ValueError):
+            pass
+        # Read the fixture IME's solid outer panel, not the keyboard's visibility bit.
+        # The two fixture buttons each span exactly half of this panel.
+        frame = image('probe-key-search.png')
+        mask = ImageChops.difference(frame, Image.new('RGB',frame.size,(204,215,235)))
+        w,h = frame.size
+        ys = [y for y in range(h//2,h) if all(max(mask.getpixel((x,y))) <= 3 for x in (w//10,w//2,w*9//10))]
+        if len(ys)<4: return None
+        anchor = frame.getpixel((w//10,ys[0]))
+        for y in range(ys[0]+12,min(ys[0]+90,h-8)):
+            x = w*(1 if label=='Probe text' else 3)//4
+            if max(abs(a-b) for a,b in zip(anchor,frame.getpixel((x,y)))) > 6:
+                return x,y
+    return wait_for(f'rendered fixture IME key {label}', locate, 15)
+
+
 def keyboard(apk, exe):
     # Native stock IME control first, then a visible test IME that sends real InputConnection calls.
     stock = shell('settings','get','secure','default_input_method').strip()
@@ -122,7 +148,7 @@ def keyboard(apk, exe):
     shell('ime','enable',IME)
     shell('ime','set',IME)
     tap(text_target('Android control editor'))
-    tap(text_target('Probe text'))
+    tap(probe_key('Probe text'))
     wait_for('real Android editor received orbit42 via commitText',lambda: ui_target(text='orbit42'),15)
     now('test-ime-control')
     notice('Touchable test IME rendered and committed orbit42 to the real Android control editor')
@@ -144,11 +170,11 @@ def keyboard(apk, exe):
         click('ToggleInputDrawer')
     click('menu_item_keyboard')
     try:
-        touch = text_target('Probe text')
+        touch = probe_key('Probe text')
         now('test-ime-guest')
         ime_state('test-ime-guest')
         tap(touch)
-        tap(text_target('Probe Enter'))
+        tap(probe_key('Probe Enter'))
     finally:
         now('test-ime-guest-after')
         trace = shell('logcat','-d','-s','PR9ProbeIme:I','PR9Control:I')
@@ -205,16 +231,22 @@ def system_restore(component, label):
 def require_same_desktop(fixture, original, label):
     increasing(fixture,original)
     wait_for('guest drawers visible after return',lambda: ui_target(f'{PKG}:id/ToggleInputDrawer'),12)
-    before = image(f'{label}-desktop-a.png')
-    time.sleep(1.1)
-    after = image(f'{label}-desktop-b.png')
-    assert before.size == after.size
-    box = (15,15,min(150,before.width//4),min(150,before.height//4))
-    assert max(ImageStat.Stat(ImageChops.difference(before.crop(box),after.crop(box))).mean) > 20, 'Win32 timer running but painted square did not advance'
+    colors = set()
+    palette = ((32,145,211),(230,139,35))
+    for idx in range(9):
+        before = image(f'{label}-desktop-{idx}.png')
+        counts = before.crop((0,0,before.width//3,before.height//3)).getcolors(before.width*before.height)
+        if counts:
+            for target in palette:
+                if sum(n for n,rgb in counts if max(abs(a-b) for a,b in zip(rgb,target)) < 15) > 300:
+                    colors.add(target)
+        if len(colors)==2: break
+        time.sleep(.42)
+    assert len(colors)==2, f'Win32 timer running but did not see both probe paint colors: {colors}'
     old = field(fixture)
     # EDIT lies within the upper middle of the fullscreen probe. Use touch to focus it, then a
     # separate Android hardware-style key event, not as a substitute for the IME acceptance.
-    tap((before.width//2,before.height//4))
+    tap((before.width*(46 if label.endswith("1") else 54)//100,before.height//4))
     shell('input','keyevent','KEYCODE_X')
     wait_for('new Win32 cursor motion, click and x character',lambda: True if
              all(k in field(fixture)[len(old):] for k in ('MOUSE ','CLICK ','CHAR 120 ')) else None,12)
@@ -256,6 +288,7 @@ def pip(apk,exe):
                 if diagnostic is True:
                     require_same_desktop(fixture,original,'diagnostic-only')
                 raise AssertionError(f'Normal PiP return not confirmed (Android control={control_result}, explicit={diagnostic})')
+        notice(f'cycle {cycle}: Android SystemUI restored the guest fullscreen')
         require_same_desktop(fixture,original,f'cycle-{cycle}')
         activities = '\n'.join(activity_state(GUEST))
         history = re.findall(r'(?m)^.*Hist #\d+.*'+re.escape(GUEST)+r'.*$',activities)
