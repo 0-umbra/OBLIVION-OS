@@ -202,12 +202,42 @@ def pinned(component):
     return next((s for s in activity_state(component) if 'mode=pinned' in s and component.split('/')[0] in s), None)
 
 
-def pip_center():
+def pip_bounds():
     raw = shell('dumpsys','activity','service','com.android.systemui/.SystemUIService')
     box = re.search(r'PipBoundsState\s+mBounds=Rect\((\d+),\s*(\d+)\s*-\s*(\d+),\s*(\d+)\)',raw)
     if not box: return None
     x,y,r,b = map(int,box.groups())
-    return (x+r)//2,(y+b)//2 if b>y else y
+    return (x,y,r,b) if r>x and b>y else None
+
+
+def center(bounds):
+    l,t,r,b = bounds
+    return ((l+r)//2,(t+b)//2)
+
+
+def pip_center():
+    bounds = pip_bounds()
+    return center(bounds) if bounds else None
+
+
+def outside(bounds, point):
+    x,y = point
+    l,t,r,b = bounds
+    return not (l <= x < r and t <= y < b)
+
+
+def launcher_bounds():
+    node = rid(ui_tree(),'BTSelectedLaunch')
+    return coords(node) if node is not None and node.get('text') == 'Return to session' else None
+
+
+def open_unobstructed_part(button, pip):
+    l,t,r,b = button
+    y = (t+b)//2
+    x = (l+r)//2
+    for point in ((l+12,y),(r-12,y),(x,t+12),(x,b-12)):
+        if l < point[0] < r and t < point[1] < b and outside(pip, point):
+            return point
 
 
 def restored(component):
@@ -307,10 +337,26 @@ def pip_audit(apk, exe):
         progress = increasing(fixture,original)
         notice(f'Cycle {cycle}: Win32 PID {progress[1]} still running while pinned')
         wait_for('launcher foreground beneath PiP',lambda: foreground(f'{PKG}/.MainActivity'),15)
-        tap(text_target('Return to session'))
+        button = wait_for('Return to session actual view bounds',launcher_bounds)
+        pip_before_tap = pip_bounds()
+        point = center(button)
+        print(f'audit cycle {cycle}: button={button}; PiP={pip_before_tap}; center tap={point}',flush=True)
+        capture(f'audit-launcher-before-tap-{cycle}')
+        tap(point)
         result = try_ui(lambda: wait_for('launcher to restore guest fullscreen',lambda: True if restored(GUEST) else None,12))
         capture(f'audit-after-launcher-{cycle}')
         notice(f'Cycle {cycle}: actual Return to session restored fullscreen: {result}')
+        if result is not True and pip_before_tap and not outside(pip_before_tap,point):
+            # Distinguish app intent behavior from a tap intercepted by the floating window.
+            # Keep the PiP task alive and use a definitely exposed part of the same button.
+            fresh_button = launcher_bounds() or button
+            fresh_pip = pip_bounds() or pip_before_tap
+            exposed = open_unobstructed_part(fresh_button,fresh_pip)
+            if exposed:
+                tap(exposed)
+                result = try_ui(lambda: wait_for('exposed launcher button restores guest',lambda: True if restored(GUEST) else None,12))
+                capture(f'audit-after-exposed-launcher-{cycle}')
+            notice(f'Cycle {cycle}: center {point} in PiP {pip_before_tap}; exposed area tap {exposed} restored: {result}')
         if result is not True:
             failures.append(f'launcher cycle {cycle}')
             if not pinned(GUEST): break
