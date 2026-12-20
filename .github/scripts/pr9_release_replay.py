@@ -74,7 +74,7 @@ def luminance(color):
                for w,v in zip((.2126, .7152, .0722), rgb))
 
 
-def inspect_storage(theme, ink, viewport=None):
+def inspect_storage(theme, ink, viewport=None, carbon=False):
     label = f"{theme}-{viewport}" if viewport else theme
     storage_menu(label)
     wait_for('Storage Info Drive C value', lambda: ui_target(f'{PKG}:id/TVDriveCSize'))
@@ -88,7 +88,7 @@ def inspect_storage(theme, ink, viewport=None):
         from pr9_storage_ring import assert_ring
         x1, y1, x2, y2 = coords(fields['TVUsedSpace'])
         assert image.size == ((960, 720) if viewport == 'narrow' else (1600, 720)), image.size
-        width, height = assert_ring(image, ((x1+x2)//2, (y1+y2)//2), 124, theme)
+        width, height = assert_ring(image, ((x1+x2)//2, (y1+y2)//2), 124, theme, carbon=carbon)
         notice(f'Storage {label}: complete rendered circular ring {width}x{height}px')
     ratios = []
     reference = coords(fields[ids[0]])
@@ -133,20 +133,23 @@ def storage(apk):
     inspect_storage('dark', bytes.fromhex('e4e1ec'))
 
 
-def storage_ring(apk, arm=False):
+def storage_ring(apk, arm=False, carbon=False):
     if arm:
         adb('install', '-g', apk)
         create_container()
         adb('shell', 'wm', 'density', '320')
     else:
         seed_android13(apk)
-    for theme, ink in (('light', '17171f'), ('dark', 'e4e1ec')):
+    palettes = (('light','242628'),('dark','f4f1ea')) if carbon else (('light','17171f'),('dark','e4e1ec'))
+    for theme, ink in palettes:
         for viewport, size in (('normal', '720x1600' if arm else '1600x720'), ('narrow', '720x960' if arm else '960x720')):
             adb('shell', 'wm', 'size', size)
             wait_for(f'launcher after resize to {size}', lambda: ui_target(f'{PKG}:id/BTSelectedLaunch'))
-            inspect_storage(theme, bytes.fromhex(ink), viewport)
+            inspect_storage(theme, bytes.fromhex(ink), viewport, carbon=carbon)
         if theme == 'light':
             click('LauncherSettings'); click('RailSettings'); click('RailSystem'); click('RBDark'); click('BTConfirm')
+            if carbon:
+                click('WorkspaceHome')
             wait_for('return to Containers after saving dark theme', lambda: ui_target(f'{PKG}:id/BTWorkspacePicker'))
 
 
@@ -194,8 +197,8 @@ if __name__ == '__main__':
     try:
         if sys.argv[2] == 'storage':
             storage(sys.argv[3])
-        elif sys.argv[2] in ('ring', 'ring-arm'):
-            storage_ring(sys.argv[3], arm=sys.argv[2] == 'ring-arm')
+        elif sys.argv[2] in ('ring', 'ring-arm', 'ring-carbon'):
+            storage_ring(sys.argv[3], arm=sys.argv[2] != 'ring', carbon=sys.argv[2] == 'ring-carbon')
         else:
             ui()
     except Exception as error:

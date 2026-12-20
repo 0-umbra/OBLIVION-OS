@@ -3,9 +3,12 @@
 from PIL import Image
 
 
-def assert_ring(image, center, radius, theme):
+def assert_ring(image, center, radius, theme, carbon=False):
     track = {'light': (201, 201, 212), 'dark': (58, 56, 72)}[theme]
     arc = (191, 194, 255)
+    if carbon:
+        track = {'light': (200,194,182), 'dark': (67,71,74)}[theme]
+        arc = (213,208,197)
     x, y = center
     roi = image.crop((x-radius, y-radius, x+radius+1, y+radius+1)).convert('RGB')
     pixels = [(i % roi.width, i // roi.width) for i, color in enumerate(roi.getdata())
