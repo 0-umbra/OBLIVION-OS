@@ -503,6 +503,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     // UI-thread snapshots only. No launcher code acquires a lease or drives teardown.
     static boolean hasContainerSession() { return sessionOwner != null; }
 
+    static boolean isContainerPinned(int id) {
+        XServerDisplayActivity owner = sessionOwner;
+        return owner != null && owner.getIntent().getIntExtra("container_id", 0) == id
+                && owner.isInPictureInPictureMode();
+    }
+
     static ContainerPhase containerPhase(int id) {
         XServerDisplayActivity owner = sessionOwner;
         if (owner == null || owner.isGenerateWineprefix() || owner.getIntent().getIntExtra("container_id", 0) != id) {

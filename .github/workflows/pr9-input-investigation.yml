@@ -48,6 +48,7 @@ jobs:
           if-no-files-found: error
   redroid:
     needs: fixture
+    if: github.workflow == 'Android CI' || !contains(github.event.head_commit.message, '[pr9 final closure]')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 18
     strategy:

@@ -292,7 +292,7 @@ def require_same_desktop(fixture, original, label):
 
 
 
-def pip_audit(apk, exe):
+def pip_audit(apk, exe, fixed=False):
     home = f'{CONTROL}/.ControlHome'
     shell('am','start','-n',home)
     wait_for('native control launcher',lambda: foreground(home),18)
@@ -325,7 +325,7 @@ def pip_audit(apk, exe):
         (OUT/f'{stage}-android-pid.txt').write_text(result+'\n')
         assert result == original_pid, (original_pid,result)
         summary = [l.strip() for l in (OUT/f'{stage}-activity.txt').read_text().splitlines()
-                   if 'topResumedActivity=' in l or 'Hist #' in l and GUEST in l]
+                   if 'topResumedActivity=' in l or re.search(r'Hist\s+#', l) and GUEST in l]
         print(f'{stage}: {summary}; Android PID {result}; Win32 {ticks(fixture)}',flush=True)
         return summary
 
@@ -341,12 +341,14 @@ def pip_audit(apk, exe):
         pip_before_tap = pip_bounds()
         point = center(button)
         print(f'audit cycle {cycle}: button={button}; PiP={pip_before_tap}; center tap={point}',flush=True)
+        if fixed:
+            assert pip_before_tap and outside(pip_before_tap,point), (button,pip_before_tap,point)
         capture(f'audit-launcher-before-tap-{cycle}')
         tap(point)
         result = try_ui(lambda: wait_for('launcher to restore guest fullscreen',lambda: True if restored(GUEST) else None,12))
         capture(f'audit-after-launcher-{cycle}')
         notice(f'Cycle {cycle}: actual Return to session restored fullscreen: {result}')
-        if result is not True and pip_before_tap and not outside(pip_before_tap,point):
+        if not fixed and result is not True and pip_before_tap and not outside(pip_before_tap,point):
             # Distinguish app intent behavior from a tap intercepted by the floating window.
             # Keep the PiP task alive and use a definitely exposed part of the same button.
             fresh_button = launcher_bounds() or button
@@ -359,6 +361,7 @@ def pip_audit(apk, exe):
             notice(f'Cycle {cycle}: center {point} in PiP {pip_before_tap}; exposed area tap {exposed} restored: {result}')
         if result is not True:
             failures.append(f'launcher cycle {cycle}')
+            if fixed: break
             if not pinned(GUEST): break
             result = try_ui(lambda: system_restore(GUEST,f'audit-guest-{cycle}'))
             capture(f'audit-after-systemui-{cycle}')
@@ -371,15 +374,16 @@ def pip_audit(apk, exe):
             notice(f'Cycle {cycle} guest interaction check: {desktop}')
             failures.append(f'interaction cycle {cycle}')
         history = capture(f'audit-after-interaction-{cycle}')
-        assert sum('Hist #' in line for line in history)==1, history
+        assert sum(bool(re.search(r'Hist\s+#', line)) for line in history)==1, history
     assert not failures, failures
+    notice('Two launcher returns restored the same interactive Win32 desktop without duplicate guest Activities')
 
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True,exist_ok=True)
     mode,apk,exe = sys.argv[2:5]
     try:
-        {'keyboard':keyboard,'pip-audit':pip_audit}[mode](apk,exe)
+        {'keyboard':keyboard,'pip-audit':pip_audit,'pip-fixed':lambda apk,exe: pip_audit(apk,exe,True)}[mode](apk,exe)
     except Exception as exc:
         now(f'{mode}-failure')
         print(f'::error::{mode}: {str(exc).splitlines()[0]}',flush=True)

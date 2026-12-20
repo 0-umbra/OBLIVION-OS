@@ -172,7 +172,7 @@ public class ContainersFragment extends Fragment {
         private final SharedPreferences prefs;
         private final int slop;
         private float x, y, downX, downY, startX, startY;
-        private boolean pending, dragging;
+        private boolean pending, dragging, keepClearOfPip;
         private final Runnable activate = this::activateDrag;
 
         WorkspacePosition(View root, View dock, View selector) {
@@ -184,8 +184,10 @@ public class ContainersFragment extends Fragment {
             y = clamp(prefs.getFloat(KEY_Y, 1f));
             slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
             ViewCompat.addAccessibilityAction(selector, root.getResources().getString(R.string.move_workspace), (v, args) -> {
-                if (travelX() == 0) y = y < .5f ? 1f : 0f;
-                else x = x < .5f ? 1f : 0f;
+                if (travelX() == 0) {
+                    if (keepClearOfPip) return false;
+                    y = y < .5f ? 1f : 0f;
+                } else x = x < .5f ? 1f : 0f;
                 apply();
                 save();
                 return true;
@@ -242,7 +244,7 @@ public class ContainersFragment extends Fragment {
 
         private void move(MotionEvent event) {
             if (travelX() > 0) x = clamp(startX + (event.getRawX() - downX) / travelX());
-            if (travelY() > 0) y = clamp(startY + (event.getRawY() - downY) / travelY());
+            if (!keepClearOfPip && travelY() > 0) y = clamp(startY + (event.getRawY() - downY) / travelY());
             apply();
         }
 
@@ -264,9 +266,15 @@ public class ContainersFragment extends Fragment {
         private float travelY() { return Math.max(0, root.getHeight() - root.getPaddingTop() - root.getPaddingBottom() - dock.getHeight()); }
         private static float clamp(float value) { return Math.max(0, Math.min(1, value)); }
         private void save() { prefs.edit().putFloat(KEY_X, x).putFloat(KEY_Y, y).apply(); }
+        void keepClearOfPip(boolean enabled) {
+            if (keepClearOfPip == enabled) return;
+            cancel();
+            keepClearOfPip = enabled;
+            apply();
+        }
         void apply() {
             dock.setTranslationX(root.getPaddingLeft() + x * travelX() - dock.getLeft());
-            dock.setTranslationY(root.getPaddingTop() + y * travelY() - dock.getTop());
+            dock.setTranslationY(root.getPaddingTop() + (keepClearOfPip ? 0f : y * travelY()) - dock.getTop());
         }
     }
 
@@ -303,6 +311,10 @@ public class ContainersFragment extends Fragment {
         Container selected = getSelectedContainer();
         if (selected == null) return;
         XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(selected.id);
+        // Android places PiP in the lower corner by default, over the dock's return button.
+        // Avoid that corner only for the pinned session; never overwrite the saved position.
+        if (placement != null) placement.keepClearOfPip(phase == XServerDisplayActivity.ContainerPhase.RUNNING
+                && XServerDisplayActivity.isContainerPinned(selected.id));
         launchButton.setEnabled(phase != XServerDisplayActivity.ContainerPhase.STARTING &&
                 phase != XServerDisplayActivity.ContainerPhase.STOPPING &&
                 (phase == XServerDisplayActivity.ContainerPhase.RUNNING || !XServerDisplayActivity.hasContainerSession()));
