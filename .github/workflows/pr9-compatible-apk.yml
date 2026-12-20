@@ -49,7 +49,19 @@ jobs:
             echo '::error::Configured certificate differs from installed candidate. No APK signed.'; exit 1
           fi
           if ! ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon > "$RUNNER_TEMP/pr9-private-build.log" 2>&1; then
-            grep -E '^Execution failed for task ' "$RUNNER_TEMP/pr9-private-build.log" | head -1 || true
+            python3 - <<'PYBUILD'
+          import os, re
+          from pathlib import Path
+          safe = re.compile(r'(?:^e: .+\.kt:|\.(?:java|xml):[0-9]+:|^Execution failed for task|Could not (?:resolve|GET|install|download)|No space left|daemon disappeared|^A problem occurred|License for package|^.*failed to link|^.*Timed out)', re.I)
+          secrets = [os.environ.get(k,'') for k in ('DEBUG_KEY_PASSWORD','DEBUG_KEYSTORE_PASSWORD','DEBUG_KEY_ALIAS')]
+          log = Path(os.environ['RUNNER_TEMP'],'pr9-private-build.log').read_text(errors='replace')
+          for line in [line for line in log.splitlines() if safe.search(line)][-16:]:
+              for secret in secrets:
+                  if secret and secret not in ('android','debug'):
+                      line = line.replace(secret, '[redacted]')
+              print('::error::' + line.strip().replace('%','%25'))
+          PYBUILD
+            df -h "$RUNNER_TEMP"
             echo '::error::Build did not complete; no APK uploaded.'; exit 1
           fi
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
