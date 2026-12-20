@@ -154,7 +154,33 @@ def drawer_geometry(left, right):
         assert root[2] - r[2] < width * .12 and r[0] > root[0] + width * .55, (r, root)
 
 
+def verify_navigation_back_contrast():
+    tap_view("LauncherSettings")
+    button_id = "android:id/button2"
+    point = wait_for("launcher navigation Back", lambda: ui_target(button_id))
+    button = next(n for n in ui_tree().iter("node") if n.get("resource-id") == button_id)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", button.get("bounds")))
+    # Exclude the outside edge/ripple and sample the rendered label and surface.
+    dx, dy = (x2 - x1) // 10, (y2 - y1) // 4
+    image = Image.open(io.BytesIO(screenshot("release-launcher-navigation-back.png"))).convert("RGB")
+    crop = image.crop((x1 + dx, y1 + dy, x2 - dx, y2 - dy))
+    colors = crop.getcolors(crop.width * crop.height)
+
+    def luminance(rgb):
+        return sum(weight * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
+                   for weight, channel in zip((0.2126, 0.7152, 0.0722), rgb) for v in [channel / 255])
+
+    surface = luminance(max(colors)[1]) + 0.05
+    ratio = max(max(surface / (luminance(rgb) + 0.05), (luminance(rgb) + 0.05) / surface)
+                for count, rgb in colors if count >= 8)
+    assert ratio >= 4.5, f"Launcher navigation Back has only {ratio:.2f}:1 contrast"
+    tap(point)
+    wait_for("launcher navigation closed with Back", lambda: True if ui_target(button_id) is None else None)
+    notice(f"Launcher navigation Back measured {ratio:.2f}:1 contrast and dismissed the dialog")
+
+
 def verify_navigation():
+    verify_navigation_back_contrast()
     for destination, target, dismiss in (
         ("Shortcuts", "menu_item_view_style", None),
         ("InputControls", "BTImportProfile", None),

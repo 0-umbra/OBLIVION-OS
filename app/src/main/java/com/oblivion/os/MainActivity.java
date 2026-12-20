@@ -6,7 +6,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -337,6 +339,12 @@ public class MainActivity extends AppCompatActivity {
             if (!isFinishing() && !isDestroyed()) applyImmersiveMode();
         });
         dialog.show();
+        // The app accent is a fill color, not readable text on the alert surface.
+        // Resolve text color from the dialog theme, which owns that surface.
+        TypedArray colors = dialog.getContext().obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary});
+        ColorStateList textColor = colors.getColorStateList(0);
+        colors.recycle();
+        if (textColor != null) dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(textColor);
     }
 
     private void wireNavigation(View navigation, AlertDialog dialog, int row, int destination) {
