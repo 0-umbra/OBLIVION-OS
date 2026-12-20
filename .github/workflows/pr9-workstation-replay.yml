@@ -3,17 +3,19 @@ on:
   push:
     branches: ['arena/e837348b-oblivion-os']
     paths: ['.github/workflows/pr9-workstation-replay.yml']
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[workstation screenshots only]')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 21
     strategy:
       fail-fast: false
       matrix:
-        mode: [wallpaper]
+        mode: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["keyboard","storage","wallpaper"]' || '["wallpaper"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -54,3 +56,35 @@ jobs:
         with:
           name: pr9-workstation-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
+  screenshots:
+    if: contains(github.event.head_commit.message, '[workstation screenshots only]')
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        screen: [carbon-light-home, carbon-light-diagnostics, carbon-dark-settings, carbon-dark-compact]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-workstation-evidence
+          run-id: 50651366114
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/renders
+      - name: Expose real rendered captures for review
+        env:
+          SCREEN: ${{ matrix.screen }}
+        run: |
+          python3 -m pip install --user Pillow
+          python3 - <<'PYIMAGE'
+          import base64, io, os
+          from pathlib import Path
+          from PIL import Image
+          name = os.environ['SCREEN']
+          path = Path(os.environ['RUNNER_TEMP'], 'renders', name + '.png')
+          with Image.open(path) as image:
+              image.thumbnail((720, 420))
+              out = io.BytesIO()
+              image.convert('RGB').save(out, format='JPEG', quality=58, optimize=True)
+              data = base64.b64encode(out.getvalue()).decode()
+              for offset in range(0, len(data), 2800):
+                  print(f'::notice::IMG-{offset//2800:03d} {data[offset:offset+2800]}')
+          PYIMAGE
