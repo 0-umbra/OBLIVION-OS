@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.oblivion.testcontrols">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="32" />
     <application android:label="PR9 test controls" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".Control" android:exported="true" android:supportsPictureInPicture="true"
+        <activity android:name=".Control" android:exported="true" android:supportsPictureInPicture="true" android:launchMode="singleTask"
             android:screenOrientation="landscape" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden" />
+        <activity android:name=".ControlHome" android:exported="true" android:screenOrientation="landscape" />
         <service android:name=".ProbeIme" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />

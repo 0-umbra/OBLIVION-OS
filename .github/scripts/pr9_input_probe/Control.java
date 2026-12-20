@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.os.Bundle;
 import android.content.res.Configuration;
+import android.content.Intent;
 import android.util.Log;
 import android.util.Rational;
 import android.widget.Button;
@@ -34,6 +35,21 @@ public class Control extends Activity {
         layout.addView(pip);
         setContentView(layout);
         layout.requestFocus();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Log.i("PR9Control", "onNewIntent task=" + getTaskId() + " pinned=" + isInPictureInPictureMode());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        Log.i("PR9Control", "onResume task=" + getTaskId() + " pinned=" + isInPictureInPictureMode());
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        Log.i("PR9Control", "onPause task=" + getTaskId() + " pinned=" + isInPictureInPictureMode());
     }
 
     @Override public void onPictureInPictureModeChanged(boolean pinned, Configuration config) {

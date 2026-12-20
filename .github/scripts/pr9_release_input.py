@@ -37,6 +37,7 @@ def now(stage):
     for name, command in (
         ('activity', ('dumpsys','activity','activities')),
         ('window', ('dumpsys','window','windows')),
+        ('displays', ('dumpsys','window','displays')),
         ('ime', ('dumpsys','input_method')),
         ('systemui', ('dumpsys','activity','service','com.android.systemui/.SystemUIService')),
     ):
@@ -247,52 +248,92 @@ def require_same_desktop(fixture, original, label):
     old = field(fixture)
     # EDIT lies within the upper middle of the fullscreen probe. Use touch to focus it, then a
     # separate Android hardware-style key event, not as a substitute for the IME acceptance.
-    tap((before.width*(46 if label.endswith("1") else 54)//100,before.height//4))
+    w,h = before.size
+    # The exec-path guest uses relative touchpad mode by default. Drive from the
+    # left edge into the edit control instead of assuming physical tap == guest cursor.
+    shell('input','swipe',str(w//2),str(h//2),'20',str(h//2),'240')
+    shell('input','swipe',str(w//2),str(h//2),str(w//2),'20','240')
+    shell('input','swipe','100','100',str(100+w//3),str(100+h//5),'400')
+    tap((w//2,h//4))
     shell('input','keyevent','KEYCODE_X')
     wait_for('new Win32 cursor motion, click and x character',lambda: True if
              all(k in field(fixture)[len(old):] for k in ('MOUSE ','CLICK ','CHAR 120 ')) else None,12)
     notice(f'{label}: same Wine PID, live rendered frame changes, Win32 mouse/click/key after fullscreen return')
 
 
-def pip(apk,exe):
+
+def pip_audit(apk, exe):
+    home = f'{CONTROL}/.ControlHome'
+    shell('am','start','-n',home)
+    wait_for('native control launcher',lambda: foreground(home),18)
+    tap(text_target('Control return to session'))
+    wait_for('native singleTask activity fullscreen',lambda: foreground(COMP),18)
+    tap(text_target('Control PiP'))
+    wait_for('native control pinned',lambda: pinned(COMP),18)
+    now('audit-control-pinned')
+    wait_for('native launcher foreground beneath PiP',lambda: foreground(home),18)
+    tap(text_target('Control return to session'))
+    control_result = try_ui(lambda: wait_for('native launch restores fullscreen',lambda: True if restored(COMP) else None,12))
+    now('audit-control-after-launch')
+    notice(f'Native singleTask ordinary relaunch restored fullscreen: {control_result}')
+    if control_result is not True:
+        control_expand = try_ui(lambda: system_restore(COMP,'audit-control'))
+        now('audit-control-after-systemui')
+        notice(f'Native control SystemUI expansion: {control_expand}')
+    # Move the disposable control to the background; never touch the guest task to do this.
+    shell('am','force-stop',CONTROL)
     fixture = start_guest(apk,exe)
     original = ticks(fixture)
+    original_pid = shell('pidof',PKG).strip()
+    failures = []
+
+    def capture(stage):
+        now(stage)
+        result = shell('pidof',PKG).strip()
+        data = field(fixture)
+        (OUT/f'{stage}-win32.txt').write_text(data)
+        (OUT/f'{stage}-android-pid.txt').write_text(result+'\n')
+        assert result == original_pid, (original_pid,result)
+        summary = [l.strip() for l in (OUT/f'{stage}-activity.txt').read_text().splitlines()
+                   if 'topResumedActivity=' in l or 'Hist #' in l and GUEST in l]
+        print(f'{stage}: {summary}; Android PID {result}; Win32 {ticks(fixture)}',flush=True)
+        return summary
+
     for cycle in (1,2):
-        click('ToggleSessionDrawer');click('menu_item_pip_mode')
-        current = wait_for('actual OBLIVION pinned task',lambda: pinned(GUEST),18)
-        now(f'guest-pinned-{cycle}')
-        progressing = increasing(fixture,original)
-        notice(f'cycle {cycle}: pinned task recorded; same Win32 PID {original[1]} tick advanced {original[0]}→{progressing[0]}')
-        result = try_ui(lambda: system_restore(GUEST,f'guest-{cycle}')) if cycle == 1 else 'not attempted'
+        capture(f'audit-before-{cycle}')
+        click('ToggleSessionDrawer'); click('menu_item_pip_mode')
+        wait_for('actual guest pinned',lambda: pinned(GUEST),18)
+        capture(f'audit-pinned-{cycle}')
+        progress = increasing(fixture,original)
+        notice(f'Cycle {cycle}: Win32 PID {progress[1]} still running while pinned')
+        wait_for('launcher foreground beneath PiP',lambda: foreground(f'{PKG}/.MainActivity'),15)
+        tap(text_target('Return to session'))
+        result = try_ui(lambda: wait_for('launcher to restore guest fullscreen',lambda: True if restored(GUEST) else None,12))
+        capture(f'audit-after-launcher-{cycle}')
+        notice(f'Cycle {cycle}: actual Return to session restored fullscreen: {result}')
         if result is not True:
-            now(f'guest-{cycle}-after-systemui')
-            # Keep the launcher path independent from SystemUI expansion.
-            shell('am','start','-n',f'{PKG}/.MainActivity')
-            button = try_ui(lambda: text_target('Return to session'))
-            if not isinstance(button,tuple):
-                now(f'guest-{cycle}-launcher-button-missing')
-                raise AssertionError(f'Launcher Return to session unavailable: {button}')
-            tap(button)
-            normal = try_ui(lambda: wait_for('app Return to session',lambda: True if restored(GUEST) else None,12))
-            now(f'guest-{cycle}-after-launcher')
-            notice(f'cycle {cycle}: SystemUI={result}; app Return to session={normal}')
-            assert normal is True, 'Launcher action did not restore the pinned guest'
-        else:
-            notice(f'cycle {cycle}: Android SystemUI restored the guest fullscreen')
-        require_same_desktop(fixture,original,f'cycle-{cycle}')
-        activities = '\n'.join(activity_state(GUEST))
-        history = re.findall(r'(?m)^.*Hist #\d+.*'+re.escape(GUEST)+r'.*$',activities)
-        assert len(history) == 1, history
-    (OUT/'win32-pip.txt').write_text(field(fixture))
-    exit_guest()
-    notice('Two normal PiP round trips preserved the same existing, interactive Wine desktop')
+            failures.append(f'launcher cycle {cycle}')
+            if not pinned(GUEST): break
+            result = try_ui(lambda: system_restore(GUEST,f'audit-guest-{cycle}'))
+            capture(f'audit-after-systemui-{cycle}')
+            notice(f'Cycle {cycle}: SystemUI restored fullscreen: {result}')
+            if result is not True:
+                failures.append(f'SystemUI cycle {cycle}')
+                break
+        desktop = try_ui(lambda: require_same_desktop(fixture,original,f'audit-cycle-{cycle}'))
+        if desktop is not None:
+            notice(f'Cycle {cycle} guest interaction check: {desktop}')
+            failures.append(f'interaction cycle {cycle}')
+        history = capture(f'audit-after-interaction-{cycle}')
+        assert sum('Hist #' in line for line in history)==1, history
+    assert not failures, failures
 
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True,exist_ok=True)
     mode,apk,exe = sys.argv[2:5]
     try:
-        {'keyboard':keyboard,'pip':pip}[mode](apk,exe)
+        {'keyboard':keyboard,'pip-audit':pip_audit}[mode](apk,exe)
     except Exception as exc:
         now(f'{mode}-failure')
         print(f'::error::{mode}: {str(exc).splitlines()[0]}',flush=True)

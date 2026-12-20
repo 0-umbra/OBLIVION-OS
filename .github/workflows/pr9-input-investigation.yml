@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [keyboard]
+        mode: ${{ fromJSON(github.workflow == 'Android CI' && '["keyboard"]' || '["pip-audit"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -82,13 +82,52 @@ jobs:
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 15 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -b events > "$RUNNER_TEMP/arm64-evidence/lifecycle-events.txt" 2>&1 || true
           timeout 15 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -t 3000 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
           docker rm -f oblivion-android || true
+      - name: Summarize recorded guest lifecycle transitions
+        if: always() && matrix.mode == 'pip-audit'
+        run: |
+          evidence="$RUNNER_TEMP/arm64-evidence"
+          grep -E 'wm_.*(new_intent|on_resume|on_paused|on_stop|on_destroy|on_top_resumed).*XServerDisplayActivity' "$evidence/lifecycle-events.txt" | tail -18 | sed 's/^/::notice::/' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pr9-input-investigation-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
+  signing-continuity:
+    if: github.workflow != 'Android CI'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check whether the existing repository signing configuration matches the installed candidate
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEBUG_KEYSTORE_BASE64" ]]; then
+            echo '::notice::Original signing configuration is unavailable to this run: DEBUG_KEYSTORE_BASE64 is not supplied. No fallback used.'
+            exit 0
+          fi
+          umask 077
+          f=$(mktemp "$RUNNER_TEMP/pr9-signing.XXXXXXXX")
+          trap 'rm -f -- "$f"' EXIT
+          export LC_ALL=C
+          export PR9_STORE_PASSWORD="${DEBUG_KEYSTORE_PASSWORD:-android}"
+          if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$f" 2>/dev/null; then
+            echo '::warning::Configured keystore could not be decoded. No fallback used.'
+            exit 1
+          fi
+          if ! certificate=$(keytool -exportcert -keystore "$f" -storepass:env PR9_STORE_PASSWORD -alias "${DEBUG_KEY_ALIAS:-debug}" 2>/dev/null | sha256sum | cut -d' ' -f1); then
+            echo '::warning::Configured public certificate could not be verified. No fallback used.'
+            exit 1
+          fi
+          if [[ "$certificate" == de0f9048300e9a660cd4d560d9a210de9b78d9d599a93a8c1ebf044f403209db ]]; then
+            echo '::notice::Existing configured certificate matches installed candidate. This is a public certificate check only; no APK signed.'
+          else
+            echo '::warning::Configured certificate does not match installed candidate. No APK signed.'
+          fi
   baseline-evidence:
     if: github.workflow != 'Android CI'
     runs-on: ubuntu-latest
