@@ -173,7 +173,7 @@ def pip(drive, compat):
     wait_for('launcher foreground while guest remains pinned',
              lambda: ui_target(f'{PKG}:id/BTSelectedLaunch') if pinned() else None, 25)
     launch = rid(ui_tree(), 'BTSelectedLaunch')
-    assert launch is not None and launch.get('text') == 'Resume', None if launch is None else launch.attrib
+    assert launch is not None and launch.get('text') == 'Return to session', None if launch is None else launch.attrib
     click('BTSelectedLaunch')
     wait_for('return from PiP in the existing foreground guest', lambda: foreground_guest() if not pinned() else None, 25)
     click('ToggleInputDrawer'); click('menu_item_active_windows')
