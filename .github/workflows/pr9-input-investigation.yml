@@ -1,0 +1,85 @@
+name: PR 9 stock Android and guest input investigation
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths:
+      - '.github/workflows/pr9-input-investigation.yml'
+      - '.github/scripts/pr9_release_input.py'
+      - '.github/scripts/pr9_input_probe/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Build unsigned-source, disposable Android/Win32 test fixtures only
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          out="$RUNNER_TEMP/probes"
+          mkdir -p "$out" "$RUNNER_TEMP/classes" "$RUNNER_TEMP/dex"
+          src=.github/scripts/pr9_input_probe
+          sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          "$bin/aapt2" compile --dir "$src/res" -o "$RUNNER_TEMP/res.zip"
+          "$bin/aapt2" link -I "$sdk" --manifest "$src/AndroidManifest.xml" -o "$RUNNER_TEMP/control-raw.apk" "$RUNNER_TEMP/res.zip"
+          javac -source 8 -target 8 -cp "$sdk" -d "$RUNNER_TEMP/classes" "$src/"*.java
+          "$bin/d8" --lib "$sdk" --min-api 28 --output "$RUNNER_TEMP/dex" $(find "$RUNNER_TEMP/classes" -name '*.class')
+          zip -j "$RUNNER_TEMP/control-raw.apk" "$RUNNER_TEMP/dex/classes.dex"
+          "$bin/zipalign" -f 4 "$RUNNER_TEMP/control-raw.apk" "$RUNNER_TEMP/control-aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/fixture.keystore" -storepass onlyfortests -alias fixture -dname 'CN=PR9 Disposable Test Controls' -keyalg RSA -keysize 2048 -validity 30
+          "$bin/apksigner" sign --ks "$RUNNER_TEMP/fixture.keystore" --ks-pass pass:onlyfortests --out "$out/control.apk" "$RUNNER_TEMP/control-aligned.apk"
+          x86_64-w64-mingw32-gcc -mwindows -O2 -Wall -Wextra -Werror "$src/guest.c" -o "$out/guest.exe" -lgdi32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr9-input-investigation-fixtures
+          path: ${{ runner.temp }}/probes/*
+          if-no-files-found: error
+  redroid:
+    needs: fixture
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [keyboard, pip]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-fixtures
+          path: ${{ runner.temp }}/probes
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: 50603633808
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Run signed APK and same-host Android control
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "c0b07584f71e79cf896ba398fc926721ed6649c189576fe34ccc327c5bec373e  $apk" | sha256sum -c -
+          adb install "$RUNNER_TEMP/probes/control.apk"
+          python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" '${{ matrix.mode }}' "$apk" "$RUNNER_TEMP/probes/guest.exe"
+      - name: Save test-only logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 15 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -t 3000 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-input-investigation-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
