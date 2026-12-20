@@ -1,5 +1,7 @@
 # PR #9 — final input and Picture-in-Picture investigation
 
+> Historical snapshot. See the [later PiP and signing audit](pr9-final-pip-signing-audit.md) for the diagnosed overlap, interactive PiP pass and an APK signed with the original key. The keyboard evidence below remains valid.
+
 **Verdict: NOT READY.** The launcher still did not expand the pinned guest in the observed test, two interactive round trips are not established, and the available rebuild is not signed with the v35 candidate’s key. No handset result is claimed. [PR #9](https://github.com/0-umbra/OBLIVION-OS/pull/9) remains open on its original base (`5d0c75fdc8fb06e7fd350c77fd2e23eaaf7d74b8`).
 
 ## Android software keyboard
