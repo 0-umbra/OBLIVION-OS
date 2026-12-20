@@ -11,6 +11,7 @@ permissions:
   actions: read
 jobs:
   identity:
+    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -42,6 +43,7 @@ jobs:
           "$tools/zipalign" -c -p 4 "$apk"
           echo "::notice::Existing APK bytes verified: $sha; signer $cert; package com.oblivion.os; arm64-v8a; signature and alignment OK"
   android13:
+    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -95,7 +97,7 @@ jobs:
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
   native:
     # Android 13 follow-up only; do not repeat already completed ARM64 probes.
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[pinned android13 only]') }}
+    if: ${{ github.event_name != 'push' || (!contains(github.event.head_commit.message, '[pinned android13 only]') && !contains(github.event.head_commit.message, '[final artifact replay]')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     strategy:
@@ -162,4 +164,72 @@ jobs:
         if: always()
         with:
           name: pinned-arm64-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
+  closure-artifact:
+    if: ${{ contains(github.event.head_commit.message, '[final artifact replay]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: 50603633808
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Independently inspect the final signed APK bytes
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          sha=c0b07584f71e79cf896ba398fc926721ed6649c189576fe34ccc327c5bec373e
+          cert=de0f9048300e9a660cd4d560d9a210de9b78d9d599a93a8c1ebf044f403209db
+          echo "$sha  $apk" | sha256sum -c -
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -q "^package: name='com.oblivion.os' versionCode='35' " <<< "$badging"
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          grep -Fx "Signer #1 certificate SHA-256 digest: $cert" <<< "$certs"
+          "$tools/zipalign" -c -p 4 "$apk"
+          echo "::notice::Final APK bytes verified: $sha; signer $cert; com.oblivion.os v35; arm64-v8a; signing and alignment passed"
+  closure-runtime-retry:
+    if: ${{ contains(github.event.head_commit.message, '[final artifact replay]') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [keyboard, pip, drive]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: 50603633808
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - name: Prepare Win32 host-side fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_guest_compatibility.c -o "$RUNNER_TEMP/compat.exe" -lgdi32
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/pr9_drive_ops.c -o "$RUNNER_TEMP/mapped.exe"
+          bash .github/scripts/prepare_arm64_android.sh
+      - name: Replay only the outstanding checks against the existing signed APK
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "c0b07584f71e79cf896ba398fc926721ed6649c189576fe34ccc327c5bec373e  $apk" | sha256sum -c -
+          mode='${{ matrix.mode }}'
+          if [ "$mode" = drive ]; then probe=mapped; else probe=compat; fi
+          python3 .github/scripts/pr9_final_guest.py "$RUNNER_TEMP/arm64-evidence" "$mode" "$apk" "$RUNNER_TEMP/$probe.exe"
+      - name: Retain guest diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 12 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -t 1800 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-final-retry-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence

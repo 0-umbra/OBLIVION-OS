@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from io import BytesIO
 
 from PIL import Image
 from pr9_release_replay import click, coords, key, notice, rid
@@ -143,8 +144,15 @@ def drive_ops(apk, probe):
         f'/data/user/0/{PKG}/storage'.encode(), f'/data/data/{PKG}/storage'.encode())
     assert mappings(json.loads(read(CFG))).startswith(f'D:/storage/emulated/0/DownloadE:/data/data/{PKG}/storageF:')
     screenshot('f-drive-win32-verified.png')
-    exit_guest()
     notice('Win32 wrote, moved, read exact bytes and deleted a disposable F: file; D:/E: config and guest links retained')
+    # A one-shot Win32 command may let the app return to the launcher itself.
+    if not ui_target(f'{PKG}:id/BTSelectedLaunch'):
+        try:
+            exit_guest()
+        except RuntimeError:
+            if not ui_target(f'{PKG}:id/BTSelectedLaunch'):
+                raise
+    wait_for('clean return to launcher after mapped-drive probe', lambda: ui_target(f'{PKG}:id/BTSelectedLaunch'))
 
 
 def pip(drive, compat):
@@ -158,22 +166,16 @@ def pip(drive, compat):
         return data if 'mode=pinned' in data else None
     wait_for('Android pinned mode', pinned, 25)
     screenshot('guest-pip.png')
-    # System unpin action (no new Wine activity/launch): the existing task is expanded.
-    # Show the system PiP controls by tapping the pinned task's reported bounds.
-    task = pinned()
-    assert task is not None
-    pinned_lines = '\n'.join(line for line in task.splitlines() if 'mode=pinned' in line)
-    bounds = re.search(r'bounds=\[?(\d+),\s*(\d+)\]?[- ]+\[?(\d+),\s*(\d+)', pinned_lines)
-    if not bounds:
-        # Some images print task bounds separately, in the window configuration.
-        config = adb('shell', 'dumpsys', 'window', 'containers').decode()
-        bounds = re.search(r'mBounds=Rect\((\d+),\s*(\d+)\s*-\s*(\d+),\s*(\d+)\).*?mWindowingMode=pinned', config)
-    if bounds:
-        x1, y1, x2, y2 = map(int, bounds.groups())
-        tap(((x1+x2)//2, (y1+y2)//2))
-    else:
-        # WindowManager Shell's explicit unpin command, when exposed by the image.
-        (OUT / 'pip-shell.txt').write_bytes(adb('shell', 'cmd', 'window', 'shell', 'pip', 'expand'))
+    # Tap real Android system PiP controls, using WM Shell's own current bounds.
+    (OUT / 'pip-task.txt').write_text(pinned())
+    shell_state = adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui/.SystemUIService').decode()
+    (OUT / 'pip-systemui.txt').write_text(shell_state)
+    bounds = re.search(r'PipBoundsState\s+mBounds=Rect\((\d+),\s*(\d+)\s*-\s*(\d+),\s*(\d+)\)', shell_state)
+    assert bounds, 'Pinned task entered, but SystemUI exposed no PiP window coordinates'
+    x1, y1, x2, y2 = map(int, bounds.groups())
+    frame = Image.open(BytesIO(screenshot('guest-pip-bounds.png')))
+    assert 0 <= x1 < x2 <= frame.width and 0 <= y1 < y2 <= frame.height, bounds.groups()
+    tap(((x1+x2)//2, (y1+y2)//2))
     def expand_button():
         for n in ui_tree().iter('node'):
             label = ' '.join(n.get(k, '') for k in ('resource-id', 'content-desc', 'text')).lower()
@@ -182,8 +184,7 @@ def pip(drive, compat):
                     x1,y1,x2,y2 = coords(n)
                     return (x1+x2)//2, (y1+y2)//2
         return None
-    if bounds:
-        tap(wait_for('system PiP expand control', expand_button, 20))
+    tap(wait_for('system PiP expand control', expand_button, 20))
     wait_for('return from PiP in the existing foreground guest', lambda: foreground_guest() if not pinned() else None, 25)
     click('ToggleInputDrawer'); click('menu_item_active_windows')
     wait_for('restored guest Active Windows dialog', lambda: ui_target(f'{PKG}:id/BTConfirm'))
