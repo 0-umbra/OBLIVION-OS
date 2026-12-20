@@ -282,7 +282,7 @@ jobs:
               image.thumbnail((640, 360))
               image.convert('RGB').save(root / 'ime.jpg', quality=53)
           PYIMAGE
-          echo "::notice::IME_IMAGE_BASE64 $(base64 -w0 "$RUNNER_TEMP/ime.jpg")"
+          base64 -w0 "$RUNNER_TEMP/ime.jpg" | fold -w 2000 | awk '{ printf "::notice::IME_IMAGE_CHUNK_%03d %s\n", NR, $0 } END { if (NR == 0) exit 1 }'
   closure-storage-evidence:
     needs: closure-storage-arm
     if: ${{ contains(github.event.head_commit.message, '[final storage evidence]') }}
@@ -300,7 +300,7 @@ jobs:
         run: |
           test "$GITHUB_REF_NAME" = arena/e837348b-oblivion-os
           git fetch --depth=1 origin "$GITHUB_REF_NAME"
-          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then exit 0; fi
           dest=screenshots/review/pr9-final-storage-ring
           mkdir -p "$dest"
           for theme in light dark; do

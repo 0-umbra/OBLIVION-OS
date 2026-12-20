@@ -87,7 +87,7 @@ def inspect_storage(theme, ink, viewport=None):
     if viewport:
         from pr9_storage_ring import assert_ring
         x1, y1, x2, y2 = coords(fields['TVUsedSpace'])
-        assert (image.width == 960) if viewport == 'narrow' else (image.width == 1600), image.size
+        assert image.size == ((960, 720) if viewport == 'narrow' else (1600, 720)), image.size
         width, height = assert_ring(image, ((x1+x2)//2, (y1+y2)//2), 124, theme)
         notice(f'Storage {label}: complete rendered circular ring {width}x{height}px')
     ratios = []
@@ -141,7 +141,7 @@ def storage_ring(apk, arm=False):
     else:
         seed_android13(apk)
     for theme, ink in (('light', '17171f'), ('dark', 'e4e1ec')):
-        for viewport, size in (('normal', '720x1600' if arm else '1600x720'), ('narrow', '680x960' if arm else '960x680')):
+        for viewport, size in (('normal', '720x1600' if arm else '1600x720'), ('narrow', '720x960' if arm else '960x720')):
             adb('shell', 'wm', 'size', size)
             wait_for(f'launcher after resize to {size}', lambda: ui_target(f'{PKG}:id/BTSelectedLaunch'))
             inspect_storage(theme, bytes.fromhex(ink), viewport)
