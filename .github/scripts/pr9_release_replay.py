@@ -45,7 +45,8 @@ def seed_android13(apk):
 
 
 def storage_menu(theme):
-    click('BTWorkspacePicker')
+    if ui_target(f'{PKG}:id/BTMenu') is None:
+        click('BTWorkspacePicker')
     click('BTMenu')
     item = ui_target(text='Storage Info')
     if item is None:
@@ -132,10 +133,15 @@ def storage(apk):
     inspect_storage('dark', bytes.fromhex('e4e1ec'))
 
 
-def storage_ring(apk):
-    seed_android13(apk)
+def storage_ring(apk, arm=False):
+    if arm:
+        adb('install', '-g', apk)
+        create_container()
+        adb('shell', 'wm', 'density', '320')
+    else:
+        seed_android13(apk)
     for theme, ink in (('light', '17171f'), ('dark', 'e4e1ec')):
-        for viewport, size in (('normal', '1600x720'), ('narrow', '960x680')):
+        for viewport, size in (('normal', '720x1600' if arm else '1600x720'), ('narrow', '680x960' if arm else '960x680')):
             adb('shell', 'wm', 'size', size)
             wait_for(f'launcher after resize to {size}', lambda: ui_target(f'{PKG}:id/BTSelectedLaunch'))
             inspect_storage(theme, bytes.fromhex(ink), viewport)
@@ -186,8 +192,10 @@ def ui():
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     try:
-        if sys.argv[2] in ('storage', 'ring'):
-            (storage_ring if sys.argv[2] == 'ring' else storage)(sys.argv[3])
+        if sys.argv[2] == 'storage':
+            storage(sys.argv[3])
+        elif sys.argv[2] in ('ring', 'ring-arm'):
+            storage_ring(sys.argv[3], arm=sys.argv[2] == 'ring-arm')
         else:
             ui()
     except Exception as error:

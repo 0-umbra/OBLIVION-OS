@@ -166,25 +166,15 @@ def pip(drive, compat):
         return data if 'mode=pinned' in data else None
     wait_for('Android pinned mode', pinned, 25)
     screenshot('guest-pip.png')
-    # Tap real Android system PiP controls, using WM Shell's own current bounds.
+    # Restore via the app's existing Resume action instead of the OEM-specific
+    # SystemUI PiP overlay, whose expand control is not accessible on redroid.
     (OUT / 'pip-task.txt').write_text(pinned())
-    shell_state = adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui/.SystemUIService').decode()
-    (OUT / 'pip-systemui.txt').write_text(shell_state)
-    bounds = re.search(r'PipBoundsState\s+mBounds=Rect\((\d+),\s*(\d+)\s*-\s*(\d+),\s*(\d+)\)', shell_state)
-    assert bounds, 'Pinned task entered, but SystemUI exposed no PiP window coordinates'
-    x1, y1, x2, y2 = map(int, bounds.groups())
-    frame = Image.open(BytesIO(screenshot('guest-pip-bounds.png')))
-    assert 0 <= x1 < x2 <= frame.width and 0 <= y1 < y2 <= frame.height, bounds.groups()
-    tap(((x1+x2)//2, (y1+y2)//2))
-    def expand_button():
-        for n in ui_tree().iter('node'):
-            label = ' '.join(n.get(k, '') for k in ('resource-id', 'content-desc', 'text')).lower()
-            if 'expand' in label or 'full screen' in label or 'fullscreen' in label:
-                if n.get('package') in ('com.android.systemui', 'com.android.wm.shell'):
-                    x1,y1,x2,y2 = coords(n)
-                    return (x1+x2)//2, (y1+y2)//2
-        return None
-    tap(wait_for('system PiP expand control', expand_button, 20))
+    adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+    wait_for('launcher foreground while guest remains pinned',
+             lambda: ui_target(f'{PKG}:id/BTSelectedLaunch') if pinned() else None, 25)
+    launch = rid(ui_tree(), 'BTSelectedLaunch')
+    assert launch is not None and launch.get('text') == 'Resume', None if launch is None else launch.attrib
+    click('BTSelectedLaunch')
     wait_for('return from PiP in the existing foreground guest', lambda: foreground_guest() if not pinned() else None, 25)
     click('ToggleInputDrawer'); click('menu_item_active_windows')
     wait_for('restored guest Active Windows dialog', lambda: ui_target(f'{PKG}:id/BTConfirm'))

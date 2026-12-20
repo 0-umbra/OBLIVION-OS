@@ -11,7 +11,7 @@ permissions:
   actions: read
 jobs:
   identity:
-    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') && !contains(github.event.head_commit.message, '[final storage evidence]') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -43,7 +43,7 @@ jobs:
           "$tools/zipalign" -c -p 4 "$apk"
           echo "::notice::Existing APK bytes verified: $sha; signer $cert; package com.oblivion.os; arm64-v8a; signature and alignment OK"
   android13:
-    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') && !contains(github.event.head_commit.message, '[final storage evidence]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -97,7 +97,7 @@ jobs:
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
   native:
     # Android 13 follow-up only; do not repeat already completed ARM64 probes.
-    if: ${{ github.event_name != 'push' || (!contains(github.event.head_commit.message, '[pinned android13 only]') && !contains(github.event.head_commit.message, '[final artifact replay]')) }}
+    if: ${{ github.event_name != 'push' || (!contains(github.event.head_commit.message, '[pinned android13 only]') && !contains(github.event.head_commit.message, '[final artifact replay]') && !contains(github.event.head_commit.message, '[final storage evidence]')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     strategy:
@@ -193,13 +193,13 @@ jobs:
           "$tools/zipalign" -c -p 4 "$apk"
           echo "::notice::Final APK bytes verified: $sha; signer $cert; com.oblivion.os v35; arm64-v8a; signing and alignment passed"
   closure-runtime-retry:
-    if: ${{ contains(github.event.head_commit.message, '[final artifact replay]') }}
+    if: ${{ contains(github.event.head_commit.message, '[final artifact replay]') || contains(github.event.head_commit.message, '[final storage evidence]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        mode: [keyboard, pip, drive]
+        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[final storage evidence]') && '["pip"]' || '["keyboard","pip","drive"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -233,3 +233,75 @@ jobs:
         with:
           name: pr9-final-retry-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
+  closure-storage-arm:
+    if: ${{ contains(github.event.head_commit.message, '[final storage evidence]') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: 50603633808
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Check both themes and viewport sizes using the signed ARM64 APK
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "c0b07584f71e79cf896ba398fc926721ed6649c189576fe34ccc327c5bec373e  $apk" | sha256sum -c -
+          python3 .github/scripts/pr9_storage_ring.py
+          python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/storage" ring-arm "$apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-final-storage-arm64
+          path: ${{ runner.temp }}/storage
+      - name: Stop disposable host
+        if: always()
+        run: docker rm -f oblivion-android || true
+  closure-ime-evidence:
+    if: ${{ contains(github.event.head_commit.message, '[final storage evidence]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-final-retry-keyboard
+          run-id: 50604287274
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/ime
+      - name: Report an inspectable scaled screenshot of the disposable IME
+        run: |
+          convert "$RUNNER_TEMP/ime/ime-keyboard.png" -resize 640x360 -quality 52 "$RUNNER_TEMP/ime.jpg"
+          echo "::notice::IME_IMAGE_BASE64 $(base64 -w0 "$RUNNER_TEMP/ime.jpg")"
+  closure-storage-evidence:
+    needs: closure-storage-arm
+    if: ${{ contains(github.event.head_commit.message, '[final storage evidence]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-final-storage-arm64
+          path: ${{ runner.temp }}/storage
+      - name: Preserve the four verified renders on PR 9 only
+        run: |
+          test "$GITHUB_REF_NAME" = arena/e837348b-oblivion-os
+          git fetch --depth=1 origin "$GITHUB_REF_NAME"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          dest=screenshots/review/pr9-final-storage-ring
+          mkdir -p "$dest"
+          for theme in light dark; do
+            for viewport in normal narrow; do
+              cp "$RUNNER_TEMP/storage/storage-$theme-$viewport.png" "$dest/"
+            done
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$dest"
+          git diff --cached --quiet && exit 0
+          git commit -m 'Record PR 9 unclipped Storage Info renders [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
