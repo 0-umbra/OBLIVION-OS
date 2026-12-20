@@ -272,7 +272,16 @@ jobs:
           path: ${{ runner.temp }}/ime
       - name: Report an inspectable scaled screenshot of the disposable IME
         run: |
-          convert "$RUNNER_TEMP/ime/ime-keyboard.png" -resize 640x360 -quality 52 "$RUNNER_TEMP/ime.jpg"
+          python3 -m pip install --user Pillow
+          python3 - <<'PYIMAGE'
+          from pathlib import Path
+          import os
+          from PIL import Image
+          root = Path(os.environ['RUNNER_TEMP'])
+          with Image.open(root / 'ime/ime-keyboard.png') as image:
+              image.thumbnail((640, 360))
+              image.convert('RGB').save(root / 'ime.jpg', quality=53)
+          PYIMAGE
           echo "::notice::IME_IMAGE_BASE64 $(base64 -w0 "$RUNNER_TEMP/ime.jpg")"
   closure-storage-evidence:
     needs: closure-storage-arm
