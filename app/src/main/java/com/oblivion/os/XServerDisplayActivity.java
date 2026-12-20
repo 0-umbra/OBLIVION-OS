@@ -1461,7 +1461,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         WineUtils.applySystemTweaks(this, wineInfo);
         container.putExtra("dxwrapper", null);
         container.putExtra("desktopTheme", null);
-        SettingsFragment.resetPreferenceVersions(this);
+        SettingsFragment.invalidateAppliedComponentVersions(this);
     }
 
     public void changeFrameRatingVisibility(Window window, boolean visible) {

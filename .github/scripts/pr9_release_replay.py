@@ -73,15 +73,22 @@ def luminance(color):
                for w,v in zip((.2126, .7152, .0722), rgb))
 
 
-def inspect_storage(theme, ink):
-    storage_menu(theme)
+def inspect_storage(theme, ink, viewport=None):
+    label = f"{theme}-{viewport}" if viewport else theme
+    storage_menu(label)
     wait_for('Storage Info Drive C value', lambda: ui_target(f'{PKG}:id/TVDriveCSize'))
     tree = ui_tree()
     ids = ('TVDriveCSize', 'TVCacheSize', 'TVTotalSize', 'TVUsedSpace')
     fields = {name: rid(tree, name) for name in ids}
     assert all(n is not None and re.search(r'\d', n.get('text', '')) for n in fields.values()), fields
     assert re.fullmatch(r'\d+%', fields['TVUsedSpace'].get('text', '')), fields['TVUsedSpace'].attrib
-    image = Image.open(BytesIO(screenshot(f'storage-{theme}.png'))).convert('RGB')
+    image = Image.open(BytesIO(screenshot(f'storage-{label}.png'))).convert('RGB')
+    if viewport:
+        from pr9_storage_ring import assert_ring
+        x1, y1, x2, y2 = coords(fields['TVUsedSpace'])
+        assert (image.width == 960) if viewport == 'narrow' else (image.width == 1600), image.size
+        width, height = assert_ring(image, ((x1+x2)//2, (y1+y2)//2), 124, theme)
+        notice(f'Storage {label}: complete rendered circular ring {width}x{height}px')
     ratios = []
     reference = coords(fields[ids[0]])
     reference_height = reference[3] - reference[1]
@@ -95,7 +102,7 @@ def inspect_storage(theme, ink):
             x = (x1 + x2) // 2
             adb('shell', 'input', 'swipe', str(x), str(y1 + (y2-y1)*4//5), str(x), str(y1 + (y2-y1)//5), '450')
             box = coords(rid(ui_tree(), name))
-            image = Image.open(BytesIO(screenshot(f'storage-{theme}-scrolled.png'))).convert('RGB')
+            image = Image.open(BytesIO(screenshot(f'storage-{label}-scrolled.png'))).convert('RGB')
         assert box[3] - box[1] >= reference_height, (name, box, reference_height)
         assert 0 <= box[0] < box[2] <= image.width and 0 <= box[1] < box[3] <= image.height, box
         crop = image.crop(box)
@@ -114,7 +121,7 @@ def inspect_storage(theme, ink):
     key('KEYCODE_BACK')
     wait_for('Storage Info dismissed', lambda: True if ui_target(f'{PKG}:id/TVDriveCSize') is None else None)
     wait_for('return to Containers from Storage Info via Android Back', lambda: ui_target(f'{PKG}:id/BTWorkspacePicker'))
-    notice(f'Storage {theme}: values {[n.get("text") for n in fields.values()]}, contrast {[round(r,2) for r in ratios]}, Android Back passed')
+    notice(f'Storage {label}: values {[n.get("text") for n in fields.values()]}, contrast {[round(r,2) for r in ratios]}, Android Back passed')
 
 
 def storage(apk):
@@ -123,6 +130,18 @@ def storage(apk):
     click('LauncherSettings'); click('RailSettings'); click('RailSystem'); click('RBDark'); click('BTConfirm')
     wait_for('return to Containers after saving dark theme', lambda: ui_target(f'{PKG}:id/BTWorkspacePicker'))
     inspect_storage('dark', bytes.fromhex('e4e1ec'))
+
+
+def storage_ring(apk):
+    seed_android13(apk)
+    for theme, ink in (('light', '17171f'), ('dark', 'e4e1ec')):
+        for viewport, size in (('normal', '1600x720'), ('narrow', '960x680')):
+            adb('shell', 'wm', 'size', size)
+            wait_for(f'launcher after resize to {size}', lambda: ui_target(f'{PKG}:id/BTSelectedLaunch'))
+            inspect_storage(theme, bytes.fromhex(ink), viewport)
+        if theme == 'light':
+            click('LauncherSettings'); click('RailSettings'); click('RailSystem'); click('RBDark'); click('BTConfirm')
+            wait_for('return to Containers after saving dark theme', lambda: ui_target(f'{PKG}:id/BTWorkspacePicker'))
 
 
 def ui():
@@ -167,7 +186,10 @@ def ui():
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     try:
-        storage(sys.argv[3]) if sys.argv[2] == 'storage' else ui()
+        if sys.argv[2] in ('storage', 'ring'):
+            (storage_ring if sys.argv[2] == 'ring' else storage)(sys.argv[3])
+        else:
+            ui()
     except Exception as error:
         screenshot('replay-failure.png')
         print(f'::error::{str(error).splitlines()[0]}', flush=True)

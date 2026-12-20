@@ -1,6 +1,7 @@
 package com.oblivion.os.contentdialog;
 
 import android.app.Activity;
+import android.view.View;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -38,6 +39,20 @@ public class StorageInfoDialog extends ContentDialog {
         final TextView tvTotalSize = findViewById(R.id.TVTotalSize);
         final TextView tvUsedSpace = findViewById(R.id.TVUsedSpace);
         final CircularProgressIndicator circularProgressIndicator = findViewById(R.id.CircularProgressIndicator);
+
+        // Material measures its view to fit the column but still draws the fixed
+        // indicator diameter. Fit the drawing (including its insets), not just the view.
+        final int preferredDiameter = circularProgressIndicator.getIndicatorSize();
+        final int insets = circularProgressIndicator.getIndicatorInset() * 2;
+        View ringSlot = findViewById(R.id.StorageRingSlot);
+        ringSlot.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int diameter = Math.min(preferredDiameter, right - left - insets);
+            if (diameter >= circularProgressIndicator.getTrackThickness() * 2
+                    && diameter != circularProgressIndicator.getIndicatorSize()) {
+                circularProgressIndicator.setIndicatorSize(diameter);
+                circularProgressIndicator.requestLayout();
+            }
+        });
 
         final long internalStorageSize = FileUtils.getInternalStorageSize();
 

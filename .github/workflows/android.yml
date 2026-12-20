@@ -14,8 +14,11 @@ on:
   workflow_call:
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -126,3 +129,11 @@ jobs:
           name: oblivion-os-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  pr9-final-closure:
+    if: ${{ github.event_name == 'push' && github.ref_name == 'arena/e837348b-oblivion-os' && contains(github.event.head_commit.message, '[pr9 final closure]') }}
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr9-final-closure.yml

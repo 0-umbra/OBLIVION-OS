@@ -691,10 +691,11 @@ public class SettingsFragment extends Fragment {
         }
     }
 
-    public static void resetPreferenceVersions(AppCompatActivity activity) {
+    // RootFS refreshes may replace active binaries, not the user's component choices.
+    // A missing selection already uses DefaultVersion.BOX64 in Settings and the launcher.
+    public static void invalidateAppliedComponentVersions(AppCompatActivity activity) {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(activity);
         SharedPreferences.Editor editor = preferences.edit();
-        editor.putString("box64_version", DefaultVersion.BOX64);
         editor.remove("current_box64_version");
         editor.remove("current_graphics_driver");
         editor.apply();

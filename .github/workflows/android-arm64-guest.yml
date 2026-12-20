@@ -20,13 +20,16 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: arm64-file-manager-about-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   apk:
+    if: ${{ !contains(github.event.head_commit.message, '[pr9 final closure]') }}
     uses: ./.github/workflows/android.yml
   guest-probe:
+    if: ${{ !contains(github.event.head_commit.message, '[pr9 final closure]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
