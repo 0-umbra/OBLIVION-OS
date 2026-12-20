@@ -184,9 +184,10 @@ def keyboard(apk, exe):
         lambda: data if 'TEXT orbit42' in (data := field(fixture)) and 'CHAR 13 ' in data else None, 12)
     (OUT/'win32-ime.txt').write_text(result)
     key('KEYCODE_BACK')
-    wait_for('Back hides the touchable IME', lambda: True if ui_target(text='Probe text') is None else None, 12)
+    wait_for('Back hides the touchable IME', lambda: True if 'mInputShown=false' in shell('dumpsys','input_method') and ui_target(text='Probe text') is None else None, 12)
     wait_for('guest desktop unobstructed', lambda: ui_target(f'{PKG}:id/ToggleSessionDrawer'), 12)
-    screenshot('ime-back-restored.png')
+    after_back = image('ime-back-restored.png')
+    assert bottom_change(before, after_back) < 16, 'desktop lower region did not recover after IME Back'
     notice('Win32 EDIT received real test-IME commitText and Enter; Android Back dismissed IME and restored desktop')
     exit_guest()
 
