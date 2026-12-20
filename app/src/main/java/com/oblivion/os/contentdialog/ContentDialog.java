@@ -63,6 +63,10 @@ public class ContentDialog extends Dialog {
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         AppUtils.padForDisplayCutout(safeRegion);
         setContentView(safeRegion);
+        if (getWindow() != null) getWindow().setWindowAnimations(com.oblivion.os.core.WorkspaceMotion.enabled(context)
+                ? R.style.WorkspaceDialogAnimation : 0);
+        com.oblivion.os.core.WorkspaceMotion.press(confirmButton);
+        com.oblivion.os.core.WorkspaceMotion.press(cancelButton);
     }
 
     private static int getDialogTheme(Context context) {

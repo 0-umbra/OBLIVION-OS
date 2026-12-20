@@ -1,6 +1,9 @@
 package com.oblivion.os.contentdialog;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
 
@@ -12,11 +15,10 @@ import com.oblivion.os.container.Container;
 import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.FileUtils;
 import com.oblivion.os.core.StringUtils;
+import com.oblivion.os.core.WorkspaceMotion;
 
 import java.io.File;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class StorageInfoDialog extends ContentDialog {
@@ -56,14 +58,29 @@ public class StorageInfoDialog extends ContentDialog {
 
         final long internalStorageSize = FileUtils.getInternalStorageSize();
 
+        final boolean[] counted = {false};
+        final int[] displayedTarget = {0};
+        final ValueAnimator count = ValueAnimator.ofFloat(0f, 1f);
+        count.setDuration(220);
+        count.addUpdateListener(animation -> tvUsedSpace.setText(Math.round(displayedTarget[0]
+                * (float) animation.getAnimatedValue()) + "%"));
+        tvUsedSpace.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+            @Override public void onViewDetachedFromWindow(View view) { count.cancel(); }
+        });
         Runnable updateUI = () -> {
             tvDriveCSize.setText(StringUtils.formatBytes(driveCSize.get()));
             tvCacheSize.setText(StringUtils.formatBytes(cacheSize.get()));
             tvTotalSize.setText(StringUtils.formatBytes(totalSize.get()));
 
             int progress = (int)(((double)totalSize.get() / internalStorageSize) * 100);
-            tvUsedSpace.setText(progress+"%");
-            circularProgressIndicator.setProgress(progress, true);
+            displayedTarget[0] = progress;
+            boolean motion = WorkspaceMotion.enabled(activity);
+            if (!counted[0] && progress > 0 && motion && tvUsedSpace.isShown()) {
+                counted[0] = true;
+                count.start();
+            } else if (!count.isRunning()) tvUsedSpace.setText(progress + "%");
+            circularProgressIndicator.setProgress(progress, motion);
         };
 
         // Empty directory trees do not emit any size callbacks. Never leave
@@ -74,20 +91,15 @@ public class StorageInfoDialog extends ContentDialog {
         final File driveCDir = new File(rootDir, ".wine/drive_c");
         final File containerCacheDir = new File(rootDir, ".cache");
         final File globalCacheDir = activity.getCacheDir();
-        final AtomicLong lastIdleTimeRef = new AtomicLong(System.nanoTime());
-        final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
-
-        final Callback<Long> onAddSize = (size) -> {
+        final Handler ui = new Handler(Looper.getMainLooper());
+        final AtomicBoolean queued = new AtomicBoolean();
+        final Callback<Long> onAddSize = size -> {
             totalSize.addAndGet(size);
-            final long frameTime = 1000000000L / 60;
-            long now = System.nanoTime();
-
-            long lastIdleTime = lastIdleTimeRef.get();
-            lastIdleTime = lastIdleTime <= (now - frameTime) ? now + frameTime : lastIdleTime + frameTime;
-            long delayNanos = lastIdleTime - now;
-            lastIdleTimeRef.set(lastIdleTime);
-
-            scheduler.schedule(() -> activity.runOnUiThread(updateUI), delayNanos, TimeUnit.NANOSECONDS);
+            // File callbacks can arrive per entry; coalesce instead of enqueueing one UI frame per file.
+            if (queued.compareAndSet(false, true)) ui.postDelayed(() -> {
+                queued.set(false);
+                if (!activity.isDestroyed()) updateUI.run();
+            }, 64);
         };
 
         FileUtils.getSizeAsync(driveCDir, (size) -> {

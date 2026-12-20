@@ -40,6 +40,12 @@ public class WorkspaceInfoFragment extends Fragment {
             View export = screen.findViewById(R.id.BTDiagnosticsExport);
             clear.setOnClickListener(v -> DiagnosticActions.confirmClear(v.getContext(), () -> readLog(screen)));
             export.setOnClickListener(v -> DiagnosticActions.exportLog(v.getContext()));
+            if (getResources().getConfiguration().screenWidthDp < 400) {
+                ViewGroup actions = (ViewGroup) clear.getParent();
+                ((LinearLayout) actions).setOrientation(LinearLayout.VERTICAL);
+                clear.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
+                export.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
+            }
             WorkspaceMotion.press(clear);
             WorkspaceMotion.press(export);
             readLog(screen);
@@ -63,16 +69,14 @@ public class WorkspaceInfoFragment extends Fragment {
     private void readLog(View screen) {
         TextView output = screen.findViewById(R.id.TVDiagnosticLog);
         android.content.Context app = screen.getContext().getApplicationContext();
-        View loading = screen.findViewById(R.id.WorkspaceLogLoading);
+        com.oblivion.os.widget.WorkspaceLoadingView loading = screen.findViewById(R.id.WorkspaceLogLoading);
         loading.setVisibility(View.VISIBLE);
-        WorkspaceMotion.shimmer(loading);
         new Thread(() -> {
             String log = DiagnosticLog.read(app);
             android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
             handler.post(() -> {
                 if (getView() != screen) return;
-                loading.animate().cancel();
-                loading.setVisibility(View.GONE);
+                loading.finish();
                 output.setText(log.trim().isEmpty() ? getString(R.string.workspace_no_diagnostics) : log);
             });
         }, "workspace-diagnostics").start();

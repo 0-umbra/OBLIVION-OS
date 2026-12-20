@@ -282,8 +282,9 @@ public class ContainersFragment extends Fragment {
     private void setPickerOpen(boolean open) {
         listPanel.animate().cancel();
         listPanel.setVisibility(open ? View.VISIBLE : View.GONE);
-        listPanel.setAlpha(open ? 0f : 1f);
-        if (open) listPanel.animate().alpha(1f).setDuration(150).start();
+        boolean animate = open && com.oblivion.os.core.WorkspaceMotion.enabled(listPanel.getContext());
+        listPanel.setAlpha(animate ? .82f : 1f);
+        if (animate) listPanel.animate().alpha(1f).setDuration(150).start();
         outsidePicker.setVisibility(open ? View.VISIBLE : View.GONE);
         chevron.setRotation(open ? 180 : 0);
         picker.setContentDescription(getString(open ? R.string.close_workspace_picker : R.string.workspace_picker_summary,

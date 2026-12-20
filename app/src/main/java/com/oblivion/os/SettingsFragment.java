@@ -396,6 +396,7 @@ public class SettingsFragment extends Fragment {
                 else settingsScroll.scrollTo(0, y);
             });
         }
+        final boolean[] revealed = {true, false, false, false, false, false};
         settingsScroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
             int section = 0;
             for (int i = 1; i < sectionIds.length; i++) {
@@ -403,6 +404,10 @@ public class SettingsFragment extends Fragment {
             }
             if (!settingsScroll.canScrollVertically(1) && y > 0) section = sectionIds.length - 1;
             if (selectedSection != section) updateSettingsTabs(view, railIds, section);
+            if (!revealed[section]) {
+                revealed[section] = true;
+                WorkspaceMotion.reveal(view.findViewById(sectionIds[section]));
+            }
         });
         WorkspaceMotion.press(view.findViewById(R.id.BTConfirm));
 
@@ -803,10 +808,21 @@ public class SettingsFragment extends Fragment {
         for (int i = 0; i < ids.length; i++) root.findViewById(ids[i]).setSelected(i == selected);
         View tab = root.findViewById(ids[selected]);
         android.widget.HorizontalScrollView tabs = root.findViewById(R.id.SettingsTabs);
+        View marker = root.findViewById(R.id.SettingsTabMarker);
         tabs.post(() -> {
-            int x = Math.max(0, tab.getLeft() - (tabs.getWidth() - tab.getWidth()) / 2);
-            if (WorkspaceMotion.enabled(root.getContext())) tabs.smoothScrollTo(x, 0);
-            else tabs.scrollTo(x, 0);
+            if (selectedSection != selected) return;
+            int center = tab.getLeft() + tab.getWidth() / 2;
+            int x = Math.max(0, center - tabs.getWidth() / 2);
+            int markerX = center - marker.getWidth() / 2;
+            marker.animate().cancel();
+            if (WorkspaceMotion.enabled(root.getContext()) && marker.getTag() != null) {
+                tabs.smoothScrollTo(x, 0);
+                marker.animate().translationX(markerX).setDuration(160).start();
+            } else {
+                tabs.scrollTo(x, 0);
+                marker.setTranslationX(markerX);
+            }
+            marker.setTag(Boolean.TRUE);
         });
     }
 

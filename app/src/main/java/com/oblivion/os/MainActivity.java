@@ -247,7 +247,7 @@ public class MainActivity extends AppCompatActivity {
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem navigation = menu.findItem(R.id.LauncherSettings);
         if (navigation != null) navigation.setVisible(!sidebarShown);
-        int tint = sidebarShown ? resolveChromeText() : ContextCompat.getColor(this, R.color.oblivion_moon);
+        int tint = sidebarShown && !(currentFragment instanceof ShortcutsFragment) ? resolveChromeText() : ContextCompat.getColor(this, R.color.oblivion_moon);
         for (int i = 0; i < menu.size(); i++) {
             Drawable icon = menu.getItem(i).getIcon();
             if (icon != null) DrawableCompat.setTint(icon.mutate(), tint);
@@ -346,8 +346,11 @@ public class MainActivity extends AppCompatActivity {
         sidebarShown = route != 0 && !editInputControls;
         findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         findViewById(R.id.WorkspaceDivider).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
-        findViewById(R.id.WorkspaceContent).setBackgroundColor(sidebarShown ? resolveSurface() : android.graphics.Color.TRANSPARENT);
-        wallpaperView.setPlaybackAllowed(!sidebarShown && currentFragment instanceof ContainersFragment);
+        boolean showWallpaper = (!sidebarShown && currentFragment instanceof ContainersFragment)
+                || currentFragment instanceof ShortcutsFragment;
+        findViewById(R.id.WorkspaceContent).setBackgroundColor(sidebarShown && !showWallpaper
+                ? resolveSurface() : android.graphics.Color.TRANSPARENT);
+        wallpaperView.setPlaybackAllowed(showWallpaper);
         for (int i = 0; i < ROWS.length; i++) {
             View row = findViewById(ROWS[i]);
             boolean selected = ROUTES[i] == route;
@@ -356,7 +359,7 @@ public class MainActivity extends AppCompatActivity {
         }
         highlightedRoute = route;
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);
-        int chromeColor = sidebarShown ? resolveChromeText() : ContextCompat.getColor(this, R.color.oblivion_moon);
+        int chromeColor = sidebarShown && !showWallpaper ? resolveChromeText() : ContextCompat.getColor(this, R.color.oblivion_moon);
         toolbar.setTitleTextColor(chromeColor);
         ActionBar bar = getSupportActionBar();
         if (bar == null) return;

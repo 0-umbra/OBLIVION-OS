@@ -163,3 +163,4 @@ jobs:
         with:
           name: pr9-workstation-evidence
           path: ${{ runner.temp }}/arm64-evidence
+# Workstation verification uses the same exact APK as the upgrade and PiP jobs.

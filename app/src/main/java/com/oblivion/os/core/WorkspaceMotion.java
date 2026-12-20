@@ -41,14 +41,6 @@ public final class WorkspaceMotion {
         view.setAlpha(.78f);
         view.animate().alpha(1f).setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
     }
-    public static void shimmer(View view) {
-        if (!enabled(view.getContext())) return;
-        view.setAlpha(.5f);
-        view.animate().alpha(1f).setDuration(230).withEndAction(() -> {
-            if (view.isShown()) view.animate().alpha(.65f).setDuration(230).start();
-        }).start();
-    }
-
     public static void confirmed(View view, int text) {
         View host = view.getRootView().findViewById(android.R.id.content);
         if (!(host instanceof android.widget.FrameLayout)) return;
