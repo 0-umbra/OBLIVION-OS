@@ -525,7 +525,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         final GLRenderer renderer = xServerView.getRenderer();
         switch (item.getItemId()) {
             case R.id.menu_item_keyboard:
-                AppUtils.showKeyboard(this);
+                AppUtils.toggleKeyboard(touchpadView);
                 break;
             case R.id.menu_item_input_controls:
                 showInputControlsDialog();

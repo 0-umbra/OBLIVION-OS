@@ -7,6 +7,7 @@ on:
       - '.github/scripts/pr9_release_input.py'
       - '.github/scripts/pr9_input_probe/**'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
   actions: read
@@ -52,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [keyboard, pip]
+        mode: ${{ fromJSON(github.workflow == 'Android CI' && '["keyboard"]' || '["pip"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -62,14 +63,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: oblivion-os-debug
-          run-id: 50603633808
+          run-id: ${{ github.workflow == 'Android CI' && github.run_id || 50603633808 }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/apk
       - run: bash .github/scripts/prepare_arm64_android.sh
       - name: Run signed APK and same-host Android control
         run: |
           apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
-          echo "c0b07584f71e79cf896ba398fc926721ed6649c189576fe34ccc327c5bec373e  $apk" | sha256sum -c -
+          if [ '${{ github.workflow }}' = 'Android CI' ]; then
+            echo "::notice::Tested raw APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
+          else
+            echo "c0b07584f71e79cf896ba398fc926721ed6649c189576fe34ccc327c5bec373e  $apk" | sha256sum -c -
+          fi
           adb install "$RUNNER_TEMP/probes/control.apk"
           python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" '${{ matrix.mode }}' "$apk" "$RUNNER_TEMP/probes/guest.exe"
       - name: Save test-only logs
@@ -83,28 +88,18 @@ jobs:
         with:
           name: pr9-input-investigation-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
-  thumbnails:
+  baseline-evidence:
+    if: github.workflow != 'Android CI'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pr9-input-investigation-pip
-          run-id: 50605831819
+          name: pr9-input-investigation-keyboard
+          run-id: 50606173286
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/historical
-      - name: Retain inspectable historical PiP samples
+      - name: Extract stock APK IME comparison
         run: |
-          python3 -m pip install --user Pillow
-          python3 - <<'PYIMAGE'
-          import base64, io, os
-          from pathlib import Path
-          from PIL import Image
-          for path in sorted((Path(os.environ['RUNNER_TEMP']) / 'historical').glob('cycle-1-desktop-*.png')):
-              with Image.open(path) as img:
-                  out = io.BytesIO()
-                  img.thumbnail((560,320))
-                  img.convert('RGB').save(out,format='JPEG',quality=53)
-                  encoded = base64.b64encode(out.getvalue()).decode()
-                  for i in range(0,len(encoded),1900):
-                      print(f'::notice::{path.stem}:{i//1900:03d} {encoded[i:i+1900]}')
-          PYIMAGE
+          p="$RUNNER_TEMP/historical"
+          grep -E 'start package=|Probe text target=|Probe Enter target=' "$p/input-control-logcat.txt" | tail -24 | while IFS= read -r line; do echo "::notice::$line"; done
+          grep -Eh 'mServed(InputConnection|View)|mInputShown|mCurAttribute' "$p"/*ime-summary.txt | tail -24 | while IFS= read -r line; do echo "::notice::$line"; done

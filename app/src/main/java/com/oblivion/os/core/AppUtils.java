@@ -33,7 +33,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.core.graphics.Insets;
@@ -90,12 +89,17 @@ public abstract class AppUtils {
         Runtime.getRuntime().exit(0);
     }
 
-    public static void showKeyboard(AppCompatActivity activity) {
-        final InputMethodManager imm = (InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) {
-            activity.getWindow().getDecorView().postDelayed(() -> imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0), 500L);
+    public static void toggleKeyboard(View editor) {
+        if (editor == null || !editor.hasWindowFocus()) return;
+        InputMethodManager imm = (InputMethodManager) editor.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(editor);
+        if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())) {
+            imm.hideSoftInputFromWindow(editor.getWindowToken(), 0);
+        } else if (editor.requestFocus()) {
+            editor.post(() -> {
+                if (editor.isFocused() && editor.hasWindowFocus()) imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+            });
         }
-        else imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0);
     }
 
     /** Sticky-immersive entry point for activities. */

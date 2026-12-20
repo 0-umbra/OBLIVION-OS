@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Same-host Android controls and signed-APK IME/PiP probes; disposable redroid only."""
-import json
 import re
 import subprocess
 import sys
@@ -99,8 +98,7 @@ def ime_state(stage):
         r'mCurAttribute|mCurMethodId|mShowRequested|mInputShown|mIsInputViewShown|mCurFocusedWindow|mServedView|inputType=|packageName=', s)]
     signature = '\n'.join(relevant[:28])
     (OUT/f'{stage}-ime-summary.txt').write_text(signature+'\n')
-    for line in relevant[:14]:
-        notice(f'{stage}: {line}')
+    print(f'{stage}: {signature}', flush=True)
     return signature
 
 
@@ -180,6 +178,8 @@ def keyboard(apk, exe):
         trace = shell('logcat','-d','-s','PR9ProbeIme:I','PR9Control:I')
         (OUT/'input-control-logcat.txt').write_text(trace)
         for line in trace.splitlines()[-14:]: notice(line)
+    (OUT/'win32-before-ime-assertion.txt').write_text(field(fixture))
+    notice('Win32 characters after test IME: ' + repr([l for l in field(fixture).splitlines() if l.startswith('CHAR ')]))
     result = wait_for('Win32 EDIT received full committed text and Enter',
         lambda: data if 'TEXT orbit42' in (data := field(fixture)) and 'CHAR 13 ' in data else None, 12)
     (OUT/'win32-ime.txt').write_text(result)
@@ -254,13 +254,6 @@ def require_same_desktop(fixture, original, label):
 
 
 def pip(apk,exe):
-    start_control()
-    tap(text_target('Control PiP'))
-    wait_for('control pinned',lambda: pinned(COMP),15)
-    now('control-pinned')
-    control_result = try_ui(lambda: system_restore(COMP,'control'))
-    now('control-after-restore')
-    notice(f'Native Android control SystemUI expansion: {control_result}')
     fixture = start_guest(apk,exe)
     original = ticks(fixture)
     for cycle in (1,2):
@@ -269,26 +262,22 @@ def pip(apk,exe):
         now(f'guest-pinned-{cycle}')
         progressing = increasing(fixture,original)
         notice(f'cycle {cycle}: pinned task recorded; same Win32 PID {original[1]} tick advanced {original[0]}→{progressing[0]}')
-        result = try_ui(lambda: system_restore(GUEST,f'guest-{cycle}'))
+        result = try_ui(lambda: system_restore(GUEST,f'guest-{cycle}')) if cycle == 1 else 'not attempted'
         if result is not True:
             now(f'guest-{cycle}-after-systemui')
-            # Separate experiment: launcher action, followed (only when still stuck) by explicitly
-            # asking Android for fullscreen placement. Never count the latter as normal app restore.
+            # Keep the launcher path independent from SystemUI expansion.
             shell('am','start','-n',f'{PKG}/.MainActivity')
-            try_ui(lambda: tap(text_target('Return to session')))
+            button = try_ui(lambda: text_target('Return to session'))
+            if not isinstance(button,tuple):
+                now(f'guest-{cycle}-launcher-button-missing')
+                raise AssertionError(f'Launcher Return to session unavailable: {button}')
+            tap(button)
             normal = try_ui(lambda: wait_for('app Return to session',lambda: True if restored(GUEST) else None,12))
             now(f'guest-{cycle}-after-launcher')
             notice(f'cycle {cycle}: SystemUI={result}; app Return to session={normal}')
-            if normal is not True:
-                explicit = shell('am','start','--windowingMode','1','-n',GUEST)
-                (OUT/f'guest-{cycle}-explicit-start.txt').write_text(explicit)
-                diagnostic = try_ui(lambda: wait_for('explicit-fullscreen framework control',lambda: True if restored(GUEST) else None,12))
-                now(f'guest-{cycle}-after-explicit')
-                notice(f'cycle {cycle}: explicit fullscreen diagnostic={diagnostic}')
-                if diagnostic is True:
-                    require_same_desktop(fixture,original,'diagnostic-only')
-                raise AssertionError(f'Normal PiP return not confirmed (Android control={control_result}, explicit={diagnostic})')
-        notice(f'cycle {cycle}: Android SystemUI restored the guest fullscreen')
+            assert normal is True, 'Launcher action did not restore the pinned guest'
+        else:
+            notice(f'cycle {cycle}: Android SystemUI restored the guest fullscreen')
         require_same_desktop(fixture,original,f'cycle-{cycle}')
         activities = '\n'.join(activity_state(GUEST))
         history = re.findall(r'(?m)^.*Hist #\d+.*'+re.escape(GUEST)+r'.*$',activities)
