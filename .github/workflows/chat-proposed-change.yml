@@ -1,1 +1,93 @@
 
+
+name: Apply Reviewed ChatGPT Patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact current commit SHA of PR #9 branch"
+        required: true
+        type: string
+      patch:
+        description: "Unified Git diff patch"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: oblivion-pr9-reviewed-patch
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/arena/e837348b-oblivion-os'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PR #9 branch
+        uses: actions/checkout@v5
+        with:
+          ref: arena/e837348b-oblivion-os
+
+      - name: Validate and apply patch
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PATCH_TEXT: ${{ inputs.patch }}
+        run: |
+          set -euo pipefail
+
+          BRANCH="arena/e837348b-oblivion-os"
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid expected commit SHA"
+            exit 1
+          fi
+
+          if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "Branch changed. Refusing to apply patch."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          Path("/tmp/change.patch").write_text(
+              os.environ["PATCH_TEXT"], encoding="utf-8"
+          )
+          PY
+
+          python3 - <<'PY'
+          import subprocess
+          result = subprocess.run(
+              ["git", "apply", "--numstat", "/tmp/change.patch"],
+              check=True, capture_output=True, text=True
+          )
+          paths = [line.split("\t", 2)[-1] for line in result.stdout.splitlines()]
+          if not paths:
+              raise SystemExit("Patch contains no file changes")
+          for path in paths:
+              if not path.startswith("app/src/") or ".." in path.split("/"):
+                  raise SystemExit("Blocked path: " + path)
+          print("Approved source paths:", *paths, sep="\n")
+          PY
+
+          git apply --check /tmp/change.patch
+          git apply --index /tmp/change.patch
+
+          git diff --cached --check
+          git diff --cached --quiet && {
+            echo "No changes to commit."
+            exit 1
+          }
+
+      - name: Commit and push to PR #9 branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply reviewed source changes"
+          git push origin HEAD:refs/heads/arena/e837348b-oblivion-os
