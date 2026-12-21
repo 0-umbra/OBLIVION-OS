@@ -2,7 +2,7 @@
 
 name: Apply Reviewed ChatGPT Patch
 
-on:
+'on':
   workflow_dispatch:
     inputs:
       expected_sha:
