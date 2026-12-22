@@ -32,6 +32,7 @@ import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.Callback;
 import com.oblivion.os.core.LocaleHelper;
 import com.oblivion.os.core.WorkspaceMotion;
+import com.oblivion.os.core.PremiumAppearance;
 import com.oblivion.os.core.PreloaderDialog;
 import com.oblivion.os.xenvironment.RootFSInstaller;
 
@@ -372,7 +373,18 @@ public class MainActivity extends AppCompatActivity {
             bar.setHomeActionContentDescription(R.string.go_back);
             setHomeAsUpIndicatorTinted(R.drawable.ic_workspace_back, chromeColor);
         }
-        toolbar.setLogo(!sidebarShown && !back ? ContextCompat.getDrawable(this, R.drawable.ic_oblivion_toolbar) : null);
+        Drawable logo = null;
+        if (!sidebarShown && !back) {
+            int mark = PremiumAppearance.selection(this, PremiumAppearance.MARK, R.array.premium_mark_names);
+            int icon = mark == 0 ? R.drawable.ic_oblivion_toolbar
+                    : PremiumAppearance.resource(this, R.array.premium_marks, mark);
+            logo = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, icon);
+            if (logo != null) {
+                logo = DrawableCompat.wrap(logo.mutate());
+                DrawableCompat.setTint(logo, mark == 0 ? 0xffd5d0c5 : 0xffe5c38c);
+            }
+        }
+        toolbar.setLogo(logo);
         if (DESKTOP.equals(currentFragment.getTag())) bar.setTitle(R.string.app_name);
         else if ((PAGE + route).equals(currentFragment.getTag())) {
             for (int i = 0; i < ROUTES.length; i++) if (ROUTES[i] == route) bar.setTitle(TITLES[i]);

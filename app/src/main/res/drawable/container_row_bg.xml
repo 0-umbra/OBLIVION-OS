@@ -1,4 +1,4 @@
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/oblivion_periwinkle_ripple">
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?attr/colorControlHighlight">
     <item>
         <selector>
             <item android:state_selected="true" android:drawable="@drawable/surface_card_selected" />

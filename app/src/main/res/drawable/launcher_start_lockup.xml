@@ -6,7 +6,7 @@
     <group android:scaleX="0.12" android:scaleY="0.12" android:translateX="82.56" android:translateY="49">
         <path
             android:fillColor="@android:color/transparent"
-            android:strokeColor="#BFC2FF"
+            android:strokeColor="#E5C38C"
             android:strokeWidth="48"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
@@ -21,7 +21,7 @@
             android:fillColor="#5A5FCB"
             android:pathData="M380,366 L477,478 L412,574 L206,574 Z" />
         <path
-            android:fillColor="#BFC2FF"
+            android:fillColor="#E5C38C"
             android:pathData="M598,304 L818,574 L506,574 Z" />
         <path
             android:fillColor="#FAFAFC"
@@ -39,7 +39,7 @@
             android:fillColor="#CCC7C5D0"
             android:pathData="M380,774 L477,664 L528,738 L477,804 Z" />
         <path
-            android:fillColor="#E6BFC2FF"
+            android:fillColor="#E6E5C38C"
             android:pathData="M598,840 L786,622 L506,622 Z" />
         <path
             android:fillColor="@android:color/transparent"
@@ -81,11 +81,11 @@
             android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
     <group android:translateX="128" android:translateY="207" android:scaleX="1.15" android:scaleY="1.15">
-        <path android:pathData="M1,0 H7 Q8,0 8,1 V11 Q8,12 7,12 H1 Q0,12 0,11 V1 Q0,0 1,0 Z" android:strokeWidth="1.8" android:strokeColor="#BFC2FF"
+        <path android:pathData="M1,0 H7 Q8,0 8,1 V11 Q8,12 7,12 H1 Q0,12 0,11 V1 Q0,0 1,0 Z" android:strokeWidth="1.8" android:strokeColor="#E5C38C"
             android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
     <group android:translateX="150" android:translateY="207" android:scaleX="1.15" android:scaleY="1.15">
-        <path android:pathData="M8,1 Q6,0 4,0 Q0,0 0,3 Q0,5 4,6 Q8,7 8,9 Q8,12 4,12 Q2,12 0,11" android:strokeWidth="1.8" android:strokeColor="#BFC2FF"
+        <path android:pathData="M8,1 Q6,0 4,0 Q0,0 0,3 Q0,5 4,6 Q8,7 8,9 Q8,12 4,12 Q2,12 0,11" android:strokeWidth="1.8" android:strokeColor="#E5C38C"
             android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
 </vector>

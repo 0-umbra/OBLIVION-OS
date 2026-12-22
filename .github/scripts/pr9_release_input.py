@@ -330,6 +330,11 @@ def pip_audit(apk, exe, fixed=False):
             p if (p := ui_target(f'{PKG}:id/ToggleSessionMenu')) is not None
                  and abs(p[0]-x) >= 65 and abs(p[1]-y) >= 65 else None))
         assert ui_target(f'{PKG}:id/menu_item_keyboard') is None
+        import xml.etree.ElementTree as ET
+        prefs = ET.fromstring(adb('exec-out','run-as',PKG,'cat',f'shared_prefs/{PKG}_preferences.xml'))
+        positions = {p.get('name'):float(p.get('value')) for p in prefs if p.get('name','').startswith('session_handle_fraction_')}
+        assert positions.keys() == {'session_handle_fraction_x','session_handle_fraction_y'}, positions
+        assert all(0 < value < 1 for value in positions.values()), positions
         open_guest_panels()
         assert wait_for('Input controls and Session are both open',lambda: (
             ui_target(f'{PKG}:id/menu_item_keyboard') and ui_target(f'{PKG}:id/menu_item_pip_mode')))

@@ -28,6 +28,8 @@ public final class SessionEdgeDrawers extends FrameLayout {
     private float downRawX, downRawY, downTranslationX, downTranslationY;
     private boolean dragged;
     private float fractionX = .5f, fractionY = 1f;
+    private boolean migratePosition;
+    private float legacyX, legacyY;
     private static final String POS_X = "session_handle_fraction_x";
     private static final String POS_Y = "session_handle_fraction_y";
     private final int touchSlop;
@@ -48,6 +50,11 @@ public final class SessionEdgeDrawers extends FrameLayout {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
         fractionX = unit(prefs.getFloat(POS_X, .5f));
         fractionY = unit(prefs.getFloat(POS_Y, 1f));
+        migratePosition = !prefs.contains(POS_X) && prefs.contains("session_handle_translation_x");
+        if (migratePosition) {
+            legacyX = prefs.getFloat("session_handle_translation_x", 0f);
+            legacyY = prefs.getFloat("session_handle_translation_y", 0f);
+        }
         AppUtils.padForDisplayCutout(this);
     }
 
@@ -61,7 +68,17 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (handle != null && !dragged) restoreHandle();
+        if (handle == null || dragged) return;
+        if (migratePosition && handle.getWidth() > 0) {
+            migratePosition = false;
+            if (Float.isFinite(legacyX) && Float.isFinite(legacyY)) {
+                handle.setTranslationX(legacyX);
+                handle.setTranslationY(legacyY);
+                clampHandle();
+                storeHandle();
+            }
+        }
+        restoreHandle();
     }
 
     private static float unit(float value) { return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : .5f; }
