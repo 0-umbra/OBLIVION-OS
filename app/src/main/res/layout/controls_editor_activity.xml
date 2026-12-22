@@ -1,6 +1,9 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/FLContainer" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="?attr/colorPrimarySurface">
+    <com.oblivion.os.widget.WallpaperView android:id="@+id/StudioWallpaper" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no"
+        android:background="@color/glass_editor_wash" />
     <FrameLayout android:id="@+id/StudioChrome" android:layout_width="match_parent" android:layout_height="match_parent">
         <HorizontalScrollView android:id="@+id/StudioToolScroll" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="top|center_horizontal" android:layout_margin="8dp" android:scrollbars="none"

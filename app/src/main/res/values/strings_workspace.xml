@@ -87,4 +87,6 @@
     <string name="station_navigation">WORKSPACE</string>
     <string name="station_create_container">New container</string>
     <string name="station_compact_controls">Controls</string>
+    <string name="workspace_settings">Workspace</string>
+    <string name="workspace_static_wallpaper">Use a still frame for video wallpaper</string>
 </resources>

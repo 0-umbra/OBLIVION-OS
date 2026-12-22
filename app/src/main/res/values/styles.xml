@@ -23,6 +23,7 @@
         <item name="android:popupWindowStyle">@style/PopupWindow</item>
         <item name="popupWindowStyle">@style/PopupWindow</item>
         <item name="android:popupMenuStyle">@style/PopupMenu</item>
+        <item name="actionButtonStyle">@style/GlassToolbarAction</item>
         <item name="popupMenuStyle">@style/PopupMenu</item>
         <item name="android:toolbarStyle">@style/Toolbar</item>
         <item name="toolbarStyle">@style/Toolbar</item>
@@ -276,7 +277,7 @@
         <item name="android:clickable">true</item>
         <item name="android:gravity">center</item>
         <item name="android:scaleType">centerInside</item>
-        <item name="android:background">@drawable/workspace_glass</item>
+        <item name="android:background">@drawable/station_selector</item>
         <item name="android:padding">10dp</item>
     </style>
     <style name="ToolButton" parent="BaseImageButton">
@@ -415,5 +416,8 @@
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">0.015</item>
+    </style>
+    <style name="GlassToolbarAction" parent="Widget.AppCompat.ActionButton">
+        <item name="android:background">@drawable/station_selector</item>
     </style>
 </resources>

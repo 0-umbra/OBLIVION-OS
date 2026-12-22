@@ -15,7 +15,7 @@
         <Button android:id="@+id/RailAdvanced" style="@style/WorkspaceNavigationItem" android:layout_width="wrap_content"
             android:paddingHorizontal="13dp" android:gravity="center" android:text="@string/advanced" />
         <Button android:id="@+id/RailWallpaper" style="@style/WorkspaceNavigationItem" android:layout_width="wrap_content"
-            android:paddingHorizontal="13dp" android:gravity="center" android:text="@string/wallpaper" />
+            android:paddingHorizontal="13dp" android:gravity="center" android:text="@string/workspace_settings" />
     </LinearLayout>
     <View android:id="@+id/SettingsTabMarker" android:layout_width="20dp" android:layout_height="2dp"
         android:layout_gravity="bottom|left" android:background="?attr/colorSecondaryAccent" android:importantForAccessibility="no" />

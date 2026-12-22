@@ -1,24 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_enabled="false">
-        <shape android:shape="rectangle">
-            <solid android:color="#554F5540"/>
-            <stroke android:width="1dp" android:color="#446F7650"/>
-            <corners android:radius="16dp"/>
-        </shape>
-    </item>
-    <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <solid android:color="#C5D9E875"/>
-            <stroke android:width="1dp" android:color="#DDE5C38C"/>
-            <corners android:radius="16dp"/>
-        </shape>
-    </item>
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#A8D5E875"/>
-            <stroke android:width="1dp" android:color="#88E5C38C"/>
-            <corners android:radius="16dp"/>
-        </shape>
-    </item>
+    <item android:state_enabled="false"><shape><solid android:color="@color/glass_disabled_fill" /><stroke android:width="1dp" android:color="@color/glass_trim" /><corners android:radius="12dp" /></shape></item>
+    <item android:state_pressed="true"><shape><solid android:color="@color/glass_accent_pressed" /><stroke android:width="1dp" android:color="@color/glass_trim" /><corners android:radius="12dp" /></shape></item>
+    <item android:state_focused="true"><shape><solid android:color="@color/glass_accent_pressed" /><stroke android:width="1dp" android:color="@color/glass_trim" /><corners android:radius="12dp" /></shape></item>
+    <item android:state_selected="true"><shape><solid android:color="@color/glass_accent_pressed" /><stroke android:width="1dp" android:color="@color/glass_trim" /><corners android:radius="12dp" /></shape></item>
+    <item><shape><solid android:color="@color/glass_accent_fill" /><stroke android:width="1dp" android:color="@color/glass_trim" /><corners android:radius="12dp" /></shape></item>
 </selector>

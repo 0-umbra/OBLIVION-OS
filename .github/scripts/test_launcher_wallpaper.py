@@ -1609,6 +1609,102 @@ def native_launcher():
             raise drag_failure
 
 
+if "--glass-workspace" in sys.argv[2:]:
+    # Import a deliberately mismatched-aspect diagnostic image through DocumentsUI.
+    # The unsaturated outer regions are also visible through chrome on this device.
+    def reveal(id, scroll="SettingsScroll"):
+        for _ in range(12):
+            tree = ui()
+            item = node(tree, id)
+            host = node(tree, scroll)
+            if item is not None:
+                l,t,r,b = bounds(item)
+                if r-l > 30 and b-t > 28:
+                    return item
+            l,t,r,b = bounds(host)
+            x = str((l+r)//2)
+            adb("shell", "input", "swipe", x, str(b-18), x, str(t+20), "350")
+        raise AssertionError(f"Missing visible Workspace control {id}")
+
+    def workspace():
+        tree = ui()
+        if node(tree, "RailSettings") is None:
+            tap_id("LauncherSettings")
+        elif node(tree, "SettingsTabs") is None:
+            tap_id("RailSettings")
+        for _ in range(4):
+            tree = ui()
+            if node(tree, "RailWallpaper") is not None:
+                break
+            l,t,r,b = bounds(node(tree, "SettingsTabs"))
+            y = str((t+b)//2)
+            adb("shell", "input", "swipe", str(r-12), y, str(l+12), y, "400")
+        text_is("RailWallpaper", "Workspace")
+        tap_id("RailWallpaper")
+        wait_for(lambda t: node(t, "SectionWallpaper"), "Workspace controls inside Settings")
+
+    colors = [(36, 99, 124), (174, 106, 67), (91, 142, 104)]
+    with tempfile.TemporaryDirectory(prefix="pr9-glass-") as directory:
+        sample = Path(directory) / "Oblivion-glass-viewport.png"
+        image(sample, 1200, 900, colors)
+        publish_fixture(sample, sample.name)
+        workspace()
+        reveal("BTWallpaperImage")
+        choose("BTWallpaperImage", sample.name)
+        text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
+        reveal("BTWallpaperApply")
+        stored = apply(1)
+        assert adb("exec-out", "run-as", PKG, "cat", stored) == sample.read_bytes()
+        restart_at_home()
+        def edges(_):
+            data, im = capture()
+            w,h = im.size
+            assert w > h, im.size
+            # Check raw continuous backdrop on all four sides. Expected values
+            # include stored dim and the uniform theme wash, not chrome pixels.
+            points = [(1,h//2,0),(w-2,h//2,2),(w//2,1,1),(w//2,h-2,1)]
+            px = [im.getpixel((x,y))[:3] for x,y,_ in points]
+            if not all(max(abs(a-b*0.77) for a,b in zip(p,colors[i])) < 18
+                       for p,(_,_,i) in zip(px,points)):
+                return None
+            return data, im, px
+        data, desktop, edge_pixels = wait_for(edges, "imported wallpaper on all four display edges", 45)
+        (OUT / "glass-desktop.png").write_bytes(data)
+        print(f"::notice::Landscape viewport {desktop.size}; measured backdrop pixels L/R/T/B {edge_pixels}", flush=True)
+        tree = ui()
+        assert node(tree, text="OBLIVION OS") is not None
+        l,t,r,b = bounds(node(tree, "Toolbar"))
+        # Just above the text, compare two actual glass pixels over distinct bands.
+        p = desktop.getpixel((l+(r-l)//3-20,t+8))[:3]
+        q = desktop.getpixel((r-(r-l)//3+20,t+8))[:3]
+        assert max(abs(a-b) for a,b in zip(p,q)) >= 5, (p,q)
+        assert node(tree, "DesktopSettings") is not None
+        tap_id("BTWorkspacePicker")
+        wait_for(lambda t: node(t, "RecyclerView"), "live container picker")
+        screenshot("glass-container-picker.png")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap_id("DesktopSettings")
+        screenshot("glass-settings.png")
+        assert node(ui(), "SidebarBrandMark") is not None
+        workspace()
+        text_is("TVWallpaperState", "Custom image wallpaper")
+        screenshot("glass-workspace.png")
+        reveal("BTPremiumLogo")
+        tap_id("BTPremiumLogo")
+        wait_for(lambda t: node(t, "AppearanceScroll"), "real logo dialog")
+        screenshot("glass-brand-dialog.png")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        reveal("SPremiumMotion")
+        tap_id("SPremiumMotion")
+        screenshot("glass-workspace-dropdown.png")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap_id("RailShortcuts")
+        screenshot("glass-main-navigation.png")
+        assert capture()[1].width > capture()[1].height
+        print("::notice::DocumentsUI import, durable bytes, cold restart, glass transmission, navigation, Workspace, dialog and dropdown passed", flush=True)
+    sys.exit(0)
+
+
 if "--workstation-image-only" in sys.argv[2:]:
     # Use the platform picker and the existing store, not seeded app preferences.
     adb("shell", "wm", "size", "720x1600")

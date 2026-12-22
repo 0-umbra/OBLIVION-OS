@@ -10,7 +10,7 @@
     </style>
     <style name="WorkspaceIconButton">
         <item name="android:layout_width">0dp</item><item name="android:layout_height">match_parent</item><item name="android:layout_weight">1</item>
-        <item name="android:background">@drawable/workspace_glass</item><item name="android:scaleType">centerInside</item>
+        <item name="android:background">@drawable/station_selector</item><item name="android:scaleType">centerInside</item>
         <item name="android:focusable">true</item>
     </style>
     <style name="WorkspaceDialogAnimation" parent="android:style/Animation">
@@ -71,6 +71,12 @@
     <style name="StationIconAction" parent="ToolButton">
         <item name="android:layout_width">48dp</item><item name="android:layout_height">48dp</item>
         <item name="android:padding">13dp</item><item name="android:scaleType">fitCenter</item>
-        <item name="android:background">@drawable/workspace_glass</item><item name="android:tint">?attr/colorSecondaryAccent</item>
+        <item name="android:background">@drawable/station_selector</item><item name="android:tint">?attr/colorSecondaryAccent</item>
+    </style>
+    <style name="GlassDockAction" parent="WorkspaceNavigationItem">
+        <item name="android:layout_width">0dp</item><item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item><item name="android:paddingHorizontal">5dp</item>
+        <item name="android:gravity">center</item><item name="android:textSize">12sp</item>
+        <item name="android:maxLines">2</item>
     </style>
 </resources>

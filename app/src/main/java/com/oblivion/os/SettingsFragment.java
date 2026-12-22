@@ -428,6 +428,10 @@ public class SettingsFragment extends Fragment {
         final int[] railIds = new int[] {
             R.id.RailMouse, R.id.RailControllers, R.id.RailSound,
             R.id.RailSystem, R.id.RailAdvanced, R.id.RailWallpaper};
+        CheckBox staticWallpaper = view.findViewById(R.id.CBStaticWallpaper);
+        staticWallpaper.setChecked(preferences.getBoolean(MainActivity.STATIC_WALLPAPER, false));
+        staticWallpaper.setOnCheckedChangeListener((button, checked) ->
+                preferences.edit().putBoolean(MainActivity.STATIC_WALLPAPER, checked).apply());
         updateSettingsTabs(view, railIds, Math.min(selectedSection, railIds.length - 1));
         for (int i = 0; i < railIds.length; i++) {
             final int index = i;

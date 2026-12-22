@@ -31,7 +31,7 @@ public final class SessionControlDeck {
     public SessionControlDeck(LinearLayout left, LinearLayout right) {
         context = left.getContext();
         LinearLayout tabBar = new LinearLayout(context);
-        tabBar.setBackgroundColor(color(R.attr.colorPrimarySurface));
+        tabBar.setBackgroundResource(R.drawable.toolbox_surface);
         left.addView(tabBar, new LinearLayout.LayoutParams(-1, dp(52)));
         int[] names = {R.string.deck_input, R.string.deck_mouse, R.string.deck_gestures};
         int[] icons = {R.drawable.ic_workspace_inputs, R.drawable.ic_workspace_settings, R.drawable.ic_workspace_hand};
@@ -63,7 +63,7 @@ public final class SessionControlDeck {
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setPaddingRelative(dp(14), 0, dp(12), 0);
-        title.setBackgroundColor(color(R.attr.colorPrimarySurface));
+        title.setBackgroundResource(R.drawable.toolbox_surface);
         title.setAccessibilityHeading(true);
         right.addView(title, new LinearLayout.LayoutParams(-1, dp(52)));
         actions = contents(viewport(right, R.id.DeckSessionScroll));

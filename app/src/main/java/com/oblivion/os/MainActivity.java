@@ -49,6 +49,7 @@ public class MainActivity extends AppCompatActivity {
     private Callback<Uri> openFileCallback;
     private SharedPreferences preferences;
     private Fragment currentFragment;
+    static final String STATIC_WALLPAPER = "workspace_static_wallpaper";
     private WallpaperView wallpaperView;
     private static final String DESKTOP = "desktop";
     private static final String PAGE = "workspace:";
@@ -56,8 +57,6 @@ public class MainActivity extends AppCompatActivity {
     private static final int[] ROUTES = {R.id.menu_item_containers, R.id.menu_item_shortcuts,
             R.id.menu_item_input_controls, R.id.menu_item_settings, R.id.menu_item_diagnostics, R.id.menu_item_about};
     private static final int[] DESKTOP_ACTIONS = {R.id.DesktopContainers, R.id.DesktopShortcuts, R.id.DesktopInput, R.id.DesktopSettings};
-    private static final int[] DESKTOP_ICONS = {R.drawable.ic_workspace_containers, R.drawable.ic_workspace_shortcuts,
-            R.drawable.ic_workspace_inputs, R.drawable.ic_workspace_settings};
     private static final int[] ROWS = {R.id.RailContainers, R.id.RailShortcuts, R.id.RailInputControls,
             R.id.RailSettings, R.id.RailDiagnostics, R.id.RailAbout};
     private static final int[] TITLES = {R.string.containers, R.string.shortcuts, R.string.input_controls,
@@ -68,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
         if (wallpaperView != null && (HomeWallpaperStore.KEY_URI.equals(key) ||
                 HomeWallpaperStore.KEY_TYPE.equals(key) || HomeWallpaperStore.KEY_DIM.equals(key) ||
                 HomeWallpaperStore.KEY_BLUR.equals(key))) wallpaperView.refreshFromPrefs();
+        if (STATIC_WALLPAPER.equals(key)) updateWallpaperPlayback(prefs);
     };
 
     @Override
@@ -100,9 +100,6 @@ public class MainActivity extends AppCompatActivity {
             action.setOnClickListener(v -> selectDestination(target));
             WorkspaceMotion.press(action);
         }
-        View overview = findViewById(R.id.DesktopOverview);
-        overview.setSelected(true);
-        overview.setFocusable(false);
         if (fragments.findFragmentById(R.id.FLFragmentContainer) != null) syncChrome();
         else if (editInputControls) replaceInitial(new InputControlsFragment(selectedProfileId), "guest-editor");
         else {
@@ -380,23 +377,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void placeDesktopNavigation(boolean desktop) {
-        // The home screen is intentionally kept clean: the Workspace navigation
-        // appears inside secondary pages (including Settings), not as a permanent
-        // rail on the main launcher. The toolbar remains the entry point to Settings.
-        android.widget.FrameLayout rail = findViewById(R.id.DesktopRailHost);
-        android.widget.FrameLayout tabs = findViewById(R.id.DesktopTabsHost);
-        android.widget.LinearLayout nav = findViewById(R.id.PremiumTaskbar);
-        if (rail != null) rail.setVisibility(View.GONE);
-        if (tabs != null) tabs.setVisibility(View.GONE);
-        if (nav != null) nav.setVisibility(View.GONE);
+        View tabs = findViewById(R.id.DesktopTabsHost);
+        tabs.setVisibility(desktop ? View.VISIBLE : View.GONE);
+        View dock = findViewById(R.id.PremiumTaskbar);
+        dock.getLayoutParams().width = Math.min(dp(540), dp(Math.max(1, getResources().getConfiguration().screenWidthDp - 32)));
     }
 
-    private void placeWallpaper(boolean desktop) {
-        // WallpaperView remains attached to WallpaperHost, which fills the entire
-        // activity window. Never reparent it into a fragment's content column:
-        // that caused uncovered strips and the cropped wallpaper-column effect.
-        View host = findViewById(R.id.WallpaperHost);
-        if (host != null) host.setVisibility(View.VISIBLE);
+    private void updateWallpaperPlayback(SharedPreferences prefs) {
+        if (wallpaperView == null) return;
+        boolean home = currentFragment != null && DESKTOP.equals(currentFragment.getTag());
+        wallpaperView.setPlaybackAllowed((home || currentFragment instanceof ShortcutsFragment)
+                && !prefs.getBoolean(STATIC_WALLPAPER, false));
     }
 
     private void syncChrome() {
@@ -407,13 +398,9 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         boolean desktop = DESKTOP.equals(currentFragment.getTag());
         placeDesktopNavigation(desktop);
-        findViewById(R.id.WorkspaceDivider).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
-        placeWallpaper(desktop && currentFragment.getView() != null);
-        // Keep the wallpaper edge-to-edge on every launcher page. Page content,
-        // navigation and controls are translucent glass layers above this surface.
-        boolean showWallpaper = true;
-        findViewById(R.id.WorkspaceContent).setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        wallpaperView.setPlaybackAllowed(showWallpaper);
+        // One permanent edge-to-edge host. Other pages keep the poster visible,
+        // without adding a second running decoder beside wallpaper preview.
+        updateWallpaperPlayback(preferences);
         for (int i = 0; i < ROWS.length; i++) {
             View row = findViewById(ROWS[i]);
             boolean selected = ROUTES[i] == route;
@@ -433,7 +420,7 @@ public class MainActivity extends AppCompatActivity {
             setHomeAsUpIndicatorTinted(R.drawable.ic_workspace_back, chromeColor);
         }
         Drawable logo = null;
-        if (!sidebarShown && !back) {
+        if (!sidebarShown) {
             int mark = PremiumAppearance.selection(this, PremiumAppearance.MARK, R.array.premium_mark_names);
             int icon = mark == 0 ? R.drawable.ic_oblivion_toolbar
                     : PremiumAppearance.resource(this, R.array.premium_marks, mark);
@@ -451,9 +438,4 @@ public class MainActivity extends AppCompatActivity {
         invalidateOptionsMenu();
     }
 
-    private int resolveSurface() {
-        android.util.TypedValue value = new android.util.TypedValue();
-        getTheme().resolveAttribute(R.attr.colorPrimarySurface, value, true);
-        return value.data;
-    }
 }
