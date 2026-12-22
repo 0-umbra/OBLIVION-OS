@@ -139,8 +139,12 @@ jobs:
         with:
           name: pr9-compatible-update-evidence
           path: ${{ runner.temp }}/arm64-evidence
-  pip-return:
+  guest-session:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [pip-fixed, keyboard]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 16
     steps:
@@ -156,12 +160,12 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/probes
       - run: bash .github/scripts/prepare_arm64_android.sh
-      - name: Assert two direct launcher returns with the same interactive Wine session
+      - name: Verify coordinated drawers, live Wine input and guest session continuity
         run: |
           apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
           echo "::notice::Runtime APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
           adb install "$RUNNER_TEMP/probes/control.apk"
-          python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" pip-fixed "$apk" "$RUNNER_TEMP/probes/guest.exe"
+          python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" '${{ matrix.mode }}' "$apk" "$RUNNER_TEMP/probes/guest.exe"
       - name: Save Android lifecycle and stop the disposable host
         if: always()
         run: |
@@ -173,7 +177,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pr9-compatible-pip-return-evidence
+          name: pr9-premium-guest-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
   workstation:
     needs: build

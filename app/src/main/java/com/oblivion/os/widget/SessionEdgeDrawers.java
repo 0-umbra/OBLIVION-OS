@@ -144,7 +144,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
     public boolean hasOpenPanel() { return input.open || session.open; }
     public void closeInput() { closeAll(); }
     public void closeSession() { closeAll(); }
-    public void closeAll() { input.setOpen(false); closeAll(); }
+    public void closeAll() { setBothOpen(false); }
 
     private void toggleBoth() { setBothOpen(!hasOpenPanel()); }
 
