@@ -66,7 +66,7 @@ jobs:
             echo '::error::Configured certificate differs from installed candidate. No APK signed.'; exit 1
           fi
           build_apk() {
-            ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon "$@" > "$RUNNER_TEMP/pr9-private-build.log" 2>&1
+            ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon -Dorg.gradle.jvmargs=-Xmx2g "$@" > "$RUNNER_TEMP/pr9-private-build.log" 2>&1
           }
           build_ok=false
           if build_apk; then
@@ -91,7 +91,7 @@ jobs:
             python3 - <<'PYBUILD'
           import os, re
           from pathlib import Path
-          safe = re.compile(r'(?:^e: .+\.kt:|\.(?:java|xml):[0-9]+:|^Execution failed for task|^.+Test > [^ ]+ FAILED|Could not (?:resolve|GET|install|download)|No space left|daemon disappeared|^A problem occurred|License for package|^.*failed to link|^.*Timed out)', re.I)
+          safe = re.compile(r'(?:^e: .+\.kt:|\.(?:java|xml):[0-9]+:|^Execution failed for task|^.+Test > [^ ]+ FAILED|Could not (?:resolve|GET|install|download)|No space left|daemon disappeared|^A problem occurred|OutOfMemoryError|Java heap space|GC overhead|CompressAssetsWorkAction|[Zz]ip (END|entry)|^> (Failed|Unable|Could not)|License for package|^.*failed to link|^.*Timed out)', re.I)
           secrets = [os.environ.get(k,'') for k in ('DEBUG_KEY_PASSWORD','DEBUG_KEYSTORE_PASSWORD','DEBUG_KEY_ALIAS')]
           log = Path(os.environ['RUNNER_TEMP'],'pr9-private-build.log').read_text(errors='replace')
           for line in [line for line in log.splitlines() if safe.search(line)][-16:]:

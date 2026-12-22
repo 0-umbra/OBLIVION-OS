@@ -21,3 +21,7 @@ Paths here are relative to Zalith's `ZalithLauncher/src/main/java/com/movtery/za
 - User-requested landscape launcher orientation is restored via `sensorLandscape`; Android may still override explicit orientation policy in some large-screen or windowed modes. The guest orientation remains untouched.
 - The active XServer resolution is shown in the Display group. Fit/fill, screen effects and magnifier operate live. Changing the guest pixel resolution still requires configuring the container before launching. There is no live guest resolution restart, Minecraft hotbar or GLFW/SDL key layer, gyro feature, telemetry chart, replacement runtime, or new generalized preset manager.
 - Profile and element editing use the existing editor/inspector and saved formats. The new entry does not add arbitrary per-button color/border styling or a new preset format. Shared preferences for Wine, Box64, themes, logos, wallpaper and other launcher settings are unchanged by this pass except when the user deliberately changes supported menu settings.
+
+## Verification gate
+
+Local XML/reference checks, Python compilation, shell syntax and palette tests passed. The first CI run (`51038684858`) stopped during `:app:compressDebugAssets` and did not emit an APK. The retry increases only the CI Gradle heap and reports asset compressor failures more precisely; it does not alter runtime asset contents or packaging formats.
