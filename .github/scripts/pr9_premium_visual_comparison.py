@@ -66,20 +66,32 @@ def crop_brand(name, mark='AboutBrandMark'):
     return Image.open(BytesIO(screenshot(name))).convert('RGB').crop((x1,y1,x2,y2))
 
 
+def capture_gallery(prefix, full=False):
+    wait_for('appearance gallery is visible',lambda: shown('AppearanceScroll'))
+    time.sleep(.3)
+    screenshot(prefix+'.png')
+    if full:
+        l,t,r,b = rect('AppearanceScroll')
+        x = (l+r)//2
+        for i in range(1,6):
+            swipe(x,b-15,t+15)
+            time.sleep(.25)
+            screenshot(f'{prefix}-page-{i}.png')
+        for _ in range(6): swipe(x,t+15,b-15)
+
+
 def changed_theme(name, expected_surface):
     click('BTPremiumTheme')
-    screenshot('gallery-themes-'+name.lower().replace(' ','-')+'.png')
+    capture_gallery('gallery-themes-'+name.lower().replace(' ','-'), name == 'Champagne Graphite')
     gallery_pick(name)
     wait_for(f'{name} applied without Save Settings',lambda: ui_target(text='Theme palette: '+name),35)
     rail('RailAbout')
+    wait_for('About surface after applying palette',lambda: shown('BTOpenLicenses'))
     pixels = Counter(Image.open(BytesIO(screenshot('applied-'+name.lower().replace(' ','-')+'.png'))).convert('RGB').getdata())
     assert pixels[expected_surface] > 2500, (name,expected_surface,pixels.most_common(4))
 
 
-def after():
-    restart()
-    wait_for('new desktop taskbar',lambda: shown('DesktopContainers'))
-    routes('after')
+def appearance():
     sidebar(); click('RailSystem'); click('RBDark')
     changed_theme('Champagne Graphite',(40,38,34))
     before = crop_brand('logo-original.png')
@@ -88,7 +100,7 @@ def after():
     desktop_original = crop_brand('desktop-original.png','DesktopHeroMark')
     sidebar()
     rail('RailSettings'); click('BTPremiumLogo')
-    screenshot('gallery-logos.png')
+    capture_gallery('gallery-logos',full=True)
     gallery_pick('Aperture')
     wait_for('Aperture applied without Save Settings',lambda: ui_target(text='OBLIVION OS mark: Aperture'),35)
     sidebar_aperture = crop_brand('sidebar-aperture.png','SidebarBrandMark')
@@ -107,6 +119,14 @@ def after():
     rail('RailSettings'); changed_theme('Arctic Teal',(23,51,54))
     restart(); screenshot('restarted-arctic-wayfinder-desktop.png'); sidebar()
     wait_for('theme and logo persisted',lambda: ui_target(text='Theme palette: Arctic Teal') and ui_target(text='OBLIVION OS mark: Wayfinder'))
+    print('::notice::Verified real theme and logo galleries, three rendered About palettes, three branded surfaces and cold persistence',flush=True)
+
+
+def after():
+    restart()
+    wait_for('new desktop taskbar',lambda: shown('DesktopContainers'))
+    routes('after')
+    appearance()
     # Preserve functional route, export and adaptive-layout checks on the exact new build.
     rail('RailShortcuts'); rail('RailInputControls'); click('WorkspaceBack')
     assert node('RailShortcuts').get('selected') == 'true'
@@ -138,6 +158,8 @@ if __name__ == '__main__':
             sidebar(); click('RailSystem'); click('RBDark'); click('BTConfirm')
             wait_for('dark Settings recreation',lambda: shown('WorkspaceHome'),35)
             open_home(); routes('before')
+        elif sys.argv[2]=='appearance':
+            create_container(); appearance()
         else: after()
     except Exception as exc:
         screenshot(sys.argv[2]+'-failure.png')

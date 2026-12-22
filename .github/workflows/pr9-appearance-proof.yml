@@ -1,0 +1,37 @@
+name: PR 9 exact APK appearance proof
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-appearance-proof.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  appearance:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 50949636113
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/update
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Wait for each actual gallery and applied About surface, then capture
+        run: |
+          apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
+          [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == 8e3af70321bb0b7a5fb0576c448cd2133449867f8c0c89152c43d3c06e67d9c2 ]]
+          adb install -g "$apk"
+          python3 .github/scripts/pr9_premium_visual_comparison.py "$RUNNER_TEMP/arm64-evidence" appearance
+      - name: Build the visual appearance preview
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" workstation appearance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-appearance-gallery-and-applied-colours
+          path: ${{ runner.temp }}/arm64-evidence
+      - run: docker rm -f oblivion-android || true
+        if: always()
