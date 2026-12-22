@@ -6,7 +6,7 @@
     <FrameLayout android:id="@+id/FLXServerDisplay"
         android:layout_width="match_parent" android:layout_height="match_parent" />
 
-    <!-- The overlay itself has no hit target. Only visible panels and their edge buttons consume touches. -->
+    <!-- The transparent centre target participates in touch only while the panels are visible or closing. -->
     <com.oblivion.os.widget.SessionEdgeDrawers android:id="@+id/SessionDrawers"
         android:layout_width="match_parent" android:layout_height="match_parent"
         android:visibility="gone">

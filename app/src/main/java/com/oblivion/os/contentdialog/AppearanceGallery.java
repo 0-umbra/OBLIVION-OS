@@ -66,6 +66,14 @@ public final class AppearanceGallery {
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 tile.addView(image, new LinearLayout.LayoutParams(dp(context,42),dp(context,42)));
             } else {
+                View previewStrip = new View(context);
+                GradientDrawable band = new GradientDrawable(GradientDrawable.Orientation.BL_TR,
+                    new int[]{color(preview,R.attr.colorPrimarySurface), color(preview,R.attr.colorElevatedSurface), accent});
+                band.setCornerRadius(dp(context, 5));
+                previewStrip.setBackground(band);
+                LinearLayout.LayoutParams strip = new LinearLayout.LayoutParams(-1,dp(context,24));
+                strip.bottomMargin = dp(context,6);
+                tile.addView(previewStrip, strip);
                 LinearLayout swatches = new LinearLayout(context);
                 for (int sample : new int[]{color(preview,R.attr.colorPrimarySurface),color(preview,R.attr.colorElevatedSurface),accent,ink}) {
                     View chip = new View(context);
@@ -84,7 +92,7 @@ public final class AppearanceGallery {
             label.setPadding(0,dp(context,4),0,0);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             tile.addView(label, new LinearLayout.LayoutParams(-1,-2));
-            tile.setOnClickListener(v -> { select.accept(index); dialog.dismiss(); });
+            tile.setOnClickListener(v -> { dialog.dismiss(); select.accept(index); });
             WorkspaceMotion.press(tile);
         }
         int missing = (columns - names.length % columns) % columns;

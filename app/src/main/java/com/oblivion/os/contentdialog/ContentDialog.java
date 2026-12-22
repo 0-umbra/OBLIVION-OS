@@ -73,7 +73,7 @@ public class ContentDialog extends Dialog {
 
     private static int getDialogTheme(Context context) {
         int appTheme = PreferenceManager.getDefaultSharedPreferences(context)
-            .getInt("app_theme", SettingsFragment.APP_THEME_LIGHT);
+            .getInt("app_theme", SettingsFragment.APP_THEME_DEFAULT);
         return appTheme == SettingsFragment.APP_THEME_DARK ? R.style.ContentDialogDark : R.style.ContentDialogLight;
     }
 

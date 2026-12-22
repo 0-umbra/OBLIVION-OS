@@ -5,7 +5,8 @@ from io import BytesIO
 import re
 import sys
 from PIL import Image, ImageChops
-from pr9_release_workstation import click, sidebar, shown, rect, swipe, open_home
+from pr9_release_workstation import click, node, sidebar, shown, rect, swipe, open_home
+import time
 from test_arm64_guest_about import OUT, PKG, adb, create_container, screenshot, tap, ui_target, ui_tree, wait_for
 
 
@@ -24,11 +25,16 @@ def routes(prefix):
     screenshot(prefix+'-desktop.png')
     sidebar()
     screenshot(prefix+'-settings.png')
-    for route, signature in [('Containers','BTSelectedLaunch'),('Shortcuts','RecyclerView'),
+    for route, signature in [('Containers','BTSelectedLaunch'),('Shortcuts','TVEmptyText'),
                              ('InputControls','SProfile'),('Diagnostics','TVDiagnosticLog'),('About','BTOpenLicenses')]:
         rail('Rail'+route)
         wait_for(signature,lambda: visible(signature))
         screenshot(f'{prefix}-{route.lower()}.png')
+        if route == 'Containers':
+            click('BTSelectedEdit')
+            wait_for('container detail editor',lambda: visible('BTConfirm'))
+            screenshot(f'{prefix}-container-editor.png')
+            click('WorkspaceBack')
     open_home()
 
 
@@ -39,7 +45,14 @@ def gallery_pick(label):
                 x1,y1,x2,y2 = map(int,re.findall(r'\d+',child.get('bounds')))
                 if (x2-x1)*(y2-y1)>0:
                     return (x1+x2)//2,(y1+y2)//2
-    tap(wait_for(label,tile))
+    for _ in range(6):
+        point = tile()
+        if point:
+            tap(point)
+            return
+        l,t,r,b = rect('AppearanceScroll')
+        swipe((l+r)//2,b-15,t+15)
+    raise AssertionError(f'Missing gallery tile: {label}')
 
 
 def restart():
@@ -48,8 +61,8 @@ def restart():
     wait_for('desktop after launch',lambda: shown('BTSelectedLaunch'),40)
 
 
-def crop_brand(name):
-    x1,y1,x2,y2 = rect('AboutBrandMark')
+def crop_brand(name, mark='AboutBrandMark'):
+    x1,y1,x2,y2 = rect(mark)
     return Image.open(BytesIO(screenshot(name))).convert('RGB').crop((x1,y1,x2,y2))
 
 
@@ -65,16 +78,24 @@ def changed_theme(name, expected_surface):
 
 def after():
     restart()
-    wait_for('new desktop taskbar',lambda: shown('PremiumTaskbar'))
+    wait_for('new desktop taskbar',lambda: shown('DesktopContainers'))
     routes('after')
     sidebar(); click('RailSystem'); click('RBDark')
     changed_theme('Champagne Graphite',(40,38,34))
     before = crop_brand('logo-original.png')
+    sidebar_original = crop_brand('sidebar-original.png','SidebarBrandMark')
+    open_home()
+    desktop_original = crop_brand('desktop-original.png','DesktopHeroMark')
+    sidebar()
     rail('RailSettings'); click('BTPremiumLogo')
     screenshot('gallery-logos.png')
     gallery_pick('Aperture')
     wait_for('Aperture applied without Save Settings',lambda: ui_target(text='OBLIVION OS mark: Aperture'),35)
-    rail('RailAbout')
+    sidebar_aperture = crop_brand('sidebar-aperture.png','SidebarBrandMark')
+    assert ImageChops.difference(sidebar_original,sidebar_aperture).getbbox(), 'sidebar logo did not change'
+    open_home()
+    assert ImageChops.difference(desktop_original,crop_brand('desktop-aperture.png','DesktopHeroMark')).getbbox(), 'desktop logo did not change'
+    sidebar(); rail('RailAbout')
     first = crop_brand('logo-aperture.png')
     assert ImageChops.difference(before,first).getbbox(), 'About logo did not change'
     rail('RailSettings'); click('BTPremiumLogo'); gallery_pick('Wayfinder')
@@ -84,9 +105,25 @@ def after():
     assert ImageChops.difference(first,second).getbbox(), 'alternating symbols did not change the rendered icon'
     rail('RailSettings'); changed_theme('Forest Graphite',(32,45,40))
     rail('RailSettings'); changed_theme('Arctic Teal',(23,51,54))
-    restart(); screenshot('restarted-artic-wayfinder-desktop.png'); sidebar()
+    restart(); screenshot('restarted-arctic-wayfinder-desktop.png'); sidebar()
     wait_for('theme and logo persisted',lambda: ui_target(text='Theme palette: Arctic Teal') and ui_target(text='OBLIVION OS mark: Wayfinder'))
-    for route in ('desktop','settings','containers','shortcuts','inputcontrols','diagnostics','about'):
+    # Preserve functional route, export and adaptive-layout checks on the exact new build.
+    rail('RailShortcuts'); rail('RailInputControls'); click('WorkspaceBack')
+    assert node('RailShortcuts').get('selected') == 'true'
+    rail('RailDiagnostics'); click('BTDiagnosticsExport')
+    wait_for('Android share chooser', lambda: re.search(r'(?:topResumedActivity|mResumedActivity).*?(?:ChooserActivity|ResolverActivity)',
+             adb('shell','dumpsys','activity','activities').decode(errors='replace')),18)
+    adb('shell','input','keyevent','KEYCODE_BACK')
+    rail('RailAbout'); click('BTOpenLicenses')
+    wait_for('legal body',lambda: shown('TVLegalBody')); click('WorkspaceBack')
+    for size,dpi,label in [('620x960','320','compact'),('1000x1760','240','expanded')]:
+        adb('shell','wm','size',size); adb('shell','wm','density',dpi)
+        time.sleep(2)
+        l,t,r,b = rect('WorkspaceContent')
+        assert r-l > r//2 and shown('WorkspaceBack') and shown('WorkspaceHome')
+        screenshot(f'after-{label}-about.png')
+    adb('shell','wm','size','reset'); adb('shell','wm','density','reset')
+    for route in ('desktop','settings','containers','shortcuts','inputcontrols','diagnostics','about','container-editor'):
         a,b = (Image.open(OUT/f'{prefix}-{route}.png').convert('RGB') for prefix in ('before','after'))
         assert a.size == b.size and ImageChops.difference(a,b).getbbox(), route
     print('::notice::Matched before/after Android screenshots, three visibly applied themes, alternating rendered About logos and cold persistence passed',flush=True)
@@ -96,7 +133,11 @@ if __name__ == '__main__':
     OUT.mkdir(parents=True,exist_ok=True)
     try:
         if sys.argv[2]=='before':
-            create_container(); routes('before')
+            create_container()
+            screenshot('before-default-desktop.png')
+            sidebar(); click('RailSystem'); click('RBDark'); click('BTConfirm')
+            wait_for('dark Settings recreation',lambda: shown('WorkspaceHome'),35)
+            open_home(); routes('before')
         else: after()
     except Exception as exc:
         screenshot(sys.argv[2]+'-failure.png')

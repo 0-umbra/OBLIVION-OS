@@ -87,6 +87,7 @@ public class SettingsFragment extends Fragment {
     public static final String DEFAULT_WINE_DEBUG_CHANNELS = "warn,err,fixme";
     public static final byte APP_THEME_LIGHT = 0;
     public static final byte APP_THEME_DARK = 1;
+    public static final byte APP_THEME_DEFAULT = APP_THEME_DARK;
     private Callback<Uri> selectWineFileCallback;
     private WallpaperView wallpaperPreview;
     private java.util.concurrent.atomic.AtomicBoolean wallpaperImportCancelled;
@@ -220,7 +221,7 @@ public class SettingsFragment extends Fragment {
         final RadioGroup rgAppTheme = view.findViewById(R.id.RGAppTheme);
         final CheckBox reduceMotion = view.findViewById(R.id.CBReduceMotion);
         reduceMotion.setChecked(preferences.getBoolean(WorkspaceMotion.REDUCE_MOTION, false));
-        final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_LIGHT) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
+        final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_DEFAULT) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
         rgAppTheme.check(oldAppThemeId);
         final int oldPalette = PremiumAppearance.selection(context, PremiumAppearance.PALETTE, R.array.premium_palette_names);
         final int oldMark = PremiumAppearance.selection(context, PremiumAppearance.MARK, R.array.premium_mark_names);
@@ -236,13 +237,15 @@ public class SettingsFragment extends Fragment {
             pick.setText(getString(format, names[appearance[slot]]));
             pick.setOnClickListener(v -> AppearanceGallery.show(context, logos,
                     rgAppTheme.getCheckedRadioButtonId() == R.id.RBDark, appearance[slot], index -> {
-                        if (index == appearance[slot]) return;
-                        appearance[slot] = index;
                         int mode = rgAppTheme.getCheckedRadioButtonId() == R.id.RBDark ? APP_THEME_DARK : APP_THEME_LIGHT;
+                        if (index == appearance[slot] && (logos || mode == preferences.getInt("app_theme", APP_THEME_DEFAULT))) return;
                         SharedPreferences.Editor changes = preferences.edit();
                         changes.putInt(logos ? PremiumAppearance.MARK : PremiumAppearance.PALETTE, index);
                         if (!logos) changes.putInt("app_theme", mode);
-                        if (changes.commit() && isAdded()) requireActivity().recreate();
+                        if (changes.commit()) {
+                            appearance[slot] = index;
+                            if (isAdded()) requireActivity().recreate();
+                        }
                     }));
             WorkspaceMotion.press(pick);
         }

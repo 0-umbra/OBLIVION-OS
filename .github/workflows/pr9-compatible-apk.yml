@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/pr9-compatible-apk.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest

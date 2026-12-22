@@ -17,8 +17,8 @@ import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.WorkspaceMotion;
 
 /**
- * A single movable handle controls two non-modal edge panels. The centre of
- * the guest surface remains unobstructed while the panels are open.
+ * One movable handle controls both edge panels. The transparent centre
+ * accepts dismissal gestures only while the panels are open or closing.
  */
 public final class SessionEdgeDrawers extends FrameLayout {
     private Edge input, session;

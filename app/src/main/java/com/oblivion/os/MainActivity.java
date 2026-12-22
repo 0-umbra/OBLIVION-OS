@@ -372,7 +372,7 @@ public class MainActivity extends AppCompatActivity {
         }
         highlightedRoute = route;
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);
-        int chromeColor = sidebarShown && !showWallpaper ? resolveChromeText() : ContextCompat.getColor(this, R.color.oblivion_moon);
+        int chromeColor = resolveChromeText();
         toolbar.setTitleTextColor(chromeColor);
         ActionBar bar = getSupportActionBar();
         if (bar == null) return;

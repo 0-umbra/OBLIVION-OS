@@ -43,7 +43,7 @@ public final class PremiumAppearance {
 
     public static void apply(Context context) {
         boolean dark = PreferenceManager.getDefaultSharedPreferences(context)
-                .getInt("app_theme", SettingsFragment.APP_THEME_LIGHT) == SettingsFragment.APP_THEME_DARK;
+                .getInt("app_theme", SettingsFragment.APP_THEME_DEFAULT) == SettingsFragment.APP_THEME_DARK;
         applyPalette(context, selection(context, PALETTE, R.array.premium_palette_names), dark);
         int mark = resource(context, R.array.premium_mark_styles,
                 selection(context, MARK, R.array.premium_mark_names));

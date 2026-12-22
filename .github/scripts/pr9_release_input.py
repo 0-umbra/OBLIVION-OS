@@ -343,16 +343,29 @@ def pip_audit(apk, exe, fixed=False):
         def panels_closed():
             return True if (ui_target(f'{PKG}:id/menu_item_keyboard') is None
                     and ui_target(f'{PKG}:id/menu_item_pip_mode') is None and guest_handle()) else None
-        centre = ui_target(f'{PKG}:id/SessionCentreDismiss')
-        if centre:
-            before_input = [line for line in field(fixture).splitlines() if line.startswith(('MOUSE','CLICK','BUTTON'))]
+        def centre_dismiss(label):
+            target = f'{PKG}:id/SessionCentreDismiss'
+            centre = wait_for('centre dismissal touch target', lambda: ui_target(target))
+            def guest_events():
+                return [line for line in field(fixture).splitlines() if line.startswith(('MOUSE','CLICK','BUTTON'))]
+            before_input = guest_events()
             tap(centre)
             wait_for('centre tap dismisses both panels', panels_closed)
-            screenshot('unified-handle-centre-dismissed.png')
-            assert not ui_target(f'{PKG}:id/SessionCentreDismiss'), 'dismissal view leaked into closed guest'
-            assert [line for line in field(fixture).splitlines() if line.startswith(('MOUSE','CLICK','BUTTON'))] == before_input
+            assert not ui_target(target), 'dismissal view leaked into closed guest'
+            assert guest_events() == before_input, 'dismissal gesture reached the guest'
+            screenshot(label+'.png')
+            require_same_desktop(fixture, ticks(fixture), label+'-guest-input')
             open_guest_panels()
-            notice('Centre tap dismissed both panels without sending guest mouse events; centre target absent after closing')
+        if fixed:
+            centre_dismiss('unified-handle-centre-dismissed')
+            old_scale = shell('settings','get','global','animator_duration_scale').strip()
+            shell('settings','put','global','animator_duration_scale','0')
+            try:
+                centre_dismiss('unified-handle-centre-dismissed-no-system-motion')
+            finally:
+                if old_scale == 'null': shell('settings','delete','global','animator_duration_scale')
+                else: shell('settings','put','global','animator_duration_scale',old_scale)
+            notice('Centre tap closed both drawers without guest events, and normal guest input worked again, including with animations disabled')
         key('KEYCODE_BACK')
         wait_for('Back dismisses both panels', panels_closed)
         # The final ACTION_UP and the next layout may settle by a pixel after the captured MOVE.
