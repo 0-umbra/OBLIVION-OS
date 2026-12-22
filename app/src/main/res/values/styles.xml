@@ -45,8 +45,8 @@
         <item name="glassSelectedTop">#E7E2D8</item>
         <item name="modalTop">#FCFAF5</item>
         <item name="modalBottom">#F4F1EA</item>
-        <item name="colorAccent">#E5C38C</item>
-        <item name="android:colorAccent">#E5C38C</item>
+        <item name="colorAccent">#D5D0C5</item>
+        <item name="android:colorAccent">#D5D0C5</item>
         <item name="colorAccentPressed">#D1AC72</item>
         <item name="colorSecondaryAccent">#795726</item>
         <item name="colorControlActivated">#795726</item>
@@ -82,8 +82,8 @@
         <item name="glassSelectedTop">#3B3F42</item>
         <item name="modalTop">#282A2D</item>
         <item name="modalBottom">#222426</item>
-        <item name="colorAccent">#E5C38C</item>
-        <item name="android:colorAccent">#E5C38C</item>
+        <item name="colorAccent">#D5D0C5</item>
+        <item name="android:colorAccent">#D5D0C5</item>
         <item name="colorAccentPressed">#D1AC72</item>
         <item name="colorSecondaryAccent">#E5C38C</item>
         <item name="colorControlActivated">#E5C38C</item>

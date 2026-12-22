@@ -80,7 +80,7 @@ jobs:
             python3 - <<'PYBUILD'
           import os, re
           from pathlib import Path
-          safe = re.compile(r'(?:^e: .+\.kt:|\.(?:java|xml):[0-9]+:|^Execution failed for task|Could not (?:resolve|GET|install|download)|No space left|daemon disappeared|^A problem occurred|License for package|^.*failed to link|^.*Timed out)', re.I)
+          safe = re.compile(r'(?:^e: .+\.kt:|\.(?:java|xml):[0-9]+:|^Execution failed for task|^.+Test > [^ ]+ FAILED|Could not (?:resolve|GET|install|download)|No space left|daemon disappeared|^A problem occurred|License for package|^.*failed to link|^.*Timed out)', re.I)
           secrets = [os.environ.get(k,'') for k in ('DEBUG_KEY_PASSWORD','DEBUG_KEYSTORE_PASSWORD','DEBUG_KEY_ALIAS')]
           log = Path(os.environ['RUNNER_TEMP'],'pr9-private-build.log').read_text(errors='replace')
           for line in [line for line in log.splitlines() if safe.search(line)][-16:]:
@@ -167,6 +167,9 @@ jobs:
           echo "::notice::Runtime APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
           adb install "$RUNNER_TEMP/probes/control.apk"
           python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" '${{ matrix.mode }}' "$apk" "$RUNNER_TEMP/probes/guest.exe"
+      - name: Create a side-by-side review of drawer dismissal
+        if: always() && matrix.mode == 'pip-fixed'
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" guest
       - name: Save Android lifecycle and stop the disposable host
         if: always()
         run: |
@@ -208,6 +211,9 @@ jobs:
           python3 .github/scripts/pr9_premium_visual_comparison.py "$RUNNER_TEMP/arm64-evidence" after
           adb shell am force-stop com.oblivion.os
 
+      - name: Assemble screenshot comparisons for review
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" workstation
       - name: Save logs from the test host
         if: always()
         run: |
