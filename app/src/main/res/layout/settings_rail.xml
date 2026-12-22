@@ -1,6 +1,6 @@
 <HorizontalScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/SettingsTabs"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:fillViewport="true" android:scrollbars="none"
-    android:background="?attr/colorSecondarySurface">
+    android:layout_marginHorizontal="10dp" android:background="@drawable/premium_panel">
     <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/SettingsRail" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="6dp">

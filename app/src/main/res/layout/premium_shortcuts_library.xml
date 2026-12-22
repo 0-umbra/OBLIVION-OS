@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingHorizontal="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="12dp"
+        android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/premium_panel">
+        <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_workspace_shortcuts"
+            app:tint="?attr/colorSecondaryAccent" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
+            <TextView style="@style/PremiumEyebrow" android:text="@string/shortcuts" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/shortcut_library_summary"
+                android:textColor="?attr/colorSecondaryText" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+    <include layout="@layout/base_file_manager_fragment" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+</LinearLayout>

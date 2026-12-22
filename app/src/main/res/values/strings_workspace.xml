@@ -42,4 +42,16 @@
     <string-array name="premium_motion_choices">
         <item>Standard</item><item>Gentle</item><item>Off</item>
     </string-array>
+    <string name="desktop_kicker">OBLIVION WORKSTATION</string>
+    <string name="desktop_title">Desktop workspace</string>
+    <string name="container_library_title">Container library</string>
+    <string name="container_library_summary">Launch, configure and manage your Windows environments.</string>
+    <string name="shortcut_library_summary">Launch or manage the programs you have linked from your containers.</string>
+    <string name="premium_appearance_label">DESKTOP APPEARANCE</string>
+    <string name="premium_appearance_hint">Choose a palette or mark. Changes apply when selected.</string>
+    <string name="premium_diagnostics_kicker">SYSTEM JOURNAL</string>
+    <string name="premium_diagnostics_device">Android %1$s · %2$s</string>
+    <string name="premium_diagnostics_entries">%1$d journal lines</string>
+    <string name="premium_choose_theme">Apply theme: %1$s</string>
+    <string name="premium_choose_mark">Apply logo: %1$s</string>
 </resources>

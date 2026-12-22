@@ -488,7 +488,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void onBackPressed() {
         if (session.isClosing()) return;
         if (xServerView == null || session.isStarting()) confirmExit();
-        else if (edgeDrawers.hasOpenPanel()) edgeDrawers.closeAll();
+        else if (edgeDrawers.hasOpenPanel() || edgeDrawers.isClosingPanels()) edgeDrawers.closeAll();
         else edgeDrawers.openInput();
     }
 

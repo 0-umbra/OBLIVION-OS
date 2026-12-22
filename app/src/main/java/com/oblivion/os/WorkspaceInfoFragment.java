@@ -37,6 +37,9 @@ public class WorkspaceInfoFragment extends Fragment {
         }
         if (page == DIAGNOSTICS) {
             View screen = inflater.inflate(R.layout.workspace_diagnostics, parent, false);
+            TextView device = screen.findViewById(R.id.TVDiagnosticDevice);
+            device.setText(getString(R.string.premium_diagnostics_device, android.os.Build.VERSION.RELEASE,
+                    android.os.Build.SUPPORTED_ABIS[0]));
             View clear = screen.findViewById(R.id.BTDiagnosticsClear);
             View export = screen.findViewById(R.id.BTDiagnosticsExport);
             clear.setOnClickListener(v -> DiagnosticActions.confirmClear(v.getContext(), () -> readLog(screen)));
@@ -90,6 +93,9 @@ public class WorkspaceInfoFragment extends Fragment {
             handler.post(() -> {
                 if (getView() != screen) return;
                 loading.finish();
+                TextView count = screen.findViewById(R.id.TVDiagnosticCount);
+                count.setText(getString(R.string.premium_diagnostics_entries,
+                        log.trim().isEmpty() ? 0 : log.trim().split("\n").length));
                 output.setText(log.trim().isEmpty() ? getString(R.string.workspace_no_diagnostics) : log);
             });
         }, "workspace-diagnostics").start();

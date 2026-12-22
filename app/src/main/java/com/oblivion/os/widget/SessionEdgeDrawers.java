@@ -23,6 +23,12 @@ import com.oblivion.os.core.WorkspaceMotion;
 public final class SessionEdgeDrawers extends FrameLayout {
     private Edge input, session;
     private ImageButton handle;
+    private View centreDismiss;
+    private boolean closing;
+    private final Runnable finishClose = () -> {
+        closing = false;
+        centreDismiss.setVisibility(GONE);
+    };
     private Runnable onOpen;
     private final int[] location = new int[2];
     private float downRawX, downRawY, downTranslationX, downTranslationY;
@@ -44,6 +50,8 @@ public final class SessionEdgeDrawers extends FrameLayout {
         input = new Edge(R.id.NavigationView, -1);
         session = new Edge(R.id.SessionActions, 1);
         handle = findViewById(R.id.ToggleSessionMenu);
+        centreDismiss = findViewById(R.id.SessionCentreDismiss);
+        centreDismiss.setOnClickListener(v -> closeAll());
         handle.setOnClickListener(v -> toggleBoth());
         handle.setOnTouchListener(this::onHandleTouch);
         handle.setTooltipText(getResources().getText(R.string.open_session_menu));
@@ -61,6 +69,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
         int width = Math.min(Math.round(280 * getResources().getDisplayMetrics().density), available / 3);
+        centreDismiss.getLayoutParams().width = Math.max(0, available - width * 2);
         input.panel.getLayoutParams().width = width;
         session.panel.getLayoutParams().width = width;
         super.onMeasure(widthSpec, heightSpec);
@@ -101,6 +110,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
     private boolean onHandleTouch(View view, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                view.setPressed(true);
                 downRawX = event.getRawX();
                 downRawY = event.getRawY();
                 downTranslationX = view.getTranslationX();
@@ -118,6 +128,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
+                view.setPressed(false);
                 if (dragged) {
                     storeHandle();
                     dragged = false;
@@ -126,6 +137,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                view.setPressed(false);
                 dragged = false;
                 restoreHandle();
                 return true;
@@ -142,6 +154,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
     public void setOnOpen(Runnable callback) { onOpen = callback; }
     public void openInput() { if (isShown()) setBothOpen(true); }
     public boolean hasOpenPanel() { return input.open || session.open; }
+    public boolean isClosingPanels() { return closing; }
     public void closeInput() { closeAll(); }
     public void closeSession() { closeAll(); }
     public void closeAll() { setBothOpen(false); }
@@ -158,14 +171,23 @@ public final class SessionEdgeDrawers extends FrameLayout {
         handle.setTooltipText(handle.getContentDescription());
     }
     private void setBothOpen(boolean open) {
-        if (open && onOpen != null) onOpen.run();
+        if (closing || open == hasOpenPanel()) return;
+        if (open) {
+            centreDismiss.setVisibility(VISIBLE);
+            if (onOpen != null) onOpen.run();
+        } else {
+            long duration = WorkspaceMotion.duration(getContext(), 190);
+            closing = duration > 0;
+            if (closing) postDelayed(finishClose, duration + 35);
+            else finishClose.run();
+        }
         input.setOpen(open);
         session.setOpen(open);
         syncHandleState();
     }
 
     public boolean coversPoint(float x, float y) {
-        return isShown() && (covers(input.panel, x, y) || covers(session.panel, x, y) || covers(handle, x, y));
+        return isShown() && (covers(input.panel, x, y) || covers(session.panel, x, y) || covers(centreDismiss, x, y) || covers(handle, x, y));
     }
 
     private boolean covers(View view, float x, float y) {

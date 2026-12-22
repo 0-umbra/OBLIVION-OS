@@ -340,10 +340,20 @@ def pip_audit(apk, exe, fixed=False):
         assert wait_for('Input controls and Session are both open',lambda: (
             ui_target(f'{PKG}:id/menu_item_keyboard') and ui_target(f'{PKG}:id/menu_item_pip_mode')))
         screenshot('unified-handle-two-panels.png')
-        key('KEYCODE_BACK')
         def panels_closed():
             return True if (ui_target(f'{PKG}:id/menu_item_keyboard') is None
-                    and ui_target(f'{PKG}:id/menu_item_pip_mode') is None) else None
+                    and ui_target(f'{PKG}:id/menu_item_pip_mode') is None and guest_handle()) else None
+        centre = ui_target(f'{PKG}:id/SessionCentreDismiss')
+        if centre:
+            before_input = [line for line in field(fixture).splitlines() if line.startswith(('MOUSE','CLICK','BUTTON'))]
+            tap(centre)
+            wait_for('centre tap dismisses both panels', panels_closed)
+            screenshot('unified-handle-centre-dismissed.png')
+            assert not ui_target(f'{PKG}:id/SessionCentreDismiss'), 'dismissal view leaked into closed guest'
+            assert [line for line in field(fixture).splitlines() if line.startswith(('MOUSE','CLICK','BUTTON'))] == before_input
+            open_guest_panels()
+            notice('Centre tap dismissed both panels without sending guest mouse events; centre target absent after closing')
+        key('KEYCODE_BACK')
         wait_for('Back dismisses both panels', panels_closed)
         # The final ACTION_UP and the next layout may settle by a pixel after the captured MOVE.
         settled = guest_handle()

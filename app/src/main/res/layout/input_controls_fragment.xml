@@ -20,11 +20,11 @@
             android:gravity="center_vertical"
             android:padding="18dp"
             android:layout_marginBottom="16dp"
-            android:background="@drawable/surface_card">
+            android:background="@drawable/premium_panel">
             <ImageView
                 android:layout_width="58dp"
                 android:layout_height="58dp"
-                android:src="?attr/workspaceBrandMark"
+                android:src="@drawable/ic_workspace_inputs" app:tint="?attr/colorSecondaryAccent"
                 android:contentDescription="@string/app_name" />
             <LinearLayout
                 android:layout_width="0dp"
@@ -49,7 +49,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout style="@style/SettingsGroup" android:background="?attr/colorSecondarySurface">
+        <LinearLayout style="@style/SettingsGroup" android:background="@drawable/premium_panel">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

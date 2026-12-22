@@ -97,7 +97,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         super(context, attrs);
         app = context.getApplicationContext();
         lowRam = WallpaperMedia.isLowRam(context);
-        setBackgroundResource(R.drawable.wallpaper_fallback);
+        setBackgroundResource(R.drawable.premium_desktop_canvas);
         poster = new ImageView(context);
         poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
         addView(poster, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));

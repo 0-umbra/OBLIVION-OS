@@ -23,6 +23,8 @@ public final class WorkspaceHomeLayout extends FrameLayout {
         float density = getResources().getDisplayMetrics().density;
         int gutter = Math.round(32 * density);
         int maxWidth = Math.round(356 * density);
+        View intro = findViewById(R.id.DesktopIntro);
+        intro.setVisibility(height / density < 150 ? GONE : VISIBLE);
         int panelWidth = Math.min(maxWidth + gutter, width);
         dock.getLayoutParams().width = panelWidth;
         emptyCard.getLayoutParams().width = Math.min(maxWidth, Math.max(1, width - gutter));

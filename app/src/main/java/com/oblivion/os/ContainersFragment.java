@@ -59,13 +59,21 @@ public class ContainersFragment extends Fragment {
             if (XServerDisplayActivity.hasContainerSession()) selectedPanel.postDelayed(this, 500);
         }
     };
+    private boolean library;
+    public ContainersFragment libraryPage() {
+        Bundle args = new Bundle();
+        args.putBoolean("library", true);
+        setArguments(args);
+        return this;
+    }
     private ContainerManager manager;
     private PreloaderDialog preloaderDialog;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setHasOptionsMenu(true);
+        library = getArguments() != null && getArguments().getBoolean("library");
+        setHasOptionsMenu(!library);
         if (savedInstanceState != null) selectedContainerId = savedInstanceState.getInt("selected_container_id");
         preloaderDialog = new PreloaderDialog(getActivity());
     }
@@ -88,7 +96,7 @@ public class ContainersFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        View view = inflater.inflate(R.layout.containers_fragment, container, false);
+        View view = inflater.inflate(library ? R.layout.premium_container_library : R.layout.containers_fragment, container, false);
         recyclerView = view.findViewById(R.id.RecyclerView);
         emptyState = view.findViewById(R.id.EmptyState);
         selectedPanel = view.findViewById(R.id.SelectedPanel);
@@ -101,19 +109,21 @@ public class ContainersFragment extends Fragment {
         outsidePicker = view.findViewById(R.id.WorkspacePickerScrim);
         launchButton = view.findViewById(R.id.BTSelectedLaunch);
         com.oblivion.os.core.WorkspaceMotion.press(launchButton);
-        picker.setOnClickListener(v -> setPickerOpen(listPanel.getVisibility() != View.VISIBLE));
-        outsidePicker.setOnClickListener(v -> setPickerOpen(false));
-        setPickerOpen(false);
-        View dock = view.findViewById(R.id.WorkspaceDockColumn);
-        AppUtils.padForLauncherActions(view);
-        placement = new WorkspacePosition(view, dock, picker);
-        // WorkspaceHomeLayout measures widths before layout, so new fragments
-        // and inset changes use the same available travel when restoring a position.
-        View.OnLayoutChangeListener positionDock = (v, l, t, r, b, ol, ot, or, ob) -> placement.apply();
-        view.addOnLayoutChangeListener(positionDock);
-        dock.addOnLayoutChangeListener(positionDock);
+        if (!library) {
+            picker.setOnClickListener(v -> setPickerOpen(listPanel.getVisibility() != View.VISIBLE));
+            outsidePicker.setOnClickListener(v -> setPickerOpen(false));
+            setPickerOpen(false);
+            View dock = view.findViewById(R.id.WorkspaceDockColumn);
+            AppUtils.padForLauncherActions(view);
+            placement = new WorkspacePosition(view, dock, picker);
+            // WorkspaceHomeLayout measures widths before layout, so new fragments
+            // and inset changes use the same available travel when restoring a position.
+            View.OnLayoutChangeListener positionDock = (v, l, t, r, b, ol, ot, or, ob) -> placement.apply();
+            view.addOnLayoutChangeListener(positionDock);
+            dock.addOnLayoutChangeListener(positionDock);
+        }
         recyclerView.setLayoutManager(new LinearLayoutManager(recyclerView.getContext()));
-        view.findViewById(R.id.BTEmptyCreate).setOnClickListener((v) -> openContainerCreator());
+        view.findViewById(library ? R.id.BTLibraryCreate : R.id.BTEmptyCreate).setOnClickListener(v -> openContainerCreator());
 
         view.findViewById(R.id.BTSelectedLaunch).setOnClickListener((v) -> {
             Container selected = getSelectedContainer();
@@ -280,6 +290,7 @@ public class ContainersFragment extends Fragment {
     }
 
     private void setPickerOpen(boolean open) {
+        if (listPanel == null) return;
         listPanel.animate().cancel();
         listPanel.setVisibility(open ? View.VISIBLE : View.GONE);
         boolean animate = open && com.oblivion.os.core.WorkspaceMotion.enabled(listPanel.getContext());
@@ -321,7 +332,7 @@ public class ContainersFragment extends Fragment {
                 phase != XServerDisplayActivity.ContainerPhase.STOPPING &&
                 (phase == XServerDisplayActivity.ContainerPhase.RUNNING || !XServerDisplayActivity.hasContainerSession()));
         launchButton.setText(phase == XServerDisplayActivity.ContainerPhase.RUNNING ? R.string.workspace_resume : R.string.start_container);
-        picker.setContentDescription(getString(listPanel.getVisibility() == View.VISIBLE
+        if (picker != null) picker.setContentDescription(getString(listPanel.getVisibility() == View.VISIBLE
                 ? R.string.close_workspace_picker : R.string.workspace_picker_summary, selected.getName()));
     }
 
@@ -387,7 +398,7 @@ public class ContainersFragment extends Fragment {
 
         @Override
         public final ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.container_list_item, parent, false));
+            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(library ? R.layout.premium_container_list_item : R.layout.container_list_item, parent, false));
         }
 
         @Override
@@ -398,6 +409,16 @@ public class ContainersFragment extends Fragment {
             holder.subtitle.setText(getString(R.string.container_summary,
                 item.getScreenSize(), item.getWineVersion()));
             holder.itemView.setSelected(position == selectedPosition);
+            if (library) {
+                XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(item.id);
+                TextView status = holder.itemView.findViewById(R.id.TVContainerPhase);
+                status.setText(phase.label);
+                View run = holder.itemView.findViewById(R.id.BTLibraryRun);
+                run.setContentDescription(getString(phase == XServerDisplayActivity.ContainerPhase.RUNNING
+                        ? R.string.workspace_resume : R.string.start_container) + ": " + item.getName());
+                run.setEnabled(phase == XServerDisplayActivity.ContainerPhase.RUNNING || !XServerDisplayActivity.hasContainerSession());
+                run.setOnClickListener(v -> runContainer(item));
+            }
             final int rowPosition = position;
             holder.itemView.setOnClickListener((view) -> {
                 setPickerOpen(false);

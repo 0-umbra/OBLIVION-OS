@@ -91,6 +91,14 @@ public class MainActivity extends AppCompatActivity {
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);
         selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
         bindSidebar();
+        int[] taskActions = {R.id.DesktopContainers, R.id.DesktopShortcuts, R.id.DesktopInput, R.id.DesktopSettings};
+        int[] taskRoutes = {R.id.menu_item_containers, R.id.menu_item_shortcuts, R.id.menu_item_input_controls, R.id.menu_item_settings};
+        for (int i = 0; i < taskActions.length; i++) {
+            int target = taskRoutes[i];
+            View action = findViewById(taskActions[i]);
+            action.setOnClickListener(v -> selectDestination(target));
+            WorkspaceMotion.press(action);
+        }
         if (fragments.findFragmentById(R.id.FLFragmentContainer) != null) syncChrome();
         else if (editInputControls) replaceInitial(new InputControlsFragment(selectedProfileId), "guest-editor");
         else {
@@ -287,7 +295,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private Fragment createPage(int route) {
-        if (route == R.id.menu_item_containers) return new ContainersFragment();
+        if (route == R.id.menu_item_containers) return new ContainersFragment().libraryPage();
         if (route == R.id.menu_item_shortcuts) return new ShortcutsFragment();
         if (route == R.id.menu_item_input_controls) return new InputControlsFragment(selectedProfileId);
         if (route == R.id.menu_item_settings) return new SettingsFragment();
@@ -350,6 +358,7 @@ public class MainActivity extends AppCompatActivity {
         sidebarShown = route != 0 && !editInputControls;
         findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         findViewById(R.id.WorkspaceDivider).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
+        findViewById(R.id.PremiumTaskbar).setVisibility(DESKTOP.equals(currentFragment.getTag()) ? View.VISIBLE : View.GONE);
         boolean showWallpaper = (!sidebarShown && currentFragment instanceof ContainersFragment)
                 || currentFragment instanceof ShortcutsFragment;
         findViewById(R.id.WorkspaceContent).setBackgroundColor(sidebarShown && !showWallpaper

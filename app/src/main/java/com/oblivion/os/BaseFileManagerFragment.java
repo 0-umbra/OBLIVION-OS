@@ -70,10 +70,12 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
         manager = new ContainerManager(activity);
     }
 
+    protected int browseLayout() { return R.layout.base_file_manager_fragment; }
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        View rootView = inflater.inflate(R.layout.base_file_manager_fragment, container, false);
+        View rootView = inflater.inflate(browseLayout(), container, false);
         recyclerView = rootView.findViewById(R.id.RecyclerView);
         recyclerView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft && recyclerView.getLayoutManager() instanceof GridLayoutManager) {

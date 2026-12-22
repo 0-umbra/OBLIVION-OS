@@ -17,12 +17,12 @@
         android:layout_marginTop="6dp"
         android:layout_marginStart="@dimen/screen_horizontal_padding"
         android:layout_marginEnd="@dimen/screen_horizontal_padding"
-        android:background="@drawable/surface_card">
+        android:background="@drawable/premium_panel">
 
         <ImageView
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:src="?attr/workspaceBrandMark"
+            android:src="@drawable/ic_workspace_containers" app:tint="?attr/colorSecondaryAccent"
             android:importantForAccessibility="no" />
 
         <LinearLayout
@@ -31,6 +31,7 @@
             android:layout_weight="1"
             android:layout_marginLeft="16dp"
             android:orientation="vertical">
+            <TextView style="@style/PremiumEyebrow" android:text="@string/container_library_title" android:layout_marginBottom="3dp" />
             <TextView
                 android:id="@+id/TVFormTitle"
                 android:layout_width="match_parent"

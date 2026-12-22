@@ -236,8 +236,13 @@ public class SettingsFragment extends Fragment {
             pick.setText(getString(format, names[appearance[slot]]));
             pick.setOnClickListener(v -> AppearanceGallery.show(context, logos,
                     rgAppTheme.getCheckedRadioButtonId() == R.id.RBDark, appearance[slot], index -> {
+                        if (index == appearance[slot]) return;
                         appearance[slot] = index;
-                        pick.setText(getString(format, names[index]));
+                        int mode = rgAppTheme.getCheckedRadioButtonId() == R.id.RBDark ? APP_THEME_DARK : APP_THEME_LIGHT;
+                        SharedPreferences.Editor changes = preferences.edit();
+                        changes.putInt(logos ? PremiumAppearance.MARK : PremiumAppearance.PALETTE, index);
+                        if (!logos) changes.putInt("app_theme", mode);
+                        if (changes.commit() && isAdded()) requireActivity().recreate();
                     }));
             WorkspaceMotion.press(pick);
         }

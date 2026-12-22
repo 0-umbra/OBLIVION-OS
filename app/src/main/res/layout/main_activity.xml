@@ -13,7 +13,7 @@
         android:layout_height="match_parent" />
 
     <View android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="@drawable/launcher_scrim" android:importantForAccessibility="no" />
+        android:background="@drawable/premium_wallpaper_wash" android:importantForAccessibility="no" />
 
     <LinearLayout
         android:id="@+id/LauncherChrome"
@@ -41,6 +41,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
+            <include layout="@layout/premium_desktop_taskbar" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

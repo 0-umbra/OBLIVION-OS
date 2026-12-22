@@ -1,6 +1,7 @@
 <com.oblivion.os.widget.WorkspaceHomeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/WorkspaceViewport" android:layout_width="match_parent" android:layout_height="match_parent">
+    <include layout="@layout/premium_desktop_intro" />
     <View android:id="@+id/WorkspacePickerScrim" android:layout_width="match_parent"
         android:layout_height="match_parent" android:visibility="gone" android:importantForAccessibility="no" />
     <!-- The bounded picker moves with the launcher controls. -->

@@ -48,13 +48,14 @@ public final class AppearanceGallery {
             LinearLayout tile = new LinearLayout(context);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
-            tile.setMinimumHeight(dp(context, 82));
+            tile.setMinimumHeight(dp(context, 94));
             tile.setPadding(dp(context, 6), dp(context,8), dp(context,6), dp(context,8));
             tile.setBackground(surface(context, bg, rim, i == selected ? 2 : 1));
             tile.setSelected(i == selected);
             tile.setClickable(true);
             tile.setFocusable(true);
             tile.setContentDescription(names[i]);
+            tile.setTooltipText(context.getString(logos ? R.string.premium_choose_mark : R.string.premium_choose_theme, names[i]));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
             params.setMargins(dp(context,4),dp(context,4),dp(context,4),dp(context,4));
             row.addView(tile, params);
@@ -63,13 +64,13 @@ public final class AppearanceGallery {
                 image.setImageResource(PremiumAppearance.resource(context, R.array.premium_marks, i));
                 if (i != 0) image.setImageTintList(ColorStateList.valueOf(color(preview, R.attr.colorSecondaryAccent)));
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                tile.addView(image, new LinearLayout.LayoutParams(dp(context,34),dp(context,34)));
+                tile.addView(image, new LinearLayout.LayoutParams(dp(context,42),dp(context,42)));
             } else {
                 LinearLayout swatches = new LinearLayout(context);
                 for (int sample : new int[]{color(preview,R.attr.colorPrimarySurface),color(preview,R.attr.colorElevatedSurface),accent,ink}) {
                     View chip = new View(context);
                     chip.setBackground(surface(context,sample,rim,1));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(context,13),dp(context,13));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(context,18),dp(context,16));
                     lp.setMargins(dp(context,2),0,dp(context,2),0);
                     swatches.addView(chip,lp);
                 }

@@ -1,6 +1,6 @@
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:paddingHorizontal="12dp" android:paddingVertical="12dp"
-    android:accessibilityHeading="true" android:background="@drawable/settings_group"
+    android:accessibilityHeading="true" android:background="@drawable/premium_panel"
     android:fontFamily="sans-serif-medium" android:textSize="16sp"
     android:textColor="?attr/colorPrimaryText" android:text="@string/session_workspace_heading" />

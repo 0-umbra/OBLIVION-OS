@@ -1,0 +1,17 @@
+<HorizontalScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/PremiumTaskbar" android:layout_width="match_parent" android:layout_height="54dp" android:fillViewport="true"
+    android:scrollbars="none" android:background="?attr/colorSecondarySurface" android:elevation="4dp">
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical"
+        android:paddingHorizontal="12dp" android:orientation="horizontal">
+        <Button android:id="@+id/DesktopContainers" style="@style/PremiumTaskButton" android:text="@string/containers"
+            app:drawableStartCompat="@drawable/ic_workspace_containers" />
+        <Button android:id="@+id/DesktopShortcuts" style="@style/PremiumTaskButton" android:text="@string/shortcuts"
+            app:drawableStartCompat="@drawable/ic_workspace_shortcuts" />
+        <Button android:id="@+id/DesktopInput" style="@style/PremiumTaskButton" android:text="@string/input_controls"
+            app:drawableStartCompat="@drawable/ic_workspace_inputs" />
+        <Button android:id="@+id/DesktopSettings" style="@style/PremiumTaskButton" android:text="@string/settings"
+            app:drawableStartCompat="@drawable/ic_workspace_settings" />
+        <TextClock android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical"
+            android:paddingHorizontal="15dp" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+    </LinearLayout>
+</HorizontalScrollView>

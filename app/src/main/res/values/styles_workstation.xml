@@ -21,4 +21,19 @@
         <item name="android:windowEnterAnimation">@anim/workspace_gentle_enter</item>
         <item name="android:windowExitAnimation">@anim/workspace_gentle_exit</item>
     </style>
+    <style name="PremiumEyebrow">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textColor">?attr/colorSecondaryAccent</item>
+    </style>
+    <style name="PremiumTaskButton" parent="WorkspaceNavigationItem">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="drawableTint">?attr/colorSecondaryAccent</item>
+    </style>
 </resources>
