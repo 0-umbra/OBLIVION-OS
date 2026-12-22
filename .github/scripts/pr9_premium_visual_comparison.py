@@ -192,9 +192,9 @@ if __name__ == '__main__':
         if sys.argv[2]=='before':
             create_container()
             screenshot('before-default-desktop.png')
-            sidebar(); click('RailSystem'); click('RBDark'); click('BTConfirm')
-            wait_for('dark Settings recreation',lambda: shown('WorkspaceHome'),35)
-            open_home(); routes('before')
+            # The previous signed APK already defaults to Dark. Saving an
+            # unchanged mode navigates Home rather than recreating Settings.
+            routes('before')
         elif sys.argv[2]=='appearance':
             create_container(); appearance()
         else: after()

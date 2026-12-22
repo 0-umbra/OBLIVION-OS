@@ -55,6 +55,7 @@ if sys.argv[2]=='workstation':
         [('Champagne Graphite','applied-champagne-graphite.png'),('Forest Graphite','applied-forest-graphite.png')],
         [('Arctic Teal','applied-arctic-teal.png'),('Arctic Teal desktop / Restarted','restarted-arctic-wayfinder-desktop.png')]])
 elif sys.argv[2]=='home':
+    contact_sheet('station-user-comparison', [[('Installed OBLIVION OS / supplied by user','user-before.jpg'),('New signed APK / Android capture','after-desktop.png')]])
     contact_sheet('station-home', [[('Previous signed APK','before-desktop.png'),('New signed APK','after-desktop.png')]])
     contact_sheet('station-adaptive', [[('Landscape phone','after-home-phone-landscape.png'),('Portrait phone','after-home-phone-portrait.png'),('Tablet','after-home-tablet.png')]])
 elif sys.argv[2]=='studio':

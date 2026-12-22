@@ -1,0 +1,64 @@
+name: PR 9 exact workstation visual comparison
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-station-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  workstation:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 51025412420
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/before
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 51031767200
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/after
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Replay same routes on the installed baseline and exact signed upgrade
+        run: |
+          before=$(find "$RUNNER_TEMP/before" -name '*.apk' -print -quit)
+          after=$(find "$RUNNER_TEMP/after" -name '*.apk' -print -quit)
+          echo "16170a265a3559122ce3e60ff1028d5557366314866b2ec181edf31d2e6b7c8a  $before" | sha256sum -c -
+          echo "416a467b758606ecc9a5147f7ac4d93d87701bac97ca805d7cb3f5c42315507b  $after" | sha256sum -c -
+          adb install -g "$before"
+          python3 .github/scripts/pr9_premium_visual_comparison.py "$RUNNER_TEMP/arm64-evidence" before
+          adb install -r "$after"
+          python3 .github/scripts/pr9_premium_visual_comparison.py "$RUNNER_TEMP/arm64-evidence" after
+      - name: Compare with the actual user-supplied before screenshot
+        if: always()
+        run: |
+          cp screenshots/review/pr9-station/user-supplied-before.jpg "$RUNNER_TEMP/arm64-evidence/user-before.jpg"
+          python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" home station-user-comparison
+      - name: Relay matched native home screens
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" home station-home
+      - name: Relay compact and expanded Android screenshots
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" home station-adaptive
+      - name: Relay matched launcher sections
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" workstation matched-workstation-1
+      - name: Relay secondary matched screens
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" workstation matched-workstation-2
+      - name: Relay appearance proof
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" workstation appearance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-station-visual-evidence
+          path: ${{ runner.temp }}/arm64-evidence
+      - if: always()
+        run: docker rm -f oblivion-android || true
