@@ -67,7 +67,7 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical">
                     <ImageView android:layout_width="56dp" android:layout_height="56dp"
-                        android:src="?attr/workspaceBrandMark" android:importantForAccessibility="no" />
+                        android:src="?attr/workspaceBrandMark" app:tint="@color/oblivion_moon" android:importantForAccessibility="no" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                         android:layout_marginStart="10dp" android:orientation="vertical">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

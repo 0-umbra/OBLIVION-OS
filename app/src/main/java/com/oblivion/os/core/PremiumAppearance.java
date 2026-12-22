@@ -1,6 +1,17 @@
 package com.oblivion.os.core;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Icon;
+import androidx.appcompat.content.res.AppCompatResources;
+import com.oblivion.os.MainActivity;
 import android.content.res.TypedArray;
 import androidx.preference.PreferenceManager;
 import com.oblivion.os.R;
@@ -37,5 +48,32 @@ public final class PremiumAppearance {
         int mark = resource(context, R.array.premium_mark_styles,
                 selection(context, MARK, R.array.premium_mark_names));
         if (mark != 0) context.getTheme().applyStyle(mark, true);
+    }
+    public static boolean canPin(Context context) {
+        ShortcutManager manager = context.getSystemService(ShortcutManager.class);
+        return manager != null && manager.isRequestPinShortcutSupported();
+    }
+
+    /** Ask the launcher to add an optional branded shortcut; never change activity aliases. */
+    public static boolean pin(Context context, int mark) {
+        if (!canPin(context)) return false;
+        ShortcutManager manager = context.getSystemService(ShortcutManager.class);
+        Drawable glyph = AppCompatResources.getDrawable(context, resource(context, R.array.premium_marks, mark));
+        if (manager == null || glyph == null) return false;
+        Bitmap bitmap = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(Color.rgb(40, 42, 45));
+        canvas.drawRoundRect(1, 1, 143, 143, 28, 28, fill);
+        glyph = glyph.mutate();
+        glyph.setBounds(33, 33, 111, 111);
+        if (mark != 0) glyph.setTint(0xffe5c38c);
+        glyph.draw(canvas);
+        Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClass(context, MainActivity.class);
+        ShortcutInfo shortcut = new ShortcutInfo.Builder(context, "oblivion-brand-" + mark)
+                .setShortLabel(context.getString(R.string.app_name))
+                .setIcon(Icon.createWithBitmap(bitmap)).setIntent(intent).build();
+        return manager.requestPinShortcut(shortcut, null);
     }
 }

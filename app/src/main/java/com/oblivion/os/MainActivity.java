@@ -326,7 +326,10 @@ public class MainActivity extends AppCompatActivity {
     private void push(Fragment fragment, String tag) {
         FragmentManager manager = getSupportFragmentManager();
         androidx.fragment.app.FragmentTransaction transaction = manager.beginTransaction().setReorderingAllowed(true);
-        if (WorkspaceMotion.enabled(this)) transaction.setCustomAnimations(R.anim.workspace_enter, 0, R.anim.workspace_back, 0);
+        if (WorkspaceMotion.enabled(this)) {
+            if (WorkspaceMotion.intensity(this) == 1) transaction.setCustomAnimations(R.anim.workspace_gentle_enter, 0, R.anim.workspace_gentle_enter, 0);
+            else transaction.setCustomAnimations(R.anim.workspace_enter, 0, R.anim.workspace_back, 0);
+        }
         transaction.replace(R.id.FLFragmentContainer, fragment, tag).addToBackStack(tag).commit();
         manager.executePendingTransactions();
     }

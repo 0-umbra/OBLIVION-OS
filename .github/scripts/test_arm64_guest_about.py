@@ -64,10 +64,12 @@ def foreground_guest():
 
 
 def open_session_drawer():
-    if ui_target(f"{PKG}:id/ToggleSessionDrawer") is not None:
+    def handle():
+        return ui_target(f"{PKG}:id/ToggleSessionMenu") or ui_target(f"{PKG}:id/ToggleSessionDrawer")
+    if handle() is not None:
         # If the pane is open already, leave it alone.
         if ui_target(f"{PKG}:id/menu_item_file_explorer") is None:
-            tap(wait_for("Session edge button", lambda: ui_target(f"{PKG}:id/ToggleSessionDrawer")))
+            tap(wait_for("Session edge button", handle))
     else:
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
 

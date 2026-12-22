@@ -17,4 +17,8 @@
         <item name="android:windowEnterAnimation">@anim/workspace_dialog_in</item>
         <item name="android:windowExitAnimation">@anim/workspace_dialog_out</item>
     </style>
+    <style name="WorkspaceGentleDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/workspace_gentle_enter</item>
+        <item name="android:windowExitAnimation">@anim/workspace_gentle_exit</item>
+    </style>
 </resources>

@@ -65,7 +65,8 @@ public class ContentDialog extends Dialog {
         AppUtils.padForDisplayCutout(safeRegion);
         setContentView(safeRegion);
         if (getWindow() != null) getWindow().setWindowAnimations(com.oblivion.os.core.WorkspaceMotion.enabled(context)
-                ? R.style.WorkspaceDialogAnimation : 0);
+                ? (com.oblivion.os.core.WorkspaceMotion.intensity(context) == 1
+                    ? R.style.WorkspaceGentleDialogAnimation : R.style.WorkspaceDialogAnimation) : 0);
         com.oblivion.os.core.WorkspaceMotion.press(confirmButton);
         com.oblivion.os.core.WorkspaceMotion.press(cancelButton);
     }

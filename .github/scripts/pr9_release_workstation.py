@@ -36,6 +36,54 @@ def open_home():
     assert not shown('WorkspaceHome')
 
 
+def premium_appearance():
+    from collections import Counter
+    from io import BytesIO
+    from PIL import Image
+
+    def scroll_to(name):
+        for _ in range(6):
+            if shown(name):
+                return
+            l,t,r,b = rect('SettingsScroll')
+            swipe((l+r)//2, b-18, t+18)
+        raise AssertionError(f'{name} is not reachable in the real Settings scroll')
+
+    def pick(description):
+        def locate():
+            for n in ui_tree().iter('node'):
+                if n.get('content-desc') == description:
+                    x1,y1,x2,y2 = map(int,re.findall(r'\d+',n.get('bounds')))
+                    if x2>x1 and y2>y1:
+                        return ((x1+x2)//2,(y1+y2)//2)
+        tap(wait_for(description,locate))
+
+    if shown('WorkspaceHome'):
+        open_home()
+    sidebar(); click('RailSystem')
+    scroll_to('BTPremiumTheme'); click('BTPremiumTheme')
+    screenshot('premium-theme-gallery.png')
+    pick('Forest Graphite')
+    scroll_to('BTPremiumLogo'); click('BTPremiumLogo')
+    screenshot('premium-logo-gallery.png')
+    pick('Aperture')
+    click('BTConfirm')
+    wait_for('workspace restored after saving theme and mark',lambda: shown('WorkspaceHome'))
+    click('RailAbout')
+    capture = screenshot('premium-forest-aperture-about.png')
+    pixels = Counter(Image.open(BytesIO(capture)).convert('RGB').getdata())
+    assert pixels[(32,45,40)] > 3000, 'Forest Graphite surface was not rendered'
+    adb('shell','am','force-stop',PKG)
+    adb('shell','am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',f'{PKG}/.MainActivity')
+    wait_for('launcher reopened from cold after premium selection',lambda: shown('BTSelectedLaunch'))
+    sidebar(); click('RailSystem')
+    scroll_to('BTPremiumTheme')
+    assert node('BTPremiumTheme').get('text') == 'Theme palette: Forest Graphite'
+    scroll_to('BTPremiumLogo')
+    assert node('BTPremiumLogo').get('text') == 'OBLIVION OS mark: Aperture'
+    print('::notice::Theme and logo galleries applied real selections; Forest Graphite rendered and both selections survived cold restart',flush=True)
+
+
 def check():
     create_container()  # Fresh app, real RootFS and workspace creator; not a seeded mock.
     wait_for('normal desktop first launch',lambda: shown('BTSelectedLaunch'))
@@ -113,6 +161,9 @@ def check():
             assert rect('BTOpenLicenses')[2] <= right if shown('BTOpenLicenses') else True
         screenshot(f'carbon-dark-{label}.png')
     print('::notice::Compact and expanded landscapes keep the sidebar and content independently scrollable',flush=True)
+    adb('shell','wm','size','720x1600'); adb('shell','wm','density','320')
+    time.sleep(2)
+    premium_appearance()
 
 
 if __name__=='__main__':

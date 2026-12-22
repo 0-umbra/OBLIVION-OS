@@ -321,6 +321,25 @@ def pip_audit(apk, exe, fixed=False):
     # Move the disposable control to the background; never touch the guest task to do this.
     shell('am','force-stop',CONTROL)
     fixture = start_guest(apk,exe)
+    unified = ui_target(f'{PKG}:id/ToggleSessionMenu')
+    moved = None
+    if unified:
+        x,y = unified
+        shell('input','swipe',str(x),str(y),str(x+115),str(y-100),'650')
+        moved = wait_for('dragged handle moved without opening either drawer', lambda: (
+            p if (p := ui_target(f'{PKG}:id/ToggleSessionMenu')) is not None
+                 and abs(p[0]-x) >= 65 and abs(p[1]-y) >= 65 else None))
+        assert ui_target(f'{PKG}:id/menu_item_keyboard') is None
+        open_guest_panels()
+        assert wait_for('Input controls and Session are both open',lambda: (
+            ui_target(f'{PKG}:id/menu_item_keyboard') and ui_target(f'{PKG}:id/menu_item_pip_mode')))
+        screenshot('unified-handle-two-panels.png')
+        key('KEYCODE_BACK')
+        def panels_closed():
+            return True if (ui_target(f'{PKG}:id/menu_item_keyboard') is None
+                    and ui_target(f'{PKG}:id/menu_item_pip_mode') is None) else None
+        wait_for('Back dismisses both panels', panels_closed)
+        notice(f'Unified handle drag moved from {unified} to {moved}; both real panels open and dismiss together')
     original = ticks(fixture)
     original_pid = shell('pidof',PKG).strip()
     failures = []
@@ -339,6 +358,8 @@ def pip_audit(apk, exe, fixed=False):
 
     for cycle in (1,2):
         capture(f'audit-before-{cycle}')
+        if moved:
+            assert guest_handle() == moved, 'handle moved after returning to the same fullscreen viewport'
         open_guest_panels(); click('menu_item_pip_mode')
         wait_for('actual guest pinned',lambda: pinned(GUEST),18)
         capture(f'audit-pinned-{cycle}')

@@ -301,12 +301,6 @@
                             android:layout_height="wrap_content"
                             android:text="@string/dark" />
                     </RadioGroup>
-                    <Button android:id="@+id/BTPremiumTheme" style="@style/ButtonNeutral"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
-                        android:text="@string/premium_themes" />
-                    <Button android:id="@+id/BTPremiumLogo" style="@style/ButtonNeutral"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
-                        android:text="@string/premium_logos" />
                     <CheckBox android:id="@+id/CBReduceMotion" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:minHeight="48dp" android:text="@string/workspace_reduce_motion" />
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -315,6 +309,16 @@
                         android:layout_height="wrap_content" android:entries="@array/premium_motion_choices" />
 
 
+
+                    <Button android:id="@+id/BTPremiumTheme" style="@style/ButtonNeutral"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                        android:text="@string/premium_themes" />
+                    <Button android:id="@+id/BTPremiumLogo" style="@style/ButtonNeutral"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                        android:text="@string/premium_logos" />
+                    <Button android:id="@+id/BTPinBrand" style="@style/ButtonNeutral"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                        android:visibility="gone" android:text="@string/premium_pin_brand" />
 
                     <CheckBox
                         android:id="@+id/CBOpenAndroidBrowserFromWine"

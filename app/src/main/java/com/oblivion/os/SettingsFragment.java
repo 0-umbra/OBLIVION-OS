@@ -242,6 +242,16 @@ public class SettingsFragment extends Fragment {
             WorkspaceMotion.press(pick);
         }
 
+        View pinBrand = view.findViewById(R.id.BTPinBrand);
+        if (PremiumAppearance.canPin(context)) {
+            pinBrand.setVisibility(View.VISIBLE);
+            pinBrand.setOnClickListener(v -> {
+                if (!PremiumAppearance.pin(context, appearance[1])) {
+                    android.widget.Toast.makeText(context, R.string.premium_pin_not_available, android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+            WorkspaceMotion.press(pinBrand);
+        }
 
         final CheckBox cbMoveCursorToTouchpoint = view.findViewById(R.id.CBMoveCursorToTouchpoint);
         cbMoveCursorToTouchpoint.setChecked(preferences.getBoolean("move_cursor_to_touchpoint", true));

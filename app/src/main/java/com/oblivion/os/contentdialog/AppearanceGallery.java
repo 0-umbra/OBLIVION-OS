@@ -24,15 +24,16 @@ public final class AppearanceGallery {
         ContentDialog dialog = new ContentDialog(context, R.layout.appearance_gallery);
         dialog.setTitle(logos ? R.string.premium_logos : R.string.premium_themes);
         dialog.enableBackButton();
-        dialog.findViewById(R.id.BTConfirm).setVisibility(View.GONE);
-        dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        dialog.findViewById(R.id.LLBottomBar).setVisibility(View.GONE);
         ScrollView scroll = dialog.findViewById(R.id.AppearanceScroll);
         LinearLayout grid = dialog.findViewById(R.id.AppearanceGrid);
         String[] names = context.getResources().getStringArray(logos ? R.array.premium_mark_names : R.array.premium_palette_names);
         // Use a bounded body inside the centered fullscreen dialog, without resizing its title or footer.
+        scroll.getLayoutParams().width = Math.min(dp(context, 570),
+                Math.max(dp(context,120), context.getResources().getDisplayMetrics().widthPixels - dp(context, 84)));
         scroll.getLayoutParams().height = Math.min(dp(context, 420),
                 Math.max(dp(context, 92), context.getResources().getDisplayMetrics().heightPixels - dp(context, 136)));
-        int columns = context.getResources().getDisplayMetrics().widthPixels >= dp(context, 520) ? 3 : 2;
+        int columns = scroll.getLayoutParams().width >= dp(context, 432) ? 3 : 2;
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
             final int index = i;
