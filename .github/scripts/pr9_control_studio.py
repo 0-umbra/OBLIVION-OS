@@ -3,8 +3,8 @@
 import json
 from io import BytesIO
 from PIL import Image
-from pr9_release_workstation import click, rect, shown, swipe
-from test_arm64_guest_about import OUT, PKG, adb, create_container, screenshot, tap, wait_for
+from pr9_release_workstation import click, node, rect, shown, swipe
+from test_arm64_guest_about import OUT, PKG, adb, create_container, screenshot, tap, ui_target, wait_for
 
 NAME = 'Studio integration test'
 
@@ -26,7 +26,9 @@ def open_studio():
             tap(btn)
             wait_for('real Control Studio profile', lambda: shown('TVProfileName'))
             return
-        l,t,r,b = rect('InputControlsScroll')
+        target = 'InputControlsScroll' if node('InputControlsScroll') is not None else 'WorkspaceContent'
+        wait_for('Input Controls workspace', lambda: shown('RailInputControls'))
+        l,t,r,b = rect(target)
         swipe((l+r)//2,b-14,t+12)
     raise AssertionError('Cannot open Control Studio')
 
@@ -38,6 +40,8 @@ def main():
     click('EditText')
     adb('shell','input','text', NAME.replace(' ','%s'))
     click('BTConfirm')
+    wait_for('created profile visible', lambda: ui_target(text=NAME))
+    screenshot('studio-created-profile.png')
     open_studio()
     frame = Image.open(BytesIO(screenshot('studio-empty.png')))
     w,h = frame.size

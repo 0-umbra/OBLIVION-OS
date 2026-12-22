@@ -54,6 +54,10 @@ if sys.argv[2]=='workstation':
     contact_sheet('appearance', [[('Theme gallery','gallery-themes-champagne-graphite.png'),('Logo gallery','gallery-logos.png')],
         [('Champagne Graphite','applied-champagne-graphite.png'),('Forest Graphite','applied-forest-graphite.png')],
         [('Arctic Teal','applied-arctic-teal.png'),('Arctic Teal desktop / Restarted','restarted-arctic-wayfinder-desktop.png')]])
+elif sys.argv[2]=='studio':
+    contact_sheet('control-studio', [[('Editing real controls','studio-draft-two-controls.png'),('Preview without grid','studio-preview-no-grid.png')],
+                                    [('Saved layout reopened','studio-reopened-saved.png')]])
+    contact_sheet('studio-failure', [[('Control Studio test stopped here','studio-failure.png')]])
 else:
     contact_sheet('centre-dismissal', [[('Both panels open','unified-handle-two-panels.png'),
         ('After centre tap','unified-handle-centre-dismissed.png')]])
