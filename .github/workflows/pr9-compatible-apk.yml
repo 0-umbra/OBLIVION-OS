@@ -197,7 +197,7 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/before
       - run: bash .github/scripts/prepare_arm64_android.sh
-      - name: Check startup, adaptive panes and persisted theme and logo galleries
+      - name: Capture matched APK screens, then verify adaptive panes and applied appearance
         run: |
           apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
           echo "::notice::Runtime APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"

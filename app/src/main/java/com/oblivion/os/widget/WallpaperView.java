@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.graphics.Matrix;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -139,6 +141,7 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         int next = HomeWallpaperStore.clampBlur(percent);
         if (blur == next) return;
         blur = next;
+        if (source == null && blur == 0) clearPoster();
         updateVisibility();
         updateVideoLayer();
         showPosterForBlur();
@@ -216,7 +219,8 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
             if (registered) clearPoster();
             return;
         }
-        if (!videoShown && !posterLoaded && posterLoad == null && getWidth() > 0 && getHeight() > 0) requestPoster();
+        if (!videoShown && !posterLoaded && posterLoad == null && getWidth() > 0 && getHeight() > 0
+                && (source != null || blur > HomeWallpaperStore.DEFAULT_BLUR)) requestPoster();
         if (!canPlay()) stopVideo();
         else if (video == null) {
             video = new TextureView(getContext());
@@ -237,12 +241,23 @@ public class WallpaperView extends FrameLayout implements TextureView.SurfaceTex
         final int sourceType = type;
         final int width = getWidth(), height = getHeight();
         final int maxEdge = lowRam || MEMORY.isBlocked() ? Math.min(imageLimit, 640) : imageLimit;
+        // Rasterize the small themed vector only when default artwork needs the blur pipeline.
+        final Drawable defaultArt = uri == null ? getContext().getDrawable(R.drawable.premium_desktop_canvas) : null;
         posterLoad = WallpaperMedia.IO.submit(() -> {
             Bitmap image = null;
             int failureMessage = 0;
             try {
-                image = sourceType == HomeWallpaperStore.TYPE_VIDEO ? WallpaperMedia.decodeVideoPoster(app, uri, Math.min(maxEdge, 720))
-                        : WallpaperMedia.decodeImage(app, uri, maxEdge, width, height);
+                if (defaultArt != null) {
+                    float scale = Math.min(1f, 640f / Math.max(width, height));
+                    int w = Math.max(1, Math.round(width * scale));
+                    int h = Math.max(1, Math.round(height * scale));
+                    image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    defaultArt.setBounds(0, 0, w, h);
+                    defaultArt.draw(new Canvas(image));
+                } else {
+                    image = sourceType == HomeWallpaperStore.TYPE_VIDEO ? WallpaperMedia.decodeVideoPoster(app, uri, Math.min(maxEdge, 720))
+                            : WallpaperMedia.decodeImage(app, uri, maxEdge, width, height);
+                }
             }
             catch (IOException | RuntimeException | OutOfMemoryError failure) {
                 failureMessage = WallpaperMedia.reportFailure(app, "Reading wallpaper; using default artwork", failure);

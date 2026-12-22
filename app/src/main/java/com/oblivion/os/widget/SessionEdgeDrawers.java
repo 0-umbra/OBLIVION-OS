@@ -25,10 +25,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
     private ImageButton handle;
     private View centreDismiss;
     private boolean closing;
-    private final Runnable finishClose = () -> {
-        closing = false;
-        centreDismiss.setVisibility(GONE);
-    };
+    private int edgesClosing;
     private Runnable onOpen;
     private final int[] location = new int[2];
     private float downRawX, downRawY, downTranslationX, downTranslationY;
@@ -172,18 +169,39 @@ public final class SessionEdgeDrawers extends FrameLayout {
     }
     private void setBothOpen(boolean open) {
         if (closing || open == hasOpenPanel()) return;
+        long duration = WorkspaceMotion.duration(getContext(), open ? 230 : 190);
         if (open) {
             centreDismiss.setVisibility(VISIBLE);
             if (onOpen != null) onOpen.run();
         } else {
-            long duration = WorkspaceMotion.duration(getContext(), 190);
-            closing = duration > 0;
-            if (closing) postDelayed(finishClose, duration + 35);
-            else finishClose.run();
+            closing = true;
+            edgesClosing = 2;
+            if (centreDismiss.hasFocus()) handle.requestFocus();
+            centreDismiss.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-        input.setOpen(open);
-        session.setOpen(open);
+        input.setOpen(open, duration);
+        session.setOpen(open, duration);
+        if (open) centreDismiss.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         syncHandleState();
+    }
+
+    private void edgeClosed() {
+        if (closing && --edgesClosing == 0) {
+            centreDismiss.setVisibility(GONE);
+            closing = false;
+        }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (closing) {
+            input.panel.animate().cancel();
+            session.panel.animate().cancel();
+            input.panel.setVisibility(INVISIBLE);
+            session.panel.setVisibility(INVISIBLE);
+            edgesClosing = 1;
+            edgeClosed();
+        }
+        super.onDetachedFromWindow();
     }
 
     public boolean coversPoint(float x, float y) {
@@ -207,7 +225,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
             this.direction = direction;
         }
 
-        void setOpen(boolean value) {
+        void setOpen(boolean value, long duration) {
             if (open == value) return;
             open = value;
             panel.animate().cancel();
@@ -221,16 +239,19 @@ public final class SessionEdgeDrawers extends FrameLayout {
             }
             if (!value && panel.hasFocus()) handle.requestFocus();
             panel.setImportantForAccessibility(value ? IMPORTANT_FOR_ACCESSIBILITY_AUTO : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            long duration = WorkspaceMotion.duration(getContext(), value ? 230 : 190);
             if (duration == 0) {
                 panel.setAlpha(value ? 1f : 0f);
                 panel.setTranslationX(value ? 0f : outside);
                 panel.setVisibility(value ? VISIBLE : INVISIBLE);
+                if (!value) edgeClosed();
                 return;
             }
             panel.animate().alpha(value ? 1f : 0f).translationX(value ? 0 : outside).setDuration(duration)
                     .setInterpolator(new DecelerateInterpolator()).withEndAction(() -> {
-                        if (!open) panel.setVisibility(INVISIBLE);
+                        if (!value) {
+                            panel.setVisibility(INVISIBLE);
+                            edgeClosed();
+                        }
                     }).start();
         }
     }

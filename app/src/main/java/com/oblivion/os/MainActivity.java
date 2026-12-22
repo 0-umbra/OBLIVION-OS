@@ -256,7 +256,7 @@ public class MainActivity extends AppCompatActivity {
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem navigation = menu.findItem(R.id.LauncherSettings);
         if (navigation != null) navigation.setVisible(!sidebarShown);
-        int tint = sidebarShown && !(currentFragment instanceof ShortcutsFragment) ? resolveChromeText() : ContextCompat.getColor(this, R.color.oblivion_moon);
+        int tint = resolveChromeText();
         for (int i = 0; i < menu.size(); i++) {
             Drawable icon = menu.getItem(i).getIcon();
             if (icon != null) DrawableCompat.setTint(icon.mutate(), tint);

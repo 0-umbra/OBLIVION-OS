@@ -56,6 +56,8 @@ public class ContainersFragment extends Fragment {
         @Override public void run() {
             if (selectedPanel == null || !isResumed()) return;
             updateSessionStatus();
+            RecyclerView.Adapter<?> adapter = recyclerView.getAdapter();
+            if (library && adapter instanceof ContainersAdapter) ((ContainersAdapter) adapter).refreshStatuses();
             if (XServerDisplayActivity.hasContainerSession()) selectedPanel.postDelayed(this, 500);
         }
     };
@@ -387,13 +389,34 @@ public class ContainersFragment extends Fragment {
             }
         }
 
+        private final XServerDisplayActivity.ContainerPhase[] phases;
+        private boolean hasSession;
+
         public ContainersAdapter(List<Container> data) {
             this.data = data;
+            this.phases = library ? new XServerDisplayActivity.ContainerPhase[data.size()] : null;
+            if (phases != null) {
+                hasSession = XServerDisplayActivity.hasContainerSession();
+                for (int i = 0; i < data.size(); i++) phases[i] = XServerDisplayActivity.containerPhase(data.get(i).id);
+            }
             setHasStableIds(true);
             for (int i = 0; i < data.size(); i++) {
                 if (data.get(i).id == selectedContainerId) { selectedPosition = i; break; }
             }
             if (!data.isEmpty()) selectedContainerId = data.get(selectedPosition).id;
+        }
+
+        void refreshStatuses() {
+            boolean sessionNow = XServerDisplayActivity.hasContainerSession();
+            boolean availabilityChanged = sessionNow != hasSession;
+            hasSession = sessionNow;
+            for (int i = 0; i < data.size(); i++) {
+                XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(data.get(i).id);
+                if (phase != phases[i] || availabilityChanged) {
+                    phases[i] = phase;
+                    notifyItemChanged(i);
+                }
+            }
         }
 
         @Override
@@ -410,7 +433,7 @@ public class ContainersFragment extends Fragment {
                 item.getScreenSize(), item.getWineVersion()));
             holder.itemView.setSelected(position == selectedPosition);
             if (library) {
-                XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(item.id);
+                XServerDisplayActivity.ContainerPhase phase = phases[position];
                 TextView status = holder.itemView.findViewById(R.id.TVContainerPhase);
                 status.setText(phase.label);
                 View run = holder.itemView.findViewById(R.id.BTLibraryRun);
