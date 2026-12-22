@@ -1,0 +1,36 @@
+name: PR 9 exact workstation wallpaper proof
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-station-wallpaper.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wallpaper:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 51031767200
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Import and render a real image on the signed desktop after restart
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "416a467b758606ecc9a5147f7ac4d93d87701bac97ca805d7cb3f5c42315507b  $apk" | sha256sum -c -
+          adb install -g "$apk"
+          PYTHONPATH=.github/scripts python3 -c 'from test_arm64_guest_about import create_container; create_container()' "$RUNNER_TEMP/arm64-evidence"
+          python3 .github/scripts/test_launcher_wallpaper.py "$RUNNER_TEMP/arm64-evidence" --workstation-image-only
+      - name: Package screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr9-station-wallpaper-evidence
+          path: ${{ runner.temp }}/arm64-evidence
+      - if: always()
+        run: docker rm -f oblivion-android || true

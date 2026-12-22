@@ -1624,7 +1624,22 @@ if "--workstation-image-only" in sys.argv[2:]:
             stored = apply(1)
             assert adb("exec-out", "run-as", PKG, "cat", stored) == sample.read_bytes()
             restart_at_home()
-            screenshot("workstation-wallpaper-home.png")
+            stage = node(ui(), "StationWallpaperStage")
+            if stage is not None:
+                # The imported stripe colors must appear in the actual home bay,
+                # not merely be stored or visible in the Settings preview.
+                l, t, r, b = bounds(stage)
+                def artwork_rendered(_):
+                    data, frame = capture()
+                    y = t + (b - t) // 4
+                    colors = {frame.getpixel((x, y)) for x in range(l + 6, r - 6, 3)}
+                    expected = [(13, 43, 52), (41, 104, 122), (184, 151, 101)]
+                    return data if all(any(max(abs(a-b) for a,b in zip(pixel, target)) < 35 for pixel in colors)
+                                       for target in expected) else None
+                png = wait_for(artwork_rendered, "actual imported stripes in the workstation bay")
+                (OUT / "workstation-wallpaper-home.png").write_bytes(png)
+            else:
+                screenshot("workstation-wallpaper-home.png")
             open_wallpaper()
             text_is("TVWallpaperState", "Custom image wallpaper")
             screenshot("workstation-wallpaper-restored.png")
