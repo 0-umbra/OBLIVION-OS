@@ -28,8 +28,12 @@ jobs:
           run-id: 50949636113
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/visual
-      - name: Expose size-capped visual previews for reviewers
-        run: |
-          python3 -m pip install --user Pillow
-          python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation
-          python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" guest
+      - run: python3 -m pip install --user Pillow
+      - name: Preview main workstation pages
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation matched-workstation-1
+      - name: Preview secondary workstation pages
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation matched-workstation-2
+      - name: Preview applied palettes and logo galleries
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation appearance
+      - name: Preview centre dismissal
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" guest

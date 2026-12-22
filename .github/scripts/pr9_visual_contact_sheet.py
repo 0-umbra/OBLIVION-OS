@@ -11,6 +11,8 @@ out = Path(sys.argv[1])
 
 
 def contact_sheet(name, rows, width=544):
+    if len(sys.argv) > 3 and name != sys.argv[3]:
+        return
     width = int(width)
     height = round(width * 9/16)
     gap, label_height = 12, 24
