@@ -77,7 +77,7 @@ jobs:
           def useCentralMirror = { repo ->
               if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
                   repo.url?.host == 'repo.maven.apache.org') {
-                  repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+                  repo.setUrl(java.net.URI.create('https://maven-central.storage-download.googleapis.com/maven2'))
               }
           }
           gradle.beforeProject { p ->
