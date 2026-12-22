@@ -33,7 +33,7 @@ def contact_sheet(name, rows, width=544):
     encoded = BytesIO()
     page.save(encoded, format='JPEG', quality=64, optimize=True)
     data = base64.b64encode(encoded.getvalue()).decode('ascii')
-    parts = [data[i:i+4500] for i in range(0,len(data),4500)]
+    parts = [data[i:i+3500] for i in range(0,len(data),3500)]
     if len(parts) <= 14:
         for i, part in enumerate(parts, 1):
             print(f'::notice::PR9-PREVIEW {name} {i}/{len(parts)} {part}',flush=True)
