@@ -19,11 +19,14 @@ jobs:
           path: ${{ runner.temp }}/glass
       - run: python3 -m venv "$RUNNER_TEMP/review-env" && "$RUNNER_TEMP/review-env/bin/pip" install Pillow
       - name: Relay real launcher captures
-        run: "$RUNNER_TEMP/review-env/bin/python" .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/glass" glass glass-launcher
+        run: |
+          "$RUNNER_TEMP/review-env/bin/python" .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/glass" glass glass-launcher
       - name: Relay real Workspace settings capture
-        run: "$RUNNER_TEMP/review-env/bin/python" .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/glass" glass glass-workspace
+        run: |
+          "$RUNNER_TEMP/review-env/bin/python" .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/glass" glass glass-workspace
       - name: Relay real dialog and dropdown captures
-        run: "$RUNNER_TEMP/review-env/bin/python" .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/glass" glass glass-popups
+        run: |
+          "$RUNNER_TEMP/review-env/bin/python" .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/glass" glass glass-popups
       - uses: actions/upload-artifact@v4
         with:
           name: pr9-glass-review-sheets
