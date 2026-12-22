@@ -1,0 +1,48 @@
+name: PR 9 exact premium APK replay
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-premium-exact-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  session:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 21
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [pip-fixed, keyboard]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 50943539763
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-fixtures
+          run-id: 50607764269
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/probes
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Replay real guest interactions on the exact signed APK
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "61487e11133ce3f7c0aca3d04b76a3b63ed0b6416ae7c55e234c62c3b0cf4e46  $apk" | sha256sum -c -
+          adb install "$RUNNER_TEMP/probes/control.apk"
+          python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" '${{ matrix.mode }}' "$apk" "$RUNNER_TEMP/probes/guest.exe"
+      - name: Save Android logs and dispose of the test host
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 15 adb logcat -d -t 1800 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-premium-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence

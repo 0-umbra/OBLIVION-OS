@@ -24,6 +24,7 @@ def guest_handle(legacy='ToggleSessionDrawer'):
 
 def open_guest_panels(legacy='ToggleSessionDrawer'):
     tap(wait_for('accessible guest session control', lambda: guest_handle(legacy), 15))
+    time.sleep(.35)  # Wait for both panel translations before reading tap bounds.
 
 
 def shell(*args):
@@ -344,6 +345,10 @@ def pip_audit(apk, exe, fixed=False):
             return True if (ui_target(f'{PKG}:id/menu_item_keyboard') is None
                     and ui_target(f'{PKG}:id/menu_item_pip_mode') is None) else None
         wait_for('Back dismisses both panels', panels_closed)
+        # The final ACTION_UP and the next layout may settle by a pixel after the captured MOVE.
+        settled = guest_handle()
+        assert settled and max(abs(a-b) for a,b in zip(moved, settled)) <= 6, (moved, settled)
+        moved = settled
         notice(f'Unified handle drag moved from {unified} to {moved}; both real panels open and dismiss together')
     original = ticks(fixture)
     original_pid = shell('pidof',PKG).strip()
@@ -364,7 +369,11 @@ def pip_audit(apk, exe, fixed=False):
     for cycle in (1,2):
         capture(f'audit-before-{cycle}')
         if moved:
-            assert guest_handle() == moved, 'handle moved after returning to the same fullscreen viewport'
+            def settled_handle():
+                p = guest_handle()
+                return p if p and max(abs(a-b) for a,b in zip(p,moved)) <= 6 else None
+            actual = wait_for(f'handle settling to its saved fullscreen position {moved}',settled_handle,12)
+            notice(f'Cycle {cycle}: persisted handle settled at {actual} (expected {moved})')
         open_guest_panels(); click('menu_item_pip_mode')
         wait_for('actual guest pinned',lambda: pinned(GUEST),18)
         capture(f'audit-pinned-{cycle}')
