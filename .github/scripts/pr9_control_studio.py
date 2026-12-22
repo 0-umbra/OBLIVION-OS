@@ -39,6 +39,9 @@ def main():
     click('BTAddProfile')
     click('EditText')
     adb('shell','input','text', NAME.replace(' ','%s'))
+    # The immersive IME can cover the dialog's accessible Confirm bounds.
+    adb('shell','input','keyevent','KEYCODE_BACK')
+    wait_for('keyboard hidden before profile confirmation', lambda: True if b'mInputShown=false' in adb('shell','dumpsys','input_method') else None, 20)
     click('BTConfirm')
     wait_for('created profile visible', lambda: ui_target(text=NAME))
     screenshot('studio-created-profile.png')

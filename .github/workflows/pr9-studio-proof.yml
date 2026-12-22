@@ -19,7 +19,7 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/update
       - run: bash .github/scripts/prepare_arm64_android.sh
-      - name: Exercise the signed candidate's real profile editor
+      - name: Exercise the signed profile editor after dismissing Android IME
         run: |
           apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
           [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == 16170a265a3559122ce3e60ff1028d5557366314866b2ec181edf31d2e6b7c8a ]]
