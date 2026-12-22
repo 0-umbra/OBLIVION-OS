@@ -8,6 +8,7 @@ permissions:
   actions: read
 jobs:
   session:
+    if: ${{ !contains(github.event.head_commit.message, '[inspect premium traces]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 21
     strategy:
@@ -46,3 +47,35 @@ jobs:
         with:
           name: pr9-premium-${{ matrix.mode }}
           path: ${{ runner.temp }}/arm64-evidence
+  inspect-earlier:
+    if: contains(github.event.head_commit.message, '[inspect premium traces]')
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        mode: [pip-fixed, keyboard]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-premium-${{ matrix.mode }}
+          run-id: 50944691792
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/failed
+      - name: Report foreground window and failure-state capture
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          for f in "$RUNNER_TEMP/failed/$MODE-failure-"{activity,window,input_method}.txt; do
+            grep -E 'topResumedActivity|mCurrentFocus|mFocusedApp|mInputShown|mShowRequested' "$f" | tail -12 | sed 's/^/::notice::/' || true
+          done
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          import base64, io, os
+          from PIL import Image
+          from pathlib import Path
+          path = Path(os.environ['RUNNER_TEMP'],'failed',os.environ['MODE']+'-failure.png')
+          with Image.open(path) as src:
+              src.thumbnail((480,270)); out=io.BytesIO()
+              src.convert('RGB').save(out,format='JPEG',quality=45,optimize=True)
+              encoded=base64.b64encode(out.getvalue()).decode()
+              for i in range(0,len(encoded),2000): print(f'::notice::IMG-{i//2000:03d} {encoded[i:i+2000]}')
+          PY
