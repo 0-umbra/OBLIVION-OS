@@ -25,14 +25,16 @@ def closed():
     return True if guest_handle() and not opened() and not shown('SessionCentreDismiss') else None
 
 
-def scroll_to(target, toward_top=False):
-    for _ in range(14):
+def scroll_to(target, toward_top=False, minimum_height=0):
+    for _ in range(22):
         point = shown(target)
         if point:
-            return point
+            l,t,r,b = rect(target)
+            if b-t >= minimum_height:
+                return point
         l,t,r,b = rect('DeckSessionScroll')
         x=(l+r)//2
-        hi, lo = b - 14, t + 14
+        hi, lo = t + (b-t)*4//5, t + (b-t)//3
         if toward_top: hi, lo = lo, hi
         adb('shell','input','swipe',str(x),str(hi),str(x),str(lo),'460')
     raise AssertionError(f'{target} not reachable in session scroll')
@@ -54,6 +56,7 @@ def demo():
             path=OUT/'session-deck-android13.mp4'
             adb('pull',remote,str(path))
             if path.stat().st_size < 3000: path.unlink()
+            else: print(f'::notice::Captured live Android 13 menu recording: {path.name} ({path.stat().st_size} bytes)',flush=True)
     except (subprocess.SubprocessError, OSError):
         print('::warning::Android screen recording was unavailable; real PNG evidence still captured',flush=True)
     finally:
@@ -108,10 +111,14 @@ def test():
     require_same_desktop(fixture,original,'deck-closed-android13')
     click('ToggleSessionMenu'); wait_for('session reopened',opened)
     tap(scroll_to('menu_item_handle_settings'))
-    for name in ('DeckHandleSize','DeckHandleOpacity'):
-        scroll_to(name)
+    density = int(adb('shell','wm','density').decode().split()[-1])
+    for name, pref, default in (('DeckHandleSize','session_handle_size_dp',48),
+                                ('DeckHandleOpacity','session_handle_opacity_percent',78)):
+        scroll_to(name, minimum_height=round(47*density/160))
         l,t,r,b=rect(name)
         tap((r-(r-l)//6,(t+b)//2))
+        wait_for(f'{name} saved after a visible slider tap', lambda: int(prefs().get(pref,default)) != default or None)
+
     values=prefs()
     assert int(values['session_handle_size_dp'])>48 and int(values['session_handle_opacity_percent'])!=78, values
     screenshot('deck-handle-settings.png')
