@@ -10,22 +10,20 @@
     <com.oblivion.os.widget.SessionEdgeDrawers android:id="@+id/SessionDrawers"
         android:layout_width="match_parent" android:layout_height="match_parent"
         android:visibility="gone">
-        <View android:id="@+id/SessionCentreDismiss" android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_gravity="center" android:visibility="gone" android:clickable="true"
+        <View android:id="@+id/SessionCentreDismiss" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:visibility="gone" android:clickable="true" android:background="#40000000"
             android:contentDescription="@string/close_session_menu" />
-        <com.google.android.material.navigation.NavigationView android:id="@+id/NavigationView"
-            style="@style/SessionActionPane" android:layout_gravity="left|top"
-            android:layout_marginTop="6dp" android:layout_marginBottom="72dp" android:visibility="invisible"
-            android:elevation="4dp" app:headerLayout="@layout/session_input_header"
-            app:menu="@menu/xserver_menu" />
-        <com.google.android.material.navigation.NavigationView android:id="@+id/SessionActions"
-            style="@style/SessionActionPane" android:layout_gravity="right|top"
-            android:layout_marginTop="6dp" android:layout_marginBottom="72dp" android:visibility="invisible"
-            android:elevation="4dp" app:headerLayout="@layout/session_workspace_header"
-            app:menu="@menu/xserver_session_menu" />
+        <LinearLayout android:id="@+id/NavigationView" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:layout_gravity="left|top" android:layout_marginVertical="10dp" android:layout_marginLeft="8dp"
+            android:orientation="vertical" android:visibility="invisible" android:clickable="true"
+            android:background="@drawable/session_deck_surface" android:clipToOutline="true" android:elevation="3dp" />
+        <LinearLayout android:id="@+id/SessionActions" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:layout_gravity="right|top" android:layout_marginVertical="10dp" android:layout_marginRight="8dp"
+            android:orientation="vertical" android:visibility="invisible" android:clickable="true"
+            android:background="@drawable/session_deck_surface" android:clipToOutline="true" android:elevation="3dp" />
         <!-- One compact draggable handle controls both edge panels. -->
         <ImageButton android:id="@+id/ToggleSessionMenu" style="@style/BaseImageButton"
-            android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="18dp"
+            android:layout_gravity="top|center_horizontal"
             android:layout_width="48dp" android:layout_height="48dp" android:minWidth="0dp" android:minHeight="0dp"
             android:elevation="8dp" android:alpha="0.78"
             android:background="@drawable/premium_handle_shell"

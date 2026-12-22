@@ -129,7 +129,7 @@ def appearance():
     print('::notice::Verified real theme and logo galleries, three rendered About palettes, three branded surfaces and cold persistence',flush=True)
 
 
-def adaptive_desktop():
+def adaptive_desktop(landscape_only=False):
     # Test landscape and both stacked and expanded layouts. Touch targets must
     # be reachable, not merely present in the hierarchy.
     try:
@@ -137,6 +137,8 @@ def adaptive_desktop():
                 ('720x1600', '320', '1', 'phone-landscape', True),
                 ('720x1600', '320', '0', 'phone-portrait', False),
                 ('1600x2560', '240', '1', 'tablet', True)]:
+            if landscape_only and rotation == '0':
+                continue
             adb('shell','wm','size',size); adb('shell','wm','density',dpi)
             adb('shell','settings','put','system','user_rotation',rotation)
             time.sleep(2)
@@ -155,14 +157,14 @@ def adaptive_desktop():
         adb('shell','wm','size','reset'); adb('shell','wm','density','reset')
         adb('shell','settings','put','system','user_rotation','1')
         time.sleep(2)
-    print('::notice::Split landscape/tablet and stacked portrait launcher geometry and navigation passed',flush=True)
+    print('::notice::Split landscape/tablet' + ('' if landscape_only else ' and stacked portrait') + ' launcher geometry and navigation passed',flush=True)
 
 
-def after():
+def after(landscape_only=False):
     restart()
     wait_for('new desktop taskbar',lambda: shown('DesktopContainers'))
     routes('after')
-    adaptive_desktop()
+    adaptive_desktop(landscape_only)
     appearance()
     # Preserve functional route, export and adaptive-layout checks on the exact new build.
     rail('RailShortcuts'); rail('RailInputControls'); click('WorkspaceBack')
@@ -197,7 +199,7 @@ if __name__ == '__main__':
             routes('before')
         elif sys.argv[2]=='appearance':
             create_container(); appearance()
-        else: after()
+        else: after(sys.argv[2] == 'landscape-after')
     except Exception as exc:
         screenshot(sys.argv[2]+'-failure.png')
         print(f'::error::{exc}',flush=True)

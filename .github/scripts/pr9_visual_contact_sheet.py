@@ -58,6 +58,10 @@ elif sys.argv[2]=='home':
     contact_sheet('station-user-comparison', [[('Installed OBLIVION OS / supplied by user','user-before.jpg'),('New signed APK / Android capture','after-desktop.png')]])
     contact_sheet('station-home', [[('Previous signed APK','before-desktop.png'),('New signed APK','after-desktop.png')]])
     contact_sheet('station-adaptive', [[('Landscape phone','after-home-phone-landscape.png'),('Portrait phone','after-home-phone-portrait.png'),('Tablet','after-home-tablet.png')]])
+elif sys.argv[2]=='deck':
+    contact_sheet('session-deck', [[('Both panels','deck-open.png'),('Cursor and mouse tab','deck-mouse.png')],
+        [('Gesture tab','deck-gestures.png'),('Handle settings','deck-handle-settings.png')]])
+    contact_sheet('session-deck-failure', [[('Android test stopped here','deck-failure.png')]])
 elif sys.argv[2]=='studio':
     contact_sheet('control-studio', [[('Editing real controls','studio-draft-two-controls.png'),('Preview without grid','studio-preview-no-grid.png')],
                                     [('Saved layout reopened','studio-reopened-saved.png')]])

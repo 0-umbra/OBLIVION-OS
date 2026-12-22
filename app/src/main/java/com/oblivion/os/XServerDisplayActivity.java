@@ -13,8 +13,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.InputDevice;
 import android.view.KeyEvent;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -27,7 +25,6 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 
-import com.google.android.material.navigation.NavigationView;
 import com.oblivion.os.alsaserver.ALSAClient;
 import com.oblivion.os.container.AudioDrivers;
 import com.oblivion.os.container.Container;
@@ -76,6 +73,7 @@ import com.oblivion.os.math.Mathf;
 import com.oblivion.os.renderer.GLRenderer;
 import com.oblivion.os.services.ForegroundService;
 import com.oblivion.os.widget.FrameRating;
+import com.oblivion.os.widget.SessionControlDeck;
 import com.oblivion.os.widget.InputControlsView;
 import com.oblivion.os.widget.MagnifierView;
 import com.oblivion.os.widget.TouchpadView;
@@ -115,7 +113,7 @@ import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class XServerDisplayActivity extends AppCompatActivity {
     private XServerView xServerView;
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
@@ -142,6 +140,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private ClipboardManager clipboardManager;
     private SharedPreferences preferences;
     private final WinHandler winHandler = new WinHandler(this);
+    private static final int STUDIO_REQUEST = 31;
+    private static final String MENU_GESTURE = "guest_four_finger_menu";
+    private static final String LONG_PRESS_DRAG = "guest_long_press_drag";
+    private Runnable reloadStudio;
     private float globalCursorSpeed = 1.0f;
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
@@ -195,24 +197,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
 
         edgeDrawers = findViewById(R.id.SessionDrawers);
-        edgeDrawers.setOnOpen(this::releasePointer);
-        NavigationView navigationView = findViewById(R.id.NavigationView);
-        NavigationView sessionActions = findViewById(R.id.SessionActions);
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
-        Menu menu = sessionActions.getMenu();
-        menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
-        menu.findItem(R.id.menu_item_file_explorer).setVisible(!isGenerateWineprefix());
-        navigationView.setNavigationItemSelectedListener(item -> {
-            if (!onNavigationItemSelected(item)) return false;
-            if (item.getItemId() != R.id.menu_item_touchpad_help) edgeDrawers.closeInput();
-            return true;
-        });
-        sessionActions.setNavigationItemSelectedListener(item -> {
-            if (!onNavigationItemSelected(item)) return false;
-            if (item.getItemId() != R.id.menu_item_exit) edgeDrawers.closeSession();
-            return true;
-        });
 
         rootFS = RootFS.find(this);
         if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");
@@ -391,7 +377,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE) {
+        if (requestCode == STUDIO_REQUEST) {
+            Runnable callback = reloadStudio;
+            reloadStudio = null;
+            if (!session.isClosing() && resultCode == RESULT_OK && callback != null) callback.run();
+        } else if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE) {
             Runnable callback = editInputControlsCallback;
             editInputControlsCallback = null;
             if (!session.isClosing() && resultCode == Activity.RESULT_OK && callback != null) callback.run();
@@ -523,13 +513,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (owner != null) owner.closeSession("task removed", true, null, Activity::finish);
     }
 
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+    private void dispatchDeckAction(int item) {
         // The drawer can only be reached once setupUI() ran, but guard anyway:
         // a drawer selection with a null view must not crash.
-        if (xServerView == null || session.isClosing()) return false;
+        if (xServerView == null || session.isClosing()) return;
         final GLRenderer renderer = xServerView.getRenderer();
-        switch (item.getItemId()) {
+        edgeDrawers.closeAll();
+        switch (item) {
             case R.id.menu_item_keyboard:
                 AppUtils.toggleKeyboard(touchpadView);
                 break;
@@ -570,14 +560,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     .build();
                 enterPictureInPictureMode(pipParams);
                 break;
-            case R.id.menu_item_handle_settings:
-                edgeDrawers.showAppearanceSettings();
-                break;
             case R.id.menu_item_diagnostics:
                 (new DiagnosticsDialog(this)).show();
                 break;
             case R.id.menu_item_logs:
-                debugDialog.show();
+                if (debugDialog != null) debugDialog.show();
                 break;
             case R.id.menu_item_touchpad_help:
                 showTouchpadHelpDialog();
@@ -592,7 +579,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 confirmExit();
                 break;
         }
-        return true;
     }
 
     private static boolean isFileManagerWindow(Window window) {
@@ -943,8 +929,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         touchpadView = new TouchpadView(this, xServer, capturePointerOnExternalMouse);
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", launchWithDesktop()));
-        touchpadView.setLongPressDragEnabled(launchWithDesktop());
-        touchpadView.setFourFingersTapCallback(edgeDrawers::openInput);
+        touchpadView.setLongPressDragEnabled(preferences.getBoolean(LONG_PRESS_DRAG, launchWithDesktop()));
+        applyMenuGesture();
         rootView.addView(touchpadView);
 
         inputControlsView = new InputControlsView(this);
@@ -970,8 +956,139 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
+        populateSessionDeck();
         edgeDrawers.setVisibility(View.VISIBLE);
         AppUtils.observeSoftKeyboardVisibility(findViewById(R.id.SessionRoot), renderer::setScreenOffsetYRelativeToCursor);
+    }
+
+    private void applyMenuGesture() {
+        touchpadView.setFourFingersTapCallback(preferences.getBoolean(MENU_GESTURE, true) ? edgeDrawers::openInput : null);
+    }
+
+    private void populateSessionDeck() {
+        SessionControlDeck deck = new SessionControlDeck(findViewById(R.id.NavigationView), findViewById(R.id.SessionActions));
+        android.widget.LinearLayout input = deck.input(), mouse = deck.mouse(), gestures = deck.gestures(), actions = deck.session();
+        deck.action(input, R.id.menu_item_keyboard, R.string.keyboard, R.drawable.icon_keyboard, () -> dispatchDeckAction(R.id.menu_item_keyboard));
+        deck.section(input, R.string.deck_layout);
+        android.widget.TextView profileStatus = deck.note(input, R.id.DeckProfileStatus, getText(R.string.deck_profile_off));
+        deck.action(input, R.id.menu_item_input_controls, R.string.deck_profiles, R.drawable.ic_workspace_inputs,
+                () -> dispatchDeckAction(R.id.menu_item_input_controls));
+        deck.action(input, R.id.DeckStudio, R.string.deck_studio, R.drawable.ic_workspace_settings, this::openGuestStudio);
+        androidx.appcompat.widget.SwitchCompat show = deck.toggle(input, R.id.CBShowTouchscreenControls, R.string.deck_show_controls);
+        androidx.appcompat.widget.SwitchCompat relative = deck.toggle(mouse, R.id.CBRelativeMouseMovement, R.string.relative_mouse_movement);
+        androidx.appcompat.widget.SwitchCompat absolute = deck.toggle(mouse, View.NO_ID, R.string.deck_absolute);
+        final boolean[] syncing = {false};
+        show.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncing[0]) { inputControlsView.setShowTouchscreenControls(checked); inputControlsView.invalidate(); }
+        });
+        relative.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncing[0]) { releasePointer(); xServer.setRelativeMouseMovement(checked); }
+        });
+        absolute.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncing[0]) {
+                releasePointer();
+                touchpadView.setMoveCursorToTouchpoint(checked);
+                preferences.edit().putBoolean("move_cursor_to_touchpoint", checked).apply();
+            }
+        });
+        deck.slider(mouse, R.id.DeckCursorSpeed, 10, 200, 5, Math.round(globalCursorSpeed * 100),
+                value -> getString(R.string.deck_cursor_value, value), value -> {
+                    globalCursorSpeed = value / 100f;
+                    ControlsProfile active = inputControlsView.getProfile();
+                    touchpadView.setSensitivity(globalCursorSpeed * (active == null ? 1f : active.getCursorSpeed()));
+                    preferences.edit().putFloat("cursor_speed", globalCursorSpeed).apply();
+                });
+        androidx.appcompat.widget.SwitchCompat drag = deck.toggle(gestures, R.id.DeckLongPressDrag, R.string.deck_drag);
+        drag.setChecked(preferences.getBoolean(LONG_PRESS_DRAG, launchWithDesktop()));
+        drag.setOnCheckedChangeListener((view, checked) -> {
+            releasePointer();
+            touchpadView.setLongPressDragEnabled(checked);
+            preferences.edit().putBoolean(LONG_PRESS_DRAG, checked).apply();
+        });
+        androidx.appcompat.widget.SwitchCompat gesture = deck.toggle(gestures, R.id.DeckFourFingerMenu, R.string.deck_four_fingers);
+        gesture.setChecked(preferences.getBoolean(MENU_GESTURE, true));
+        gesture.setOnCheckedChangeListener((view, checked) -> {
+            preferences.edit().putBoolean(MENU_GESTURE, checked).apply();
+            applyMenuGesture();
+        });
+        deck.action(gestures, R.id.menu_item_touchpad_help, R.string.touchpad_help, R.drawable.ic_workspace_about,
+                () -> dispatchDeckAction(R.id.menu_item_touchpad_help));
+
+        if (!isGenerateWineprefix()) deck.action(actions, R.id.menu_item_file_explorer, R.string.open_file_explorer,
+                R.drawable.icon_popup_menu_file_manager, () -> dispatchDeckAction(R.id.menu_item_file_explorer));
+        deck.action(actions, R.id.menu_item_pip_mode, R.string.pip_mode, R.drawable.icon_pip_mode,
+                () -> dispatchDeckAction(R.id.menu_item_pip_mode));
+        deck.action(actions, R.id.menu_item_active_windows, R.string.active_windows, R.drawable.icon_active_windows,
+                () -> dispatchDeckAction(R.id.menu_item_active_windows));
+        deck.action(actions, R.id.menu_item_exit, R.string.exit, R.drawable.icon_exit, () -> dispatchDeckAction(R.id.menu_item_exit));
+        deck.section(actions, R.string.deck_display);
+        android.widget.TextView resolution = deck.note(actions, R.id.DeckResolution, getString(R.string.deck_resolution, screenInfo.toString()));
+        deck.action(actions, R.id.menu_item_toggle_fullscreen, R.string.deck_fit_fill, R.drawable.icon_fullscreen,
+                () -> dispatchDeckAction(R.id.menu_item_toggle_fullscreen));
+        deck.action(actions, R.id.menu_item_screen_effect, R.string.screen_effect, R.drawable.icon_screen_effect,
+                () -> dispatchDeckAction(R.id.menu_item_screen_effect));
+        deck.action(actions, R.id.menu_item_magnifier, R.string.magnifier, R.drawable.icon_magnifier,
+                () -> dispatchDeckAction(R.id.menu_item_magnifier));
+        deck.note(actions, View.NO_ID, getText(R.string.deck_resolution_note));
+        deck.section(actions, R.string.performance);
+        android.widget.TextView runtime = deck.note(actions, R.id.DeckRuntime, "");
+        deck.action(actions, R.id.menu_item_task_manager, R.string.task_manager, R.drawable.icon_task_manager,
+                () -> dispatchDeckAction(R.id.menu_item_task_manager));
+        deck.section(actions, R.string.settings);
+        android.widget.LinearLayout handleOptions = new android.widget.LinearLayout(this);
+        handleOptions.setId(R.id.DeckHandleOptions);
+        handleOptions.setOrientation(android.widget.LinearLayout.VERTICAL);
+        handleOptions.setVisibility(View.GONE);
+        deck.action(actions, R.id.menu_item_handle_settings, R.string.handle_appearance, R.drawable.ic_workspace_settings, () -> {
+            boolean expand = handleOptions.getVisibility() != View.VISIBLE;
+            handleOptions.setVisibility(expand ? View.VISIBLE : View.GONE);
+            findViewById(R.id.menu_item_handle_settings).setSelected(expand);
+        });
+        actions.addView(handleOptions, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        deck.slider(handleOptions, R.id.DeckHandleSize, 48, 72, 1, edgeDrawers.getHandleSize(),
+                value -> getString(R.string.deck_handle_size_value, value), edgeDrawers::setHandleSize);
+        deck.slider(handleOptions, R.id.DeckHandleOpacity, 45, 100, 1, edgeDrawers.getHandleOpacity(),
+                value -> getString(R.string.deck_handle_opacity_value, value), edgeDrawers::setHandleOpacity);
+        deck.action(handleOptions, R.id.DeckResetHandle, R.string.deck_reset_handle, R.drawable.ic_workspace_home, edgeDrawers::resetHandlePosition);
+        deck.section(actions, R.string.deck_help_diagnostics);
+        deck.action(actions, R.id.menu_item_diagnostics, R.string.diagnostics, R.drawable.ic_workspace_diagnostics,
+                () -> dispatchDeckAction(R.id.menu_item_diagnostics));
+        if (debugDialog != null) deck.action(actions, R.id.menu_item_logs, R.string.logs, R.drawable.icon_debug,
+                () -> dispatchDeckAction(R.id.menu_item_logs));
+        deck.action(actions, R.id.menu_item_legal_notices, R.string.legal_notices, R.drawable.ic_workspace_about,
+                () -> dispatchDeckAction(R.id.menu_item_legal_notices));
+        edgeDrawers.setOnOpen(() -> {
+            releasePointer();
+            ControlsProfile active = inputControlsView.getProfile();
+            profileStatus.setText(active == null ? getText(R.string.deck_profile_off) : getString(R.string.deck_profile_active, active.getName()));
+            resolution.setText(getString(R.string.deck_resolution, screenInfo.toString()));
+            String wine = container != null ? container.getWineVersion() : (wineInfo != null ? wineInfo.toString() : "—");
+            runtime.setText(getString(R.string.deck_performance_info, wine, preferences.getString("current_box64_version", "—")));
+            syncing[0] = true;
+            show.setEnabled(active != null);
+            show.setChecked(active != null && inputControlsView.isShowTouchscreenControls());
+            relative.setChecked(xServer.isRelativeMouseMovement());
+            absolute.setChecked(touchpadView.isMoveCursorToTouchpoint());
+            syncing[0] = false;
+        });
+    }
+
+    private void openGuestStudio() {
+        edgeDrawers.closeAll();
+        ControlsProfile active = inputControlsView.getProfile();
+        if (active == null) {
+            Intent manage = new Intent(this, MainActivity.class).putExtra("edit_input_controls", true);
+            editInputControlsCallback = () -> inputControlsManager.loadProfiles(true);
+            startActivityForResult(manage, MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE);
+            return;
+        }
+        int id = active.id;
+        reloadStudio = () -> {
+            inputControlsManager.loadProfiles(true);
+            ControlsProfile edited = inputControlsManager.getProfile(id);
+            if (edited != null) showInputControls(edited);
+        };
+        startActivityForResult(new Intent(this, ControlsEditorActivity.class).putExtra("profile_id", id), STUDIO_REQUEST);
     }
 
     private void showInputControlsDialog() {
@@ -987,7 +1104,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             profileItems.add("-- "+getString(R.string.disabled)+" --");
             for (int i = 0; i < profiles.size(); i++) {
                 ControlsProfile profile = profiles.get(i);
-                if (profile == inputControlsView.getProfile()) selectedPosition = i + 1;
+                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id) selectedPosition = i + 1;
                 profileItems.add(profile.getName());
             }
 
@@ -1154,6 +1271,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // Same as above: before setupUI() these fields are null and a key press
         // (e.g. holding MENU or BACK) would otherwise crash with an NPE.
         if (session.isClosing() || inputControlsView == null || xServer == null) return super.dispatchKeyEvent(event);
+        if (edgeDrawers.hasOpenPanel() || edgeDrawers.isClosingPanels()) {
+            // Let an already-pressed guest key release while keeping new keys on the native deck.
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+                if (!inputControlsView.onKeyEvent(event) && !winHandler.onKeyEvent(event)) xServer.keyboard.onKeyEvent(event);
+            }
+            return super.dispatchKeyEvent(event);
+        }
         return (!inputControlsView.onKeyEvent(event) && !winHandler.onKeyEvent(event) && xServer.keyboard.onKeyEvent(event)) ||
                (!ExternalController.isGameController(event.getDevice()) && super.dispatchKeyEvent(event));
     }

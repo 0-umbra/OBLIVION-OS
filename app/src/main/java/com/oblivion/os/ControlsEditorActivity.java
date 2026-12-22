@@ -106,7 +106,10 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             syncDraftControls();
         });
         findViewById(R.id.BTStudioSave).setOnClickListener(v -> {
-            if (history != null && history.isDirty() && profile.commitLayout(diskRevision)) finish();
+            if (history != null && history.isDirty() && profile.commitLayout(diskRevision)) {
+                setResult(RESULT_OK);
+                finish();
+            }
             else AppUtils.showToast(this, R.string.studio_save_failed);
         });
         findViewById(R.id.BTStudioCancel).setOnClickListener(v -> onBackPressed());

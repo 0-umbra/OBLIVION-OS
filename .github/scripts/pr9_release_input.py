@@ -326,7 +326,8 @@ def pip_audit(apk, exe, fixed=False):
     moved = None
     if unified:
         x,y = unified
-        shell('input','swipe',str(x),str(y),str(x+115),str(y-100),'650')
+        h = image('handle-before-drag.png').height
+        shell('input','swipe',str(x),str(y),str(x+115),str(y + (100 if y < h//2 else -100)),'650')
         moved = wait_for('dragged handle moved without opening either drawer', lambda: (
             p if (p := ui_target(f'{PKG}:id/ToggleSessionMenu')) is not None
                  and abs(p[0]-x) >= 65 and abs(p[1]-y) >= 65 else None))

@@ -30,7 +30,8 @@ public final class SessionEdgeDrawers extends FrameLayout {
     private final int[] location = new int[2];
     private float downRawX, downRawY, downTranslationX, downTranslationY;
     private boolean dragged;
-    private float fractionX = .5f, fractionY = 1f;
+    private boolean ignoreGesture;
+    private float fractionX = .5f, fractionY;
     private boolean migratePosition;
     private float legacyX, legacyY;
     private int closedOpacity = 78;
@@ -61,7 +62,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
         closedOpacity = Math.max(45, Math.min(100, prefs.getInt(OPACITY, 78)));
         applyHandleAppearance();
         fractionX = unit(prefs.getFloat(POS_X, .5f));
-        fractionY = unit(prefs.getFloat(POS_Y, 1f));
+        fractionY = unit(prefs.getFloat(POS_Y, 0f));
         migratePosition = !prefs.contains(POS_X) && prefs.contains("session_handle_translation_x");
         if (migratePosition) {
             legacyX = prefs.getFloat("session_handle_translation_x", 0f);
@@ -72,8 +73,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
-        int width = Math.min(Math.round(280 * getResources().getDisplayMetrics().density), available / 3);
-        centreDismiss.getLayoutParams().width = Math.max(0, available - width * 2);
+        int width = Math.max(0, Math.min(dp(296), available / 3 - dp(8)));
         input.panel.getLayoutParams().width = width;
         session.panel.getLayoutParams().width = width;
         super.onMeasure(widthSpec, heightSpec);
@@ -86,7 +86,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
             migratePosition = false;
             if (Float.isFinite(legacyX) && Float.isFinite(legacyY)) {
                 handle.setTranslationX(legacyX);
-                handle.setTranslationY(legacyY);
+                handle.setY(maxTop() + legacyY);
                 clampHandle();
                 storeHandle();
             }
@@ -94,19 +94,23 @@ public final class SessionEdgeDrawers extends FrameLayout {
         restoreHandle();
     }
 
+    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
     private static float unit(float value) { return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : .5f; }
-    private int maxLeft() { return Math.max(getPaddingLeft(), getWidth() - getPaddingRight() - handle.getWidth()); }
+    private int minLeft() { return getPaddingLeft() + dp(4); }
+    private int minTop() { return getPaddingTop() + dp(4); }
+    private int maxLeft() { return Math.max(minLeft(), getWidth() - getPaddingRight() - handle.getWidth() - dp(4)); }
     private int maxTop() {
         int bottomGutter = Math.round(18 * getResources().getDisplayMetrics().density);
-        return Math.max(getPaddingTop(), getHeight() - getPaddingBottom() - handle.getHeight() - bottomGutter);
+        return Math.max(minTop(), getHeight() - getPaddingBottom() - handle.getHeight() - bottomGutter);
     }
     private void restoreHandle() {
-        handle.setTranslationX(getPaddingLeft() + fractionX * (maxLeft() - getPaddingLeft()) - handle.getLeft());
-        handle.setTranslationY(getPaddingTop() + fractionY * (maxTop() - getPaddingTop()) - handle.getTop());
+        handle.setTranslationX(minLeft() + fractionX * (maxLeft() - minLeft()) - handle.getLeft());
+        handle.setTranslationY(minTop() + fractionY * (maxTop() - minTop()) - handle.getTop());
     }
     private void storeHandle() {
-        fractionX = unit((handle.getX() - getPaddingLeft()) / Math.max(1, maxLeft() - getPaddingLeft()));
-        fractionY = unit((handle.getY() - getPaddingTop()) / Math.max(1, maxTop() - getPaddingTop()));
+        fractionX = unit((handle.getX() - minLeft()) / Math.max(1, maxLeft() - minLeft()));
+        fractionY = unit((handle.getY() - minTop()) / Math.max(1, maxTop() - minTop()));
         PreferenceManager.getDefaultSharedPreferences(getContext()).edit()
                 .putFloat(POS_X, fractionX).putFloat(POS_Y, fractionY).apply();
     }
@@ -120,8 +124,15 @@ public final class SessionEdgeDrawers extends FrameLayout {
                 downTranslationX = view.getTranslationX();
                 downTranslationY = view.getTranslationY();
                 dragged = false;
+                ignoreGesture = false;
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                ignoreGesture = true;
+                view.setPressed(false);
+                restoreHandle();
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (ignoreGesture) return true;
                 float dx = event.getRawX() - downRawX;
                 float dy = event.getRawY() - downRawY;
                 if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) dragged = true;
@@ -133,6 +144,10 @@ public final class SessionEdgeDrawers extends FrameLayout {
                 return true;
             case MotionEvent.ACTION_UP:
                 view.setPressed(false);
+                if (ignoreGesture) {
+                    dragged = false;
+                    return true;
+                }
                 if (dragged) {
                     storeHandle();
                     dragged = false;
@@ -151,27 +166,31 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     private void clampHandle() {
         if (handle == null || getWidth() == 0 || getHeight() == 0) return;
-        handle.setX(Math.max(getPaddingLeft(), Math.min(maxLeft(), handle.getX())));
-        handle.setY(Math.max(getPaddingTop(), Math.min(maxTop(), handle.getY())));
+        handle.setX(Math.max(minLeft(), Math.min(maxLeft(), handle.getX())));
+        handle.setY(Math.max(minTop(), Math.min(maxTop(), handle.getY())));
     }
 
-    public void showAppearanceSettings() {
-        com.oblivion.os.contentdialog.ContentDialog dialog = new com.oblivion.os.contentdialog.ContentDialog(
-                getContext(), R.layout.session_handle_settings);
-        dialog.setTitle(R.string.handle_appearance);
-        SeekBar size = dialog.findViewById(R.id.SBHandleSize);
-        SeekBar opacity = dialog.findViewById(R.id.SBHandleOpacity);
-        size.setValue(handleSize);
-        opacity.setValue(closedOpacity);
-        dialog.setOnConfirmCallback(() -> {
-            handleSize = Math.round(size.getValue());
-            closedOpacity = Math.round(opacity.getValue());
-            PreferenceManager.getDefaultSharedPreferences(getContext()).edit()
-                    .putInt(SIZE, handleSize).putInt(OPACITY, closedOpacity).apply();
-            applyHandleAppearance();
-            syncHandleState();
-        });
-        dialog.show();
+    public int getHandleSize() { return handleSize; }
+    public int getHandleOpacity() { return closedOpacity; }
+
+    public void setHandleSize(int value) {
+        handleSize = Math.max(48, Math.min(72, value));
+        PreferenceManager.getDefaultSharedPreferences(getContext()).edit().putInt(SIZE, handleSize).apply();
+        applyHandleAppearance();
+        syncHandleState();
+    }
+
+    public void setHandleOpacity(int value) {
+        closedOpacity = Math.max(45, Math.min(100, value));
+        PreferenceManager.getDefaultSharedPreferences(getContext()).edit().putInt(OPACITY, closedOpacity).apply();
+        syncHandleState();
+    }
+
+    public void resetHandlePosition() {
+        fractionX = .5f;
+        fractionY = 0f;
+        restoreHandle();
+        storeHandle();
     }
 
     private void applyHandleAppearance() {
@@ -197,6 +216,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
         if (handle == null) return;
         boolean open = hasOpenPanel();
         handle.setActivated(open);
+        handle.setImageResource(open ? R.drawable.session_handle_close : R.drawable.premium_handle_glyph);
         handle.setAlpha(open ? Math.min(1f, closedOpacity / 100f + .22f) : closedOpacity / 100f);
         handle.setContentDescription(getResources().getText(open
                 ? R.string.close_session_menu : R.string.open_session_menu));
@@ -206,12 +226,16 @@ public final class SessionEdgeDrawers extends FrameLayout {
         if (closing || open == hasOpenPanel()) return;
         long duration = WorkspaceMotion.duration(getContext(), open ? 230 : 190);
         if (open) {
+            centreDismiss.setAlpha(duration == 0 ? 1f : 0f);
             centreDismiss.setVisibility(VISIBLE);
+            if (duration != 0) centreDismiss.animate().alpha(1f).setDuration(duration).start();
             if (onOpen != null) onOpen.run();
         } else {
             closing = true;
             edgesClosing = 2;
             if (centreDismiss.hasFocus()) handle.requestFocus();
+            centreDismiss.animate().cancel();
+            if (duration != 0) centreDismiss.animate().alpha(0f).setDuration(duration).start();
             centreDismiss.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         input.setOpen(open, duration);
@@ -222,6 +246,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     private void edgeClosed() {
         if (closing && --edgesClosing == 0) {
+            centreDismiss.animate().cancel();
             centreDismiss.setVisibility(GONE);
             closing = false;
         }
@@ -264,7 +289,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
             if (open == value) return;
             open = value;
             panel.animate().cancel();
-            float outside = direction * (panel.getWidth() + (direction < 0 ? getPaddingLeft() : getPaddingRight()));
+            float outside = direction * dp(28);
             if (value) {
                 if (panel.getVisibility() != VISIBLE) {
                     panel.setTranslationX(outside);

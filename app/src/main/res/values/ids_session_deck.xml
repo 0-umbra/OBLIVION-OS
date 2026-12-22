@@ -1,0 +1,31 @@
+<resources>
+    <item type="id" name="DeckCursorSpeed" />
+    <item type="id" name="DeckFourFingerMenu" />
+    <item type="id" name="DeckHandleOpacity" />
+    <item type="id" name="DeckHandleOptions" />
+    <item type="id" name="DeckHandleSize" />
+    <item type="id" name="DeckInputScroll" />
+    <item type="id" name="DeckLongPressDrag" />
+    <item type="id" name="DeckProfileStatus" />
+    <item type="id" name="DeckResetHandle" />
+    <item type="id" name="DeckResolution" />
+    <item type="id" name="DeckRuntime" />
+    <item type="id" name="DeckSessionScroll" />
+    <item type="id" name="DeckStudio" />
+    <item type="id" name="DeckTabGestures" />
+    <item type="id" name="DeckTabInput" />
+    <item type="id" name="DeckTabMouse" />
+    <item type="id" name="menu_item_active_windows" />
+    <item type="id" name="menu_item_exit" />
+    <item type="id" name="menu_item_file_explorer" />
+    <item type="id" name="menu_item_handle_settings" />
+    <item type="id" name="menu_item_keyboard" />
+    <item type="id" name="menu_item_legal_notices" />
+    <item type="id" name="menu_item_logs" />
+    <item type="id" name="menu_item_magnifier" />
+    <item type="id" name="menu_item_pip_mode" />
+    <item type="id" name="menu_item_screen_effect" />
+    <item type="id" name="menu_item_task_manager" />
+    <item type="id" name="menu_item_toggle_fullscreen" />
+    <item type="id" name="menu_item_touchpad_help" />
+</resources>

@@ -9,6 +9,8 @@ grep -qw binder /proc/filesystems
 mkdir -p "$RUNNER_TEMP/arm64-evidence"
 # Keep adb on loopback. This is a fresh Android instance with no host data mounts.
 image=redroid/redroid@sha256:5a42a569ee1d7c71796c0385e906cbaa4c3e0a162a56d9f26b29bdb1befac13b
+# Session-deck verification also checks the requested Android API on the guest.
+if [ "${OBLIVION_ANDROID13:-0}" = 1 ]; then image=redroid/redroid:13.0.0-latest; fi
 docker pull --platform linux/arm64 "$image"
 image_id=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
 echo "::notice::Native ARM64 Android image: $image_id"
@@ -30,6 +32,10 @@ if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
   exit 1
 fi
 test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = arm64-v8a
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+echo "::notice::Android SDK $sdk on native ARM64"
+printf 'Android SDK: %s\n' "$sdk" >> "$RUNNER_TEMP/arm64-evidence/host.txt"
+if [ "${OBLIVION_ANDROID13:-0}" = 1 ]; then test "$sdk" = 33; fi
 # Root adb is scoped to this fresh, loopback-only Android host. It
 # permits the harness to launch the private guest activity without
 # exporting that production activity or changing the signed APK.

@@ -411,21 +411,6 @@
         <item name="drawableTint">?attr/colorPrimaryText</item>
     </style>
 
-    <style name="SessionActionPane">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">match_parent</item>
-        <item name="android:clickable">true</item>
-        <item name="android:background">@drawable/station_tool_surface</item>
-        <item name="itemBackground">@drawable/navigation_item_background</item>
-        <item name="itemHorizontalPadding">12dp</item>
-        <item name="itemIconPadding">10dp</item>
-        <item name="itemIconSize">20dp</item>
-        <item name="itemMaxLines">2</item>
-        <item name="itemIconTint">?attr/colorSecondaryAccent</item>
-        <item name="itemTextAppearance">@style/NavigationItemText</item>
-        <item name="itemTextColor">?attr/colorPrimaryText</item>
-    </style>
-
     <style name="NavigationItemText" parent="@style/TextAppearance.AppCompat.Body1">
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
