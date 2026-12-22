@@ -212,6 +212,15 @@ jobs:
           adb install -g "$apk"
           PYTHONPATH=.github/scripts python3 -c 'from test_arm64_guest_about import create_container; create_container()' "$RUNNER_TEMP/arm64-evidence"
           python3 .github/scripts/test_launcher_wallpaper.py "$RUNNER_TEMP/arm64-evidence" --glass-workspace
+      - name: Preview launcher and settings from the installed APK
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" glass glass-launcher
+      - name: Preview Workspace from the installed APK
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" glass glass-workspace
+      - name: Preview real dialogs and dropdowns
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" glass glass-popups
       - name: Save logs from the test host
         if: always()
         run: |

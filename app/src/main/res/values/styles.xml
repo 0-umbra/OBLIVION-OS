@@ -244,7 +244,7 @@
     </style>
     <style name="ButtonPositive" parent="BaseButton">
         <item name="android:background">@drawable/button_positive</item>
-        <item name="android:textColor">?attr/colorOnAccent</item>
+        <item name="android:textColor">@color/glass_positive_text</item>
     </style>
 
     <style name="WorkspaceLaunchButton" parent="ButtonPositive">
@@ -265,7 +265,7 @@
     </style>
     <style name="WallpaperApplyButton" parent="WallpaperButton">
         <item name="android:background">@drawable/button_positive</item>
-        <item name="android:textColor">?attr/colorOnAccent</item>
+        <item name="android:textColor">@color/glass_positive_text</item>
     </style>
 
     <style name="BaseImageButton">

@@ -40,7 +40,7 @@
                 <Button android:id="@+id/BTStudioPreview" style="@style/StudioTool" android:text="@string/studio_preview" />
                 <Button android:id="@+id/BTStudioCancel" style="@style/StudioTool" android:text="@string/cancel" />
                 <Button android:id="@+id/BTStudioSave" style="@style/StudioTool" android:background="@drawable/button_positive"
-                    android:textColor="?attr/colorOnAccent" android:text="@string/studio_save" />
+                    android:textColor="@color/glass_positive_text" android:text="@string/studio_save" />
             </LinearLayout>
         </HorizontalScrollView>
     </FrameLayout>
