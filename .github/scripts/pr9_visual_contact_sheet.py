@@ -58,6 +58,11 @@ elif sys.argv[2]=='home':
     contact_sheet('station-user-comparison', [[('Installed OBLIVION OS / supplied by user','user-before.jpg'),('New signed APK / Android capture','after-desktop.png')]])
     contact_sheet('station-home', [[('Previous signed APK','before-desktop.png'),('New signed APK','after-desktop.png')]])
     contact_sheet('station-adaptive', [[('Landscape phone','after-home-phone-landscape.png'),('Portrait phone','after-home-phone-portrait.png'),('Tablet','after-home-tablet.png')]])
+elif sys.argv[2]=='glass':
+    contact_sheet('glass-launcher', [[('Desktop / imported crop fixture','glass-desktop.png'),('Container picker','glass-container-picker.png')],
+        [('Settings','glass-settings.png'),('Main navigation','glass-main-navigation.png')]])
+    contact_sheet('glass-workspace', [[('Workspace within Settings','glass-workspace.png')]])
+    contact_sheet('glass-popups', [[('Logo dialog','glass-brand-dialog.png'),('Motion dropdown','glass-workspace-dropdown.png')]])
 elif sys.argv[2]=='deck':
     contact_sheet('session-deck', [[('Both panels','deck-open.png'),('Cursor and mouse tab','deck-mouse.png')],
         [('Gesture tab','deck-gestures.png'),('Handle settings','deck-handle-settings.png')]])
