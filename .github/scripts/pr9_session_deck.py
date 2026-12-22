@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the tabbed menu against a genuine Wine session on landscape Android."""
 from io import BytesIO
-from pathlib import Path
 import subprocess
 import sys
 import time
@@ -10,7 +9,7 @@ import xml.etree.ElementTree as ET
 from PIL import Image
 from pr9_release_input import field, guest_handle, require_same_desktop, start_guest, ticks
 from pr9_release_workstation import click, rect, shown
-from test_arm64_guest_about import OUT, PKG, adb, exit_guest, screenshot, tap, wait_for
+from test_arm64_guest_about import OUT, PKG, adb, screenshot, tap, ui_target, wait_for
 
 
 def prefs():
@@ -26,14 +25,16 @@ def closed():
     return True if guest_handle() and not opened() and not shown('SessionCentreDismiss') else None
 
 
-def scroll_to(target):
+def scroll_to(target, toward_top=False):
     for _ in range(14):
         point = shown(target)
         if point:
             return point
         l,t,r,b = rect('DeckSessionScroll')
         x=(l+r)//2
-        adb('shell','input','swipe',str(x),str(b-14),str(x),str(t+14),'460')
+        hi, lo = b - 14, t + 14
+        if toward_top: hi, lo = lo, hi
+        adb('shell','input','swipe',str(x),str(hi),str(x),str(lo),'460')
     raise AssertionError(f'{target} not reachable in session scroll')
 
 
@@ -84,8 +85,18 @@ def test():
     click('menu_item_input_controls')
     wait_for('real guest profile selector',lambda: shown('SProfile'))
     screenshot('deck-profile-chooser.png')
-    adb('shell','input','keyevent','KEYCODE_BACK')
-    wait_for('returned to guest',closed)
+    click('SProfile')
+    tap(wait_for('installed RTS layout', lambda: ui_target(text='RTS')))
+    click('BTConfirm'); wait_for('returned to guest with real profile',closed)
+    click('ToggleSessionMenu')
+    wait_for('active profile status', lambda: ui_target(text='Active layout: RTS'))
+    click('DeckStudio')
+    wait_for('existing transactional Control Studio', lambda: shown('BTStudioPreview'))
+    screenshot('deck-open-studio.png')
+    click('BTStudioCancel'); wait_for('return from unchanged Studio',closed)
+    click('ToggleSessionMenu'); click('menu_item_input_controls'); click('SProfile')
+    tap(wait_for('disabled option', lambda: ui_target(text='-- Disabled --')))
+    click('BTConfirm'); wait_for('returned to normal input',closed)
     demo()
     click('ToggleSessionMenu')
     wait_for('session open',opened)
@@ -113,7 +124,7 @@ def test():
     stored=prefs()
     assert all(0 < float(stored['session_handle_fraction_'+axis]) < 1 for axis in ('x','y')), stored
     before_relaunch=guest_handle()
-    click('ToggleSessionMenu'); tap(scroll_to('menu_item_exit')); click('BTConfirm')
+    click('ToggleSessionMenu'); tap(scroll_to('menu_item_exit', toward_top=True)); click('BTConfirm')
     wait_for('launcher restored after exiting Wine',lambda: shown('BTSelectedLaunch'),55)
     adb('shell','settings','put','system','user_rotation','0')
     time.sleep(1)
