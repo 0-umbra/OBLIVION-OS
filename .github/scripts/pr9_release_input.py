@@ -18,6 +18,14 @@ GUEST = f'{PKG}/.XServerDisplayActivity'
 IME = f'{CONTROL}/.ProbeIme'
 
 
+def guest_handle(legacy='ToggleSessionDrawer'):
+    return ui_target(f'{PKG}:id/ToggleSessionMenu') or ui_target(f'{PKG}:id/{legacy}')
+
+
+def open_guest_panels(legacy='ToggleSessionDrawer'):
+    tap(wait_for('accessible guest session control', lambda: guest_handle(legacy), 15))
+
+
 def shell(*args):
     return adb('shell', *args).decode(errors='replace')
 
@@ -156,7 +164,7 @@ def keyboard(apk, exe):
         shell('ime','set',stock)
     fixture = start_guest(apk, exe)
     before = image('guest-before-stock-ime.png')
-    click('ToggleInputDrawer'); click('menu_item_keyboard')
+    open_guest_panels('ToggleInputDrawer'); click('menu_item_keyboard')
     time.sleep(2.5)
     delta = bottom_change(before,image('guest-stock-ime.png'))
     ime_state('stock-guest')
@@ -166,7 +174,7 @@ def keyboard(apk, exe):
     shell('ime','set',IME)
     # Back may dismiss the previous IME or toggle the input drawer. Do not accidentally invert it.
     if ui_target(f'{PKG}:id/menu_item_keyboard') is None:
-        click('ToggleInputDrawer')
+        open_guest_panels('ToggleInputDrawer')
     click('menu_item_keyboard')
     try:
         touch = probe_key('Probe text')
@@ -186,7 +194,7 @@ def keyboard(apk, exe):
     (OUT/'win32-ime.txt').write_text(result)
     key('KEYCODE_BACK')
     wait_for('Back hides the touchable IME', lambda: True if 'mInputShown=false' in shell('dumpsys','input_method') and ui_target(text='Probe text') is None else None, 12)
-    wait_for('guest desktop unobstructed', lambda: ui_target(f'{PKG}:id/ToggleSessionDrawer'), 12)
+    wait_for('guest desktop unobstructed', guest_handle, 12)
     after_back = image('ime-back-restored.png')
     assert bottom_change(before, after_back) < 16, 'desktop lower region did not recover after IME Back'
     notice('Win32 EDIT received real test-IME commitText and Enter; Android Back dismissed IME and restored desktop')
@@ -262,7 +270,7 @@ def system_restore(component, label):
 
 def require_same_desktop(fixture, original, label):
     increasing(fixture,original)
-    wait_for('guest drawers visible after return',lambda: ui_target(f'{PKG}:id/ToggleInputDrawer'),12)
+    wait_for('guest drawers visible after return',lambda: guest_handle('ToggleInputDrawer'),12)
     colors = set()
     palette = ((32,145,211),(230,139,35))
     for idx in range(9):
@@ -331,7 +339,7 @@ def pip_audit(apk, exe, fixed=False):
 
     for cycle in (1,2):
         capture(f'audit-before-{cycle}')
-        click('ToggleSessionDrawer'); click('menu_item_pip_mode')
+        open_guest_panels(); click('menu_item_pip_mode')
         wait_for('actual guest pinned',lambda: pinned(GUEST),18)
         capture(f'audit-pinned-{cycle}')
         progress = increasing(fixture,original)

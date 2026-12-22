@@ -13,6 +13,19 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - name: Archive exact source, including pinned runtime submodules
+        run: |
+          git archive --format=zip --prefix=OBLIVION-OS/ -o "$RUNNER_TEMP/OBLIVION-OS-premium-source.zip" HEAD
+          mkdir -p "$RUNNER_TEMP/premium-source/OBLIVION-OS"
+          export SOURCE_ROOT="$RUNNER_TEMP/premium-source/OBLIVION-OS"
+          git submodule foreach --recursive 'mkdir -p "$SOURCE_ROOT/$displaypath" && git archive HEAD | tar -xf - -C "$SOURCE_ROOT/$displaypath"'
+          (cd "$RUNNER_TEMP/premium-source" && zip -q -r "$RUNNER_TEMP/OBLIVION-OS-premium-source.zip" OBLIVION-OS)
+          unzip -tq "$RUNNER_TEMP/OBLIVION-OS-premium-source.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oblivion-os-premium-source
+          path: ${{ runner.temp }}/OBLIVION-OS-premium-source.zip
+          compression-level: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

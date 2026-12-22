@@ -23,11 +23,11 @@
         <!-- One compact draggable handle controls both edge panels. -->
         <ImageButton android:id="@+id/ToggleSessionMenu" style="@style/BaseImageButton"
             android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="18dp"
-            android:layout_width="42dp" android:layout_height="42dp" android:minWidth="0dp" android:minHeight="0dp"
+            android:layout_width="48dp" android:layout_height="48dp" android:minWidth="0dp" android:minHeight="0dp"
             android:elevation="8dp" android:alpha="0.78"
             android:background="@drawable/session_handle_surface"
             android:foreground="?attr/selectableItemBackground"
-            android:src="@drawable/ic_session_handle" app:tint="@color/oblivion_moon"
+            android:src="@drawable/ic_session_handle" app:tint="?attr/colorPrimaryText"
             android:contentDescription="@string/open_session_menu" />
     </com.oblivion.os.widget.SessionEdgeDrawers>
 </FrameLayout>

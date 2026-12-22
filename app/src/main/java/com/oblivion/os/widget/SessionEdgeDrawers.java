@@ -27,6 +27,9 @@ public final class SessionEdgeDrawers extends FrameLayout {
     private final int[] location = new int[2];
     private float downRawX, downRawY, downTranslationX, downTranslationY;
     private boolean dragged;
+    private float fractionX = .5f, fractionY = 1f;
+    private static final String POS_X = "session_handle_fraction_x";
+    private static final String POS_Y = "session_handle_fraction_y";
     private final int touchSlop;
 
     public SessionEdgeDrawers(Context context, AttributeSet attrs) {
@@ -36,31 +39,46 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     @Override protected void onFinishInflate() {
         super.onFinishInflate();
-        input = new Edge(R.id.NavigationView, -1,
-                R.string.show_input_drawer, R.string.hide_input_drawer);
-        session = new Edge(R.id.SessionActions, 1,
-                R.string.show_session_drawer, R.string.hide_session_drawer);
+        input = new Edge(R.id.NavigationView, -1);
+        session = new Edge(R.id.SessionActions, 1);
         handle = findViewById(R.id.ToggleSessionMenu);
         handle.setOnClickListener(v -> toggleBoth());
         handle.setOnTouchListener(this::onHandleTouch);
         handle.setTooltipText(getResources().getText(R.string.open_session_menu));
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
-        handle.setTranslationX(prefs.getFloat("session_handle_translation_x", 0f));
-        handle.setTranslationY(prefs.getFloat("session_handle_translation_y", 0f));
+        fractionX = unit(prefs.getFloat(POS_X, .5f));
+        fractionY = unit(prefs.getFloat(POS_Y, 1f));
         AppUtils.padForDisplayCutout(this);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
-        int width = Math.min(Math.round(280 * getResources().getDisplayMetrics().density), available * 3 / 8);
+        int width = Math.min(Math.round(280 * getResources().getDisplayMetrics().density), available / 3);
         input.panel.getLayoutParams().width = width;
         session.panel.getLayoutParams().width = width;
         super.onMeasure(widthSpec, heightSpec);
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        if (handle != null) post(this::clampHandle);
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (handle != null && !dragged) restoreHandle();
+    }
+
+    private static float unit(float value) { return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : .5f; }
+    private int maxLeft() { return Math.max(getPaddingLeft(), getWidth() - getPaddingRight() - handle.getWidth()); }
+    private int maxTop() {
+        int bottomGutter = Math.round(18 * getResources().getDisplayMetrics().density);
+        return Math.max(getPaddingTop(), getHeight() - getPaddingBottom() - handle.getHeight() - bottomGutter);
+    }
+    private void restoreHandle() {
+        handle.setTranslationX(getPaddingLeft() + fractionX * (maxLeft() - getPaddingLeft()) - handle.getLeft());
+        handle.setTranslationY(getPaddingTop() + fractionY * (maxTop() - getPaddingTop()) - handle.getTop());
+    }
+    private void storeHandle() {
+        fractionX = unit((handle.getX() - getPaddingLeft()) / Math.max(1, maxLeft() - getPaddingLeft()));
+        fractionY = unit((handle.getY() - getPaddingTop()) / Math.max(1, maxTop() - getPaddingTop()));
+        PreferenceManager.getDefaultSharedPreferences(getContext()).edit()
+                .putFloat(POS_X, fractionX).putFloat(POS_Y, fractionY).apply();
     }
 
     private boolean onHandleTouch(View view, MotionEvent event) {
@@ -84,14 +102,15 @@ public final class SessionEdgeDrawers extends FrameLayout {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (dragged) {
-                    PreferenceManager.getDefaultSharedPreferences(getContext()).edit()
-                            .putFloat("session_handle_translation_x", view.getTranslationX())
-                            .putFloat("session_handle_translation_y", view.getTranslationY()).apply();
+                    storeHandle();
+                    dragged = false;
                 } else {
                     view.performClick();
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                dragged = false;
+                restoreHandle();
                 return true;
         }
         return true;
@@ -99,24 +118,16 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     private void clampHandle() {
         if (handle == null || getWidth() == 0 || getHeight() == 0) return;
-        float halfW = handle.getWidth() / 2f;
-        float halfH = handle.getHeight() / 2f;
-        float x = handle.getTranslationX();
-        float y = handle.getTranslationY();
-        float maxX = Math.max(0, getWidth() / 2f - halfW - getPaddingRight());
-        float minX = -Math.max(0, getWidth() / 2f - halfW - getPaddingLeft());
-        float maxY = Math.max(0, getHeight() / 2f - halfH - getPaddingBottom());
-        float minY = -Math.max(0, getHeight() / 2f - halfH - getPaddingTop());
-        handle.setTranslationX(Math.max(minX, Math.min(maxX, x)));
-        handle.setTranslationY(Math.max(minY, Math.min(maxY, y)));
+        handle.setX(Math.max(getPaddingLeft(), Math.min(maxLeft(), handle.getX())));
+        handle.setY(Math.max(getPaddingTop(), Math.min(maxTop(), handle.getY())));
     }
 
     public void setOnOpen(Runnable callback) { onOpen = callback; }
     public void openInput() { if (isShown()) setBothOpen(true); }
     public boolean hasOpenPanel() { return input.open || session.open; }
-    public void closeInput() { input.setOpen(false); syncHandleState(); }
-    public void closeSession() { session.setOpen(false); syncHandleState(); }
-    public void closeAll() { input.setOpen(false); session.setOpen(false); syncHandleState(); }
+    public void closeInput() { closeAll(); }
+    public void closeSession() { closeAll(); }
+    public void closeAll() { input.setOpen(false); closeAll(); }
 
     private void toggleBoth() { setBothOpen(!hasOpenPanel()); }
 
@@ -127,15 +138,13 @@ public final class SessionEdgeDrawers extends FrameLayout {
         handle.setAlpha(open ? 1f : .78f);
         handle.setContentDescription(getResources().getText(open
                 ? R.string.close_session_menu : R.string.open_session_menu));
+        handle.setTooltipText(handle.getContentDescription());
     }
     private void setBothOpen(boolean open) {
         if (open && onOpen != null) onOpen.run();
         input.setOpen(open);
         session.setOpen(open);
-        handle.setActivated(open);
-        handle.setAlpha(open ? 1f : .78f);
-        handle.setContentDescription(getResources().getText(open
-                ? R.string.close_session_menu : R.string.open_session_menu));
+        syncHandleState();
     }
 
     public boolean coversPoint(float x, float y) {
@@ -151,14 +160,12 @@ public final class SessionEdgeDrawers extends FrameLayout {
 
     private final class Edge {
         final View panel;
-        final int direction, openDescription, closeDescription;
+        final int direction;
         boolean open;
 
-        Edge(int panelId, int direction, int openDescription, int closeDescription) {
+        Edge(int panelId, int direction) {
             panel = findViewById(panelId);
             this.direction = direction;
-            this.openDescription = openDescription;
-            this.closeDescription = closeDescription;
         }
 
         void setOpen(boolean value) {
@@ -173,7 +180,15 @@ public final class SessionEdgeDrawers extends FrameLayout {
                 }
                 panel.setVisibility(VISIBLE);
             }
-            long duration = WorkspaceMotion.enabled(getContext()) ? (value ? 280 : 210) : 0;
+            if (!value && panel.hasFocus()) handle.requestFocus();
+            panel.setImportantForAccessibility(value ? IMPORTANT_FOR_ACCESSIBILITY_AUTO : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            long duration = WorkspaceMotion.duration(getContext(), value ? 230 : 190);
+            if (duration == 0) {
+                panel.setAlpha(value ? 1f : 0f);
+                panel.setTranslationX(value ? 0f : outside);
+                panel.setVisibility(value ? VISIBLE : INVISIBLE);
+                return;
+            }
             panel.animate().alpha(value ? 1f : 0f).translationX(value ? 0 : outside).setDuration(duration)
                     .setInterpolator(new DecelerateInterpolator()).withEndAction(() -> {
                         if (!open) panel.setVisibility(INVISIBLE);

@@ -490,5 +490,6 @@ public abstract class AppUtils {
         else if (appTheme == SettingsFragment.APP_THEME_DARK) {
             activity.setTheme(R.style.AppThemeDark);
         }
+        PremiumAppearance.apply(activity);
     }
 }

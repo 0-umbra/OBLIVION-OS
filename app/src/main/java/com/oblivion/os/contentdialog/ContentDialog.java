@@ -35,12 +35,13 @@ public class ContentDialog extends Dialog {
 
     public ContentDialog(@NonNull Context context, int layoutResId) {
         super(context, getDialogTheme(context));
-        contentView = LayoutInflater.from(context).inflate(R.layout.content_dialog, null);
+        com.oblivion.os.core.PremiumAppearance.apply(getContext());
+        contentView = LayoutInflater.from(getContext()).inflate(R.layout.content_dialog, null);
 
         if (layoutResId > 0) {
             FrameLayout frameLayout = contentView.findViewById(R.id.FrameLayout);
             frameLayout.setVisibility(View.VISIBLE);
-            View view = LayoutInflater.from(context).inflate(layoutResId, frameLayout, false);
+            View view = LayoutInflater.from(getContext()).inflate(layoutResId, frameLayout, false);
             frameLayout.addView(view);
         }
 

@@ -49,6 +49,8 @@ import com.oblivion.os.contentdialog.GamepadPlayerConfigDialog;
 import com.oblivion.os.contentdialog.SoundFontTestDialog;
 import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.WorkspaceMotion;
+import com.oblivion.os.core.PremiumAppearance;
+import com.oblivion.os.contentdialog.AppearanceGallery;
 import com.oblivion.os.core.HomeWallpaperStore;
 import com.oblivion.os.core.WallpaperMedia;
 import com.oblivion.os.core.diagnostics.DiagnosticLog;
@@ -220,6 +222,26 @@ public class SettingsFragment extends Fragment {
         reduceMotion.setChecked(preferences.getBoolean(WorkspaceMotion.REDUCE_MOTION, false));
         final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_LIGHT) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
         rgAppTheme.check(oldAppThemeId);
+        final int oldPalette = PremiumAppearance.selection(context, PremiumAppearance.PALETTE, R.array.premium_palette_names);
+        final int oldMark = PremiumAppearance.selection(context, PremiumAppearance.MARK, R.array.premium_mark_names);
+        final int[] appearance = {oldPalette, oldMark};
+        final Spinner motion = view.findViewById(R.id.SPremiumMotion);
+        motion.setSelection(WorkspaceMotion.intensity(context));
+        for (int choice = 0; choice < 2; choice++) {
+            final int slot = choice;
+            final boolean logos = slot == 1;
+            final String[] names = getResources().getStringArray(logos ? R.array.premium_mark_names : R.array.premium_palette_names);
+            final TextView pick = view.findViewById(logos ? R.id.BTPremiumLogo : R.id.BTPremiumTheme);
+            final int format = logos ? R.string.premium_logo_choice : R.string.premium_theme_choice;
+            pick.setText(getString(format, names[appearance[slot]]));
+            pick.setOnClickListener(v -> AppearanceGallery.show(context, logos,
+                    rgAppTheme.getCheckedRadioButtonId() == R.id.RBDark, appearance[slot], index -> {
+                        appearance[slot] = index;
+                        pick.setText(getString(format, names[index]));
+                    }));
+            WorkspaceMotion.press(pick);
+        }
+
 
         final CheckBox cbMoveCursorToTouchpoint = view.findViewById(R.id.CBMoveCursorToTouchpoint);
         cbMoveCursorToTouchpoint.setChecked(preferences.getBoolean("move_cursor_to_touchpoint", true));
@@ -337,12 +359,16 @@ public class SettingsFragment extends Fragment {
             else editor.remove("gamepad_model");
 
             editor.putBoolean(WorkspaceMotion.REDUCE_MOTION, reduceMotion.isChecked());
+            editor.putInt(PremiumAppearance.PALETTE, appearance[0]);
+            editor.putInt(PremiumAppearance.MARK, appearance[1]);
+            editor.putInt(WorkspaceMotion.INTENSITY, motion.getSelectedItemPosition());
             int newAppThemeId = rgAppTheme.getCheckedRadioButtonId();
             editor.putInt("app_theme", newAppThemeId == R.id.RBLight ? APP_THEME_LIGHT : APP_THEME_DARK);
 
             int newLCIndex = sLanguage.getSelectedItemPosition();
             editor.putInt("lc_index", newLCIndex);
-            boolean restartApp = oldLCIndex != newLCIndex || oldAppThemeId != newAppThemeId;
+            boolean restartApp = oldLCIndex != newLCIndex || oldAppThemeId != newAppThemeId
+                    || oldPalette != appearance[0] || oldMark != appearance[1];
 
             int midiInputDevicePosition = sMIDIInputDevice.getSelectedItemPosition();
             if (sMIDIInputDevice.isEnabled()) {
@@ -817,7 +843,7 @@ public class SettingsFragment extends Fragment {
             marker.animate().cancel();
             if (WorkspaceMotion.enabled(root.getContext()) && marker.getTag() != null) {
                 tabs.smoothScrollTo(x, 0);
-                marker.animate().translationX(markerX).setDuration(160).start();
+                marker.animate().translationX(markerX).setDuration(WorkspaceMotion.duration(root.getContext(), 160)).start();
             } else {
                 tabs.scrollTo(x, 0);
                 marker.setTranslationX(markerX);

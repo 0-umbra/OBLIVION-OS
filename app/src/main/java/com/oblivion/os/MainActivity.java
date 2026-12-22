@@ -72,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         if (android.os.Build.VERSION.SDK_INT >= 31 && WorkspaceMotion.enabled(this)) {
             getSplashScreen().setOnExitAnimationListener(splash ->
-                    splash.animate().alpha(0f).setDuration(140).withEndAction(splash::remove).start());
+                    splash.animate().alpha(0f).setDuration(WorkspaceMotion.duration(this, 140)).withEndAction(splash::remove).start());
         }
         setContentView(R.layout.main_activity);
 

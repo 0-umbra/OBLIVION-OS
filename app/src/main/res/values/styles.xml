@@ -2,6 +2,7 @@
 <resources>
     <!-- Shared OBLIVION OS design system. Light and dark assign the same semantic tokens. -->
     <style name="AppThemeBase" parent="@style/Theme.AppCompat.Light.NoActionBar">
+        <item name="workspaceBrandMark">@drawable/ic_oblivion_emblem</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
