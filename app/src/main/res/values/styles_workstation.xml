@@ -36,4 +36,10 @@
         <item name="android:gravity">center_vertical</item>
         <item name="drawableTint">?attr/colorSecondaryAccent</item>
     </style>
+    <style name="StudioTool" parent="ButtonNeutral">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">9dp</item>
+        <item name="android:paddingEnd">9dp</item>
+        <item name="android:textSize">12sp</item>
+    </style>
 </resources>

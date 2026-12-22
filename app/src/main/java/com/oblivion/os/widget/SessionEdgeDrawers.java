@@ -33,6 +33,10 @@ public final class SessionEdgeDrawers extends FrameLayout {
     private float fractionX = .5f, fractionY = 1f;
     private boolean migratePosition;
     private float legacyX, legacyY;
+    private int closedOpacity = 78;
+    private int handleSize = 48;
+    private static final String SIZE = "session_handle_size_dp";
+    private static final String OPACITY = "session_handle_opacity_percent";
     private static final String POS_X = "session_handle_fraction_x";
     private static final String POS_Y = "session_handle_fraction_y";
     private final int touchSlop;
@@ -53,6 +57,9 @@ public final class SessionEdgeDrawers extends FrameLayout {
         handle.setOnTouchListener(this::onHandleTouch);
         handle.setTooltipText(getResources().getText(R.string.open_session_menu));
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
+        handleSize = Math.max(48, Math.min(72, prefs.getInt(SIZE, 48)));
+        closedOpacity = Math.max(45, Math.min(100, prefs.getInt(OPACITY, 78)));
+        applyHandleAppearance();
         fractionX = unit(prefs.getFloat(POS_X, .5f));
         fractionY = unit(prefs.getFloat(POS_Y, 1f));
         migratePosition = !prefs.contains(POS_X) && prefs.contains("session_handle_translation_x");
@@ -148,6 +155,34 @@ public final class SessionEdgeDrawers extends FrameLayout {
         handle.setY(Math.max(getPaddingTop(), Math.min(maxTop(), handle.getY())));
     }
 
+    public void showAppearanceSettings() {
+        com.oblivion.os.contentdialog.ContentDialog dialog = new com.oblivion.os.contentdialog.ContentDialog(
+                getContext(), R.layout.session_handle_settings);
+        dialog.setTitle(R.string.handle_appearance);
+        SeekBar size = dialog.findViewById(R.id.SBHandleSize);
+        SeekBar opacity = dialog.findViewById(R.id.SBHandleOpacity);
+        size.setValue(handleSize);
+        opacity.setValue(closedOpacity);
+        dialog.setOnConfirmCallback(() -> {
+            handleSize = Math.round(size.getValue());
+            closedOpacity = Math.round(opacity.getValue());
+            PreferenceManager.getDefaultSharedPreferences(getContext()).edit()
+                    .putInt(SIZE, handleSize).putInt(OPACITY, closedOpacity).apply();
+            applyHandleAppearance();
+            syncHandleState();
+        });
+        dialog.show();
+    }
+
+    private void applyHandleAppearance() {
+        int dp = Math.round(handleSize * getResources().getDisplayMetrics().density);
+        android.view.ViewGroup.LayoutParams params = handle.getLayoutParams();
+        params.width = dp;
+        params.height = dp;
+        handle.setLayoutParams(params);
+        handle.setAlpha(closedOpacity / 100f);
+    }
+
     public void setOnOpen(Runnable callback) { onOpen = callback; }
     public void openInput() { if (isShown()) setBothOpen(true); }
     public boolean hasOpenPanel() { return input.open || session.open; }
@@ -162,7 +197,7 @@ public final class SessionEdgeDrawers extends FrameLayout {
         if (handle == null) return;
         boolean open = hasOpenPanel();
         handle.setActivated(open);
-        handle.setAlpha(open ? 1f : .78f);
+        handle.setAlpha(open ? Math.min(1f, closedOpacity / 100f + .22f) : closedOpacity / 100f);
         handle.setContentDescription(getResources().getText(open
                 ? R.string.close_session_menu : R.string.open_session_menu));
         handle.setTooltipText(handle.getContentDescription());

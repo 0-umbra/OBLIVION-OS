@@ -54,4 +54,23 @@
     <string name="premium_diagnostics_entries">%1$d journal lines</string>
     <string name="premium_choose_theme">Apply theme: %1$s</string>
     <string name="premium_choose_mark">Apply logo: %1$s</string>
+    <string name="studio_title">CONTROL STUDIO</string>
+    <string name="studio_duplicate">Duplicate</string>
+    <string name="studio_undo">Undo</string>
+    <string name="studio_redo">Redo</string>
+    <string name="studio_reset">Reset draft</string>
+    <string name="studio_guides">Grid</string>
+    <string name="studio_snap">Snap</string>
+    <string name="studio_preview">Preview</string>
+    <string name="studio_edit">Edit</string>
+    <string name="studio_save">Save layout</string>
+    <string name="studio_preview_note">Preview only · no guest input</string>
+    <string name="studio_hint">Tap to place · drag to move · pull the corner to resize</string>
+    <string name="studio_unsaved">Unsaved layout</string>
+    <string name="studio_save_failed">Could not save. The existing profile was kept.</string>
+    <string name="studio_load_failed">Could not read the saved control layout.</string>
+    <string name="studio_discard">Discard the unsaved control layout?</string>
+    <string name="handle_appearance">Handle appearance</string>
+    <string name="handle_size">Touch handle size</string>
+    <string name="handle_opacity">Closed handle opacity</string>
 </resources>

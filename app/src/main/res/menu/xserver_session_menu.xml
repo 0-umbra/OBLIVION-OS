@@ -6,5 +6,6 @@
     <item android:icon="@drawable/icon_pip_mode" android:id="@+id/menu_item_pip_mode" android:title="@string/pip_mode" />
     <item android:icon="@drawable/icon_debug" android:id="@+id/menu_item_diagnostics" android:title="@string/diagnostics" />
     <item android:icon="@drawable/icon_debug" android:id="@+id/menu_item_logs" android:title="@string/logs" />
+    <item android:icon="@drawable/ic_workspace_settings" android:id="@+id/menu_item_handle_settings" android:title="@string/handle_appearance" />
     <item android:icon="@drawable/icon_info" android:id="@+id/menu_item_legal_notices" android:title="@string/legal_notices" />
 </menu>

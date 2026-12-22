@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="280dp" android:layout_height="wrap_content" android:orientation="vertical" android:paddingVertical="8dp">
+    <TextView android:labelFor="@+id/SBHandleSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/handle_size" />
+    <com.oblivion.os.widget.SeekBar android:id="@id/SBHandleSize" android:layout_width="match_parent" android:layout_height="48dp" app:minValue="48" app:maxValue="72" app:suffix=" dp" />
+    <TextView android:labelFor="@+id/SBHandleOpacity" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/handle_opacity" />
+    <com.oblivion.os.widget.SeekBar android:id="@id/SBHandleOpacity" android:layout_width="match_parent" android:layout_height="48dp" app:minValue="45" app:maxValue="100" app:suffix="%" />
+</LinearLayout>

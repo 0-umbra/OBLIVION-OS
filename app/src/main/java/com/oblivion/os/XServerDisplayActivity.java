@@ -570,6 +570,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     .build();
                 enterPictureInPictureMode(pipParams);
                 break;
+            case R.id.menu_item_handle_settings:
+                edgeDrawers.showAppearanceSettings();
+                break;
             case R.id.menu_item_diagnostics:
                 (new DiagnosticsDialog(this)).show();
                 break;
