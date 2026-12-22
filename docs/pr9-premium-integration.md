@@ -17,3 +17,22 @@ Against the requested branch tip `18e8d4def87b8eebf1c0141541bc333759eb4336`, the
 ## Build and tests
 
 The [guarded workflow](https://github.com/0-umbra/OBLIVION-OS/actions/workflows/pr9-compatible-apk.yml) archives the exact branch source and pinned submodule contents, runs Gradle, requires the existing signer, verifies APK signature and alignment, and runs ARM64 cloud replays. Local resource XML, palette contrast and distinct logo catalogue tests are separate from Android runtime evidence. Physical Moto E13 testing remains out of scope.
+
+### Signed delivery
+
+- [Complete source ZIP, including pinned runtime submodule contents](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/artifacts/17500315489) and [signed debug APK](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/artifacts/17500580063), from `f964cc218da84dd9bc57924b24c5539ceeb838f5`. The published source ZIP passed the archive integrity check in CI. The subsequent PR commit adds this delivery record only.
+- APK: `com.oblivion.os`, `arm64-v8a`, version code 35 / name 11.3. Raw APK SHA-256 `5135978c9bdad6cea89b1b5c1848b5681274e3a539c2488d860d99b06801c01f`. Original signing certificate SHA-256 `de0f9048300e9a660cd4d560d9a210de9b78d9d599a93a8c1ebf044f403209db`.
+
+### Final results
+
+The [guarded build and all four ARM64 runtime jobs](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483) passed. All runtime jobs verified or recorded the digest of the exact published APK. Local checks included parsing all 198 application resource XML files, palette contrast and emblem catalog tests, reproducible resource generation, Python compilation and `git diff --check`. The earlier candidate's drawer-dismissal crash was fixed before the APK above was built.
+
+| Test | Evidence |
+|---|---|
+| Fresh and cold-restart desktop, all six real destinations, Back/Home, Diagnostics share, legal notices, independent scrolling at compact and expanded sizes | [Workstation screenshots and logs](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/artifacts/17499688154) |
+| Real Forest Graphite and Aperture choices, skin visibly applied, both choices retained after restart; dark appearance and Reduce Motion after Activity recreation | [Same workstation runs](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/job/157272418116) |
+| Same-signer in-place install preserved first install time, selected container and Wine `C:` marker | [Update evidence](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/artifacts/17499804095) |
+| Movable handle, on-disk normalized position, simultaneous open and Back dismissal, two interactive PiP returns to the same Wine process, rendered frame changes and actual Win32 mouse/keyboard input | [Session and PiP evidence](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/artifacts/17500411951) |
+| Touchable Android test IME sent `orbit42` followed by Enter to the Win32 edit control; Back dismissed the IME | [Keyboard evidence](https://github.com/0-umbra/OBLIVION-OS/actions/runs/50945266483/artifacts/17498344377) |
+
+Limits: no physical phone or Android Go performance benchmark, no independent pixel audit of every palette and specialized screen, no full launcher wallpaper media or guest compatibility matrix, and no stock-IME interoperability certification. The previously known ARM redroid video-wallpaper playback limitation is not reclassified. The report’s Android validation used disposable container state; it did not uninstall a user’s app or clear their data.
