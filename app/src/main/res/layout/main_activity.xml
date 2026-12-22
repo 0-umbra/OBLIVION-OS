@@ -33,7 +33,7 @@
             android:paddingEnd="10dp"
             app:contentInsetStart="16dp"
             app:titleMarginStart="6dp"
-            android:background="?attr/colorSecondarySurface"
+            android:background="@drawable/workspace_glass"
             app:titleTextAppearance="@style/StationToolbarTitle"
             app:title="@string/app_name" />
 

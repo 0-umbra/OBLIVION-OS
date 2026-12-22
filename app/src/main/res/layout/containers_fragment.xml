@@ -15,7 +15,7 @@
         </LinearLayout>
     </FrameLayout>
     <com.oblivion.os.widget.WorkspaceConsoleLayout android:id="@+id/LaunchConsole" android:layout_width="0dp"
-        android:layout_height="match_parent" android:paddingHorizontal="16dp" android:background="?attr/colorPrimarySurface">
+        android:layout_height="match_parent" android:paddingHorizontal="16dp" android:background="@android:color/transparent">
         <View android:id="@+id/WorkspacePickerScrim" android:layout_width="match_parent" android:layout_height="match_parent"
             android:visibility="gone" android:importantForAccessibility="no" />
         <LinearLayout android:id="@+id/WorkspaceDockColumn" android:layout_width="match_parent" android:layout_height="wrap_content"

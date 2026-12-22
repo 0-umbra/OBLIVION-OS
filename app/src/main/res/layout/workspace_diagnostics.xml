@@ -14,7 +14,7 @@
             <com.oblivion.os.widget.WorkspaceLoadingView android:id="@+id/WorkspaceLogLoading" android:layout_width="match_parent"
                 android:layout_height="30dp" android:layout_marginTop="8dp" android:visibility="gone" />
             <TextView android:id="@+id/TVDiagnosticLog" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="9dp" android:padding="12dp" android:background="?attr/colorPrimarySurface"
+                android:layout_marginTop="9dp" android:padding="12dp" android:background="@android:color/transparent"
                 android:fontFamily="monospace" android:textColor="?attr/colorPrimaryText" android:textIsSelectable="true" android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>

@@ -380,49 +380,23 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void placeDesktopNavigation(boolean desktop) {
+        // The home screen is intentionally kept clean: the Workspace navigation
+        // appears inside secondary pages (including Settings), not as a permanent
+        // rail on the main launcher. The toolbar remains the entry point to Settings.
         android.widget.FrameLayout rail = findViewById(R.id.DesktopRailHost);
         android.widget.FrameLayout tabs = findViewById(R.id.DesktopTabsHost);
         android.widget.LinearLayout nav = findViewById(R.id.PremiumTaskbar);
-        Configuration config = getResources().getConfiguration();
-        boolean wide = config.screenWidthDp >= 620 && config.screenHeightDp >= 295;
-        boolean changed = (nav.getOrientation() == android.widget.LinearLayout.VERTICAL) != wide;
-        android.widget.FrameLayout target = wide ? rail : tabs;
-        if (nav.getParent() != target) {
-            ((android.view.ViewGroup)nav.getParent()).removeView(nav);
-            target.addView(nav, new android.widget.FrameLayout.LayoutParams(-1, wide ? -1 : -2));
-            changed = true;
-        }
-        rail.getLayoutParams().width = wideRailWidth(config.screenWidthDp);
-        rail.setVisibility(desktop && wide ? View.VISIBLE : View.GONE);
-        tabs.setVisibility(desktop && !wide ? View.VISIBLE : View.GONE);
-        if (!changed && nav.getTag() != null) return;
-        nav.setTag(Boolean.TRUE);
-        nav.setOrientation(wide ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
-        int densityPadding = Math.round((wide ? 8 : 3) * getResources().getDisplayMetrics().density);
-        nav.setPaddingRelative(densityPadding, densityPadding, densityPadding, densityPadding);
-        findViewById(R.id.DesktopRailHeader).setVisibility(wide ? View.VISIBLE : View.GONE);
-        findViewById(R.id.DesktopRailClock).setVisibility(wide ? View.VISIBLE : View.GONE);
-        for (int i = 0; i < DESKTOP_ACTIONS.length; i++) {
-            androidx.appcompat.widget.AppCompatButton item = findViewById(DESKTOP_ACTIONS[i]);
-            int icon = DESKTOP_ICONS[i];
-            item.setText(!wide && i == 2 ? R.string.station_compact_controls : TITLES[i]);
-            item.setContentDescription(getText(TITLES[i]));
-            item.setTextSize(wide ? 13 : 11);
-            item.setGravity(wide ? android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL : android.view.Gravity.CENTER);
-            item.setPaddingRelative(wide ? densityPadding : 0, 0, wide ? densityPadding : 0, 0);
-            item.setCompoundDrawablesRelativeWithIntrinsicBounds(wide ? icon : 0, wide ? 0 : icon, 0, 0);
-            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(item, ContextCompat.getColorStateList(this, R.color.workspace_nav_text));
-            item.setLayoutParams(new android.widget.LinearLayout.LayoutParams(wide ? -1 : 0, -2, wide ? 0 : 1));
-        }
+        if (rail != null) rail.setVisibility(View.GONE);
+        if (tabs != null) tabs.setVisibility(View.GONE);
+        if (nav != null) nav.setVisibility(View.GONE);
     }
 
     private void placeWallpaper(boolean desktop) {
-        android.widget.FrameLayout host = desktop ? currentFragment.requireView().findViewById(R.id.StationWallpaperStage) : findViewById(R.id.WallpaperHost);
-        if (host == null || wallpaperView.getParent() == host) return;
-        if (wallpaperView.getParent() instanceof android.view.ViewGroup) {
-            ((android.view.ViewGroup)wallpaperView.getParent()).removeView(wallpaperView);
-        }
-        host.addView(wallpaperView, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // WallpaperView remains attached to WallpaperHost, which fills the entire
+        // activity window. Never reparent it into a fragment's content column:
+        // that caused uncovered strips and the cropped wallpaper-column effect.
+        View host = findViewById(R.id.WallpaperHost);
+        if (host != null) host.setVisibility(View.VISIBLE);
     }
 
     private void syncChrome() {
@@ -435,10 +409,10 @@ public class MainActivity extends AppCompatActivity {
         placeDesktopNavigation(desktop);
         findViewById(R.id.WorkspaceDivider).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         placeWallpaper(desktop && currentFragment.getView() != null);
-        boolean showWallpaper = desktop
-                || currentFragment instanceof ShortcutsFragment;
-        findViewById(R.id.WorkspaceContent).setBackgroundColor(!showWallpaper
-                ? resolveSurface() : android.graphics.Color.TRANSPARENT);
+        // Keep the wallpaper edge-to-edge on every launcher page. Page content,
+        // navigation and controls are translucent glass layers above this surface.
+        boolean showWallpaper = true;
+        findViewById(R.id.WorkspaceContent).setBackgroundColor(android.graphics.Color.TRANSPARENT);
         wallpaperView.setPlaybackAllowed(showWallpaper);
         for (int i = 0; i < ROWS.length; i++) {
             View row = findViewById(ROWS[i]);
