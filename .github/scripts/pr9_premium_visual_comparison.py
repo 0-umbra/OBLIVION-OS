@@ -122,10 +122,40 @@ def appearance():
     print('::notice::Verified real theme and logo galleries, three rendered About palettes, three branded surfaces and cold persistence',flush=True)
 
 
+def adaptive_desktop():
+    # Test landscape and both stacked and expanded layouts. Touch targets must
+    # be reachable, not merely present in the hierarchy.
+    try:
+        for size, dpi, rotation, label, should_split in [
+                ('720x1600', '320', '1', 'phone-landscape', True),
+                ('720x1600', '320', '0', 'phone-portrait', False),
+                ('1600x2560', '240', '1', 'tablet', True)]:
+            adb('shell','wm','size',size); adb('shell','wm','density',dpi)
+            adb('shell','settings','put','system','user_rotation',rotation)
+            time.sleep(2)
+            restart()
+            art, console, launch = (rect(id) for id in ('StationWallpaperStage','LaunchConsole','BTSelectedLaunch'))
+            if should_split:
+                assert art[2] <= console[0] and art[1] == console[1], (label,art,console)
+            else:
+                assert art[3] <= console[1] and art[0] == console[0], (label,art,console)
+            assert console[0] <= launch[0] < launch[2] <= console[2], (label,console,launch)
+            screenshot('after-home-'+label+'.png')
+            click('DesktopContainers'); wait_for('Containers route', lambda: shown('BTLibraryCreate'))
+            assert node('RailContainers').get('selected') == 'true'
+            open_home()
+    finally:
+        adb('shell','wm','size','reset'); adb('shell','wm','density','reset')
+        adb('shell','settings','put','system','user_rotation','1')
+        time.sleep(2)
+    print('::notice::Split landscape/tablet and stacked portrait launcher geometry and navigation passed',flush=True)
+
+
 def after():
     restart()
     wait_for('new desktop taskbar',lambda: shown('DesktopContainers'))
     routes('after')
+    adaptive_desktop()
     appearance()
     # Preserve functional route, export and adaptive-layout checks on the exact new build.
     rail('RailShortcuts'); rail('RailInputControls'); click('WorkspaceBack')

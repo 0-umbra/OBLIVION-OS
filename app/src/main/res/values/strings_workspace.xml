@@ -73,4 +73,18 @@
     <string name="handle_appearance">Handle appearance</string>
     <string name="handle_size">Touch handle size</string>
     <string name="handle_opacity">Closed handle opacity</string>
+    <string name="station_home_kicker">OBLIVION / WORKSTATION</string>
+    <string name="station_home_title">Desktop</string>
+    <string name="station_console_kicker">SELECTED CONTAINER</string>
+    <string name="station_resolution">RESOLUTION</string>
+    <string name="station_runtime">WINE RUNTIME</string>
+    <string name="station_configure">Container configuration</string>
+    <string name="station_ready">Ready</string>
+    <string name="station_busy">In use</string>
+    <string name="station_starting">Starting</string>
+    <string name="station_stopping">Stopping</string>
+    <string name="station_running">Running</string>
+    <string name="station_navigation">WORKSPACE</string>
+    <string name="station_create_container">New container</string>
+    <string name="station_compact_controls">Controls</string>
 </resources>

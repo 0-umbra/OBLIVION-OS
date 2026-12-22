@@ -18,12 +18,12 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:padding="18dp"
+            android:paddingVertical="12dp"
             android:layout_marginBottom="16dp"
-            android:background="@drawable/premium_panel">
+            android:background="@drawable/station_section">
             <ImageView
-                android:layout_width="58dp"
-                android:layout_height="58dp"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
                 android:src="@drawable/ic_workspace_inputs" app:tint="?attr/colorSecondaryAccent"
                 android:contentDescription="@string/app_name" />
             <LinearLayout
@@ -36,7 +36,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/input_intro_title"
-                    android:textSize="21sp"
+                    android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="?attr/colorPrimaryText" />
                 <TextView
@@ -49,7 +49,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout style="@style/SettingsGroup" android:background="@drawable/premium_panel">
+        <LinearLayout style="@style/SettingsGroup" android:background="@drawable/station_section">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

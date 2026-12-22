@@ -42,4 +42,31 @@
         <item name="android:paddingEnd">9dp</item>
         <item name="android:textSize">12sp</item>
     </style>
+    <style name="StationToolbarTitle" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textSize">16sp</item><item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.045</item>
+    </style>
+    <style name="StationMetricLabel" parent="PremiumEyebrow">
+        <item name="android:textSize">10sp</item><item name="android:textColor">?attr/colorSecondaryText</item>
+        <item name="android:maxLines">1</item><item name="android:ellipsize">end</item>
+    </style>
+    <style name="StationMetricValue">
+        <item name="android:layout_width">match_parent</item><item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">13sp</item><item name="android:textColor">?attr/colorPrimaryText</item>
+        <item name="android:maxLines">1</item><item name="android:ellipsize">end</item>
+    </style>
+    <style name="StationRule">
+        <item name="android:layout_width">match_parent</item><item name="android:layout_height">1dp</item>
+        <item name="android:background">?attr/colorOutline</item>
+    </style>
+    <style name="StationPrimaryAction" parent="WorkspaceLaunchButton">
+        <item name="android:layout_width">wrap_content</item><item name="android:layout_height">48dp</item>
+        <item name="android:minWidth">82dp</item><item name="android:paddingHorizontal">12dp</item>
+        <item name="android:lines">1</item><item name="android:ellipsize">end</item>
+    </style>
+    <style name="StationIconAction" parent="ToolButton">
+        <item name="android:layout_width">48dp</item><item name="android:layout_height">48dp</item>
+        <item name="android:padding">13dp</item><item name="android:scaleType">fitCenter</item>
+        <item name="android:background">?attr/selectableItemBackground</item><item name="android:tint">?attr/colorSecondaryAccent</item>
+    </style>
 </resources>

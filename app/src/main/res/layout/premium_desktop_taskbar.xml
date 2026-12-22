@@ -1,17 +1,21 @@
-<HorizontalScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/PremiumTaskbar" android:layout_width="match_parent" android:layout_height="54dp" android:fillViewport="true"
-    android:scrollbars="none" android:background="?attr/colorSecondarySurface" android:elevation="4dp">
-    <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical"
-        android:paddingHorizontal="12dp" android:orientation="horizontal">
-        <Button android:id="@+id/DesktopContainers" style="@style/PremiumTaskButton" android:text="@string/containers"
-            app:drawableStartCompat="@drawable/ic_workspace_containers" />
-        <Button android:id="@+id/DesktopShortcuts" style="@style/PremiumTaskButton" android:text="@string/shortcuts"
-            app:drawableStartCompat="@drawable/ic_workspace_shortcuts" />
-        <Button android:id="@+id/DesktopInput" style="@style/PremiumTaskButton" android:text="@string/input_controls"
-            app:drawableStartCompat="@drawable/ic_workspace_inputs" />
-        <Button android:id="@+id/DesktopSettings" style="@style/PremiumTaskButton" android:text="@string/settings"
-            app:drawableStartCompat="@drawable/ic_workspace_settings" />
-        <TextClock android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical"
-            android:paddingHorizontal="15dp" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/PremiumTaskbar" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:background="?attr/colorSecondarySurface">
+    <LinearLayout android:id="@+id/DesktopRailHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:visibility="gone" android:paddingBottom="4dp">
+        <TextView style="@style/PremiumEyebrow" android:layout_marginStart="12dp" android:paddingVertical="8dp" android:text="@string/station_navigation" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/DesktopOverview" style="@style/WorkspaceNavigationItem"
+            android:text="@string/station_home_title" app:drawableStartCompat="@drawable/ic_workspace_home" app:drawableTint="@color/workspace_nav_text" />
     </LinearLayout>
-</HorizontalScrollView>
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/DesktopContainers" style="@style/WorkspaceNavigationItem"
+        android:text="@string/containers" app:drawableStartCompat="@drawable/ic_workspace_containers" app:drawableTint="@color/workspace_nav_text" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/DesktopShortcuts" style="@style/WorkspaceNavigationItem"
+        android:text="@string/shortcuts" app:drawableStartCompat="@drawable/ic_workspace_shortcuts" app:drawableTint="@color/workspace_nav_text" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/DesktopInput" style="@style/WorkspaceNavigationItem"
+        android:text="@string/input_controls" app:drawableStartCompat="@drawable/ic_workspace_inputs" app:drawableTint="@color/workspace_nav_text" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/DesktopSettings" style="@style/WorkspaceNavigationItem"
+        android:text="@string/settings" app:drawableStartCompat="@drawable/ic_workspace_settings" app:drawableTint="@color/workspace_nav_text" />
+    <TextClock android:id="@+id/DesktopRailClock" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="bottom|start" android:padding="12dp" android:textColor="?attr/colorSecondaryText" android:textSize="13sp"
+        android:visibility="gone" />
+</LinearLayout>

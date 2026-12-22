@@ -4,7 +4,7 @@
     <FrameLayout android:id="@+id/StudioChrome" android:layout_width="match_parent" android:layout_height="match_parent">
         <HorizontalScrollView android:id="@+id/StudioToolScroll" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="top|center_horizontal" android:layout_margin="8dp" android:scrollbars="none"
-            android:background="@drawable/premium_panel" android:elevation="3dp">
+            android:background="@drawable/station_tool_surface" android:elevation="3dp">
             <LinearLayout android:id="@+id/Toolbox" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
                 <ImageButton android:id="@+id/BTMove" style="@style/ToolButton" android:contentDescription="@string/move_controls_toolbar" android:src="@drawable/icon_move" />
@@ -25,7 +25,7 @@
             </LinearLayout>
         </HorizontalScrollView>
         <HorizontalScrollView android:layout_width="wrap_content" android:layout_height="wrap_content" android:scrollbars="none"
-            android:layout_gravity="bottom|center_horizontal" android:layout_margin="8dp" android:background="@drawable/premium_panel" android:elevation="3dp">
+            android:layout_gravity="bottom|center_horizontal" android:layout_margin="8dp" android:background="@drawable/station_tool_surface" android:elevation="3dp">
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="6dp">
                 <TextView android:id="@+id/TVStudioState" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:paddingHorizontal="8dp" android:maxWidth="170dp" android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />

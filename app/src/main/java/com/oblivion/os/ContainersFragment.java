@@ -46,7 +46,7 @@ public class ContainersFragment extends Fragment {
     private View listPanel;
     private int selectedContainerId;
     private TextView selectedName;
-    private TextView selectedInfo;
+    private TextView selectedInfo, selectedRuntime, stationStatus;
     private WorkspacePosition placement;
     private TextView launchButton;
     private View picker;
@@ -105,6 +105,8 @@ public class ContainersFragment extends Fragment {
         listPanel = view.findViewById(R.id.ContainerListPanel);
         selectedName = view.findViewById(R.id.TVSelectedName);
         selectedInfo = view.findViewById(R.id.TVSelectedInfo);
+        selectedRuntime = view.findViewById(R.id.TVStationRuntime);
+        stationStatus = view.findViewById(R.id.TVStationStatus);
 
         picker = view.findViewById(R.id.BTWorkspacePicker);
         chevron = view.findViewById(R.id.IVWorkspaceChevron);
@@ -116,12 +118,12 @@ public class ContainersFragment extends Fragment {
             outsidePicker.setOnClickListener(v -> setPickerOpen(false));
             setPickerOpen(false);
             View dock = view.findViewById(R.id.WorkspaceDockColumn);
-            AppUtils.padForLauncherActions(view);
-            placement = new WorkspacePosition(view, dock, picker);
+            View console = view.findViewById(R.id.LaunchConsole);
+            placement = new WorkspacePosition(console, dock, picker);
             // WorkspaceHomeLayout measures widths before layout, so new fragments
             // and inset changes use the same available travel when restoring a position.
             View.OnLayoutChangeListener positionDock = (v, l, t, r, b, ol, ot, or, ob) -> placement.apply();
-            view.addOnLayoutChangeListener(positionDock);
+            console.addOnLayoutChangeListener(positionDock);
             dock.addOnLayoutChangeListener(positionDock);
         }
         recyclerView.setLayoutManager(new LinearLayoutManager(recyclerView.getContext()));
@@ -161,7 +163,7 @@ public class ContainersFragment extends Fragment {
         return containersAdapter.data.get(position);
     }
 
-    /** Keeps the floating launch card in sync with the selected row. */
+    /** Keeps the launch console in sync with the selected row. */
     private void updateSelectedPanel() {
         if (selectedPanel == null) return;
         Container selected = getSelectedContainer();
@@ -171,8 +173,11 @@ public class ContainersFragment extends Fragment {
         }
         selectedPanel.setVisibility(View.VISIBLE);
         selectedName.setText(selected.getName());
-        selectedInfo.setText(getString(R.string.container_summary,
-            selected.getScreenSize(), selected.getWineVersion()));
+        if (library) selectedInfo.setText(getString(R.string.container_summary, selected.getScreenSize(), selected.getWineVersion()));
+        else {
+            selectedInfo.setText(selected.getScreenSize());
+            selectedRuntime.setText(selected.getWineVersion());
+        }
         updateSessionStatus();
     }
 
@@ -193,8 +198,8 @@ public class ContainersFragment extends Fragment {
             this.dock = dock;
             this.selector = selector;
             prefs = PreferenceManager.getDefaultSharedPreferences(root.getContext());
-            x = clamp(prefs.getFloat(KEY_X, root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 0f : 1f));
-            y = clamp(prefs.getFloat(KEY_Y, 1f));
+            x = clamp(prefs.getFloat(KEY_X, root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 0f : .5f));
+            y = clamp(prefs.getFloat(KEY_Y, .5f));
             slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
             ViewCompat.addAccessibilityAction(selector, root.getResources().getString(R.string.move_workspace), (v, args) -> {
                 if (travelX() == 0) {
@@ -297,7 +302,7 @@ public class ContainersFragment extends Fragment {
         listPanel.setVisibility(open ? View.VISIBLE : View.GONE);
         boolean animate = open && com.oblivion.os.core.WorkspaceMotion.enabled(listPanel.getContext());
         listPanel.setAlpha(animate ? .82f : 1f);
-        if (animate) listPanel.animate().alpha(1f).setDuration(150).start();
+        if (animate) listPanel.animate().alpha(1f).setDuration(com.oblivion.os.core.WorkspaceMotion.duration(listPanel.getContext(), 150)).start();
         outsidePicker.setVisibility(open ? View.VISIBLE : View.GONE);
         chevron.setRotation(open ? 180 : 0);
         picker.setContentDescription(getString(open ? R.string.close_workspace_picker : R.string.workspace_picker_summary,
@@ -326,6 +331,15 @@ public class ContainersFragment extends Fragment {
         Container selected = getSelectedContainer();
         if (selected == null) return;
         XServerDisplayActivity.ContainerPhase phase = XServerDisplayActivity.containerPhase(selected.id);
+        if (stationStatus != null) {
+            int status = XServerDisplayActivity.hasContainerSession() ? R.string.station_busy : R.string.station_ready;
+            if (phase == XServerDisplayActivity.ContainerPhase.RUNNING) status = R.string.station_running;
+            else if (phase == XServerDisplayActivity.ContainerPhase.STARTING) status = R.string.station_starting;
+            else if (phase == XServerDisplayActivity.ContainerPhase.STOPPING) status = R.string.station_stopping;
+            stationStatus.setText(status);
+            stationStatus.setTextColor(AppUtils.getThemeColor(requireContext(), status == R.string.station_running
+                    ? R.attr.colorSuccess : R.attr.colorSecondaryText));
+        }
         // Android places PiP in the lower corner by default, over the dock's return button.
         // Avoid that corner only for the pinned session; never overwrite the saved position.
         if (placement != null) placement.keepClearOfPip(phase == XServerDisplayActivity.ContainerPhase.RUNNING

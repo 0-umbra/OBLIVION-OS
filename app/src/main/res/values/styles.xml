@@ -322,7 +322,7 @@
     <style name="SettingsGroup">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:background">@drawable/premium_panel</item>
+        <item name="android:background">@drawable/station_section</item>
         <item name="android:orientation">vertical</item>
         <item name="android:paddingLeft">14dp</item>
         <item name="android:paddingRight">14dp</item>

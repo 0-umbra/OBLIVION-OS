@@ -48,7 +48,7 @@ public final class AppearanceGallery {
             LinearLayout tile = new LinearLayout(context);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
-            tile.setMinimumHeight(dp(context, 94));
+            tile.setMinimumHeight(dp(context, logos ? 88 : 77));
             tile.setPadding(dp(context, 6), dp(context,8), dp(context,6), dp(context,8));
             tile.setBackground(surface(context, bg, rim, i == selected ? 2 : 1));
             tile.setSelected(i == selected);
@@ -66,22 +66,16 @@ public final class AppearanceGallery {
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 tile.addView(image, new LinearLayout.LayoutParams(dp(context,42),dp(context,42)));
             } else {
-                View previewStrip = new View(context);
-                GradientDrawable band = new GradientDrawable(GradientDrawable.Orientation.BL_TR,
-                    new int[]{color(preview,R.attr.colorPrimarySurface), color(preview,R.attr.colorElevatedSurface), accent});
-                band.setCornerRadius(dp(context, 5));
-                previewStrip.setBackground(band);
-                LinearLayout.LayoutParams strip = new LinearLayout.LayoutParams(-1,dp(context,24));
-                strip.bottomMargin = dp(context,6);
-                tile.addView(previewStrip, strip);
                 LinearLayout swatches = new LinearLayout(context);
+                swatches.setGravity(Gravity.CENTER);
                 for (int sample : new int[]{color(preview,R.attr.colorPrimarySurface),color(preview,R.attr.colorElevatedSurface),accent,ink}) {
                     View chip = new View(context);
                     chip.setBackground(surface(context,sample,rim,1));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(context,18),dp(context,16));
-                    lp.setMargins(dp(context,2),0,dp(context,2),0);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,dp(context,28),1);
+                    lp.setMargins(dp(context,1),0,dp(context,1),0);
                     swatches.addView(chip,lp);
                 }
+                swatches.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
                 tile.addView(swatches);
             }
             TextView label = new TextView(context);
@@ -105,7 +99,7 @@ public final class AppearanceGallery {
     private static GradientDrawable surface(Context context, int fill, int rim, int width) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
-        shape.setCornerRadius(dp(context, 8));
+        shape.setCornerRadius(dp(context, 5));
         shape.setStroke(dp(context, width), rim);
         return shape;
     }

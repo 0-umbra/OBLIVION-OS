@@ -197,7 +197,7 @@ jobs:
   workstation:
     needs: build
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 22
+    timeout-minutes: 27
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -207,7 +207,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: oblivion-os-pr9-compatible-v35
-          run-id: 50945266483
+          run-id: 51025412420
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/before
       - run: bash .github/scripts/prepare_arm64_android.sh
@@ -225,6 +225,9 @@ jobs:
       - name: Assemble screenshot comparisons for review
         if: always()
         run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" workstation
+      - name: Assemble adaptive launcher screenshots
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" home
       - name: Save logs from the test host
         if: always()
         run: |

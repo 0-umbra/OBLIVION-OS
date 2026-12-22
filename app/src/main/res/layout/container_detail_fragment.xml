@@ -17,11 +17,11 @@
         android:layout_marginTop="6dp"
         android:layout_marginStart="@dimen/screen_horizontal_padding"
         android:layout_marginEnd="@dimen/screen_horizontal_padding"
-        android:background="@drawable/premium_panel">
+        android:background="@drawable/station_section">
 
         <ImageView
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:src="@drawable/ic_workspace_containers" app:tint="?attr/colorSecondaryAccent"
             android:importantForAccessibility="no" />
 
@@ -61,7 +61,8 @@
         app:tabGravity="start"
         app:tabMode="scrollable"
         app:tabInlineLabel="true"
-        app:tabIndicatorColor="?attr/colorAccent"
+        app:tabIndicatorColor="?attr/colorSecondaryAccent"
+        app:tabIndicatorFullWidth="false"
         app:tabSelectedTextColor="?attr/colorSecondaryAccent">
 
         <com.google.android.material.tabs.TabItem

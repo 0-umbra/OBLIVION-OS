@@ -6,7 +6,7 @@
     android:layout_gravity="center"
     android:gravity="center"
     android:orientation="vertical"
-    android:background="@drawable/premium_panel"
+    android:background="@drawable/station_tool_surface"
     android:padding="16dp">
 
     <LinearLayout

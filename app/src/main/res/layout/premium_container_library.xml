@@ -1,7 +1,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingHorizontal="14dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="10dp"
-        android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/premium_panel">
+        android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/station_section">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
             <TextView style="@style/PremiumEyebrow" android:text="@string/container_library_title" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/container_library_summary"
@@ -19,7 +19,7 @@
     </FrameLayout>
     <LinearLayout android:id="@id/SelectedPanel" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginBottom="8dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/premium_panel" android:paddingHorizontal="8dp">
+        android:background="@drawable/station_tool_surface" android:paddingHorizontal="8dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@id/TVSelectedName" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="?attr/colorPrimaryText" android:maxLines="1" android:ellipsize="end" />

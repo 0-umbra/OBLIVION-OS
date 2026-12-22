@@ -55,6 +55,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String DETAIL = "detail:";
     private static final int[] ROUTES = {R.id.menu_item_containers, R.id.menu_item_shortcuts,
             R.id.menu_item_input_controls, R.id.menu_item_settings, R.id.menu_item_diagnostics, R.id.menu_item_about};
+    private static final int[] DESKTOP_ACTIONS = {R.id.DesktopContainers, R.id.DesktopShortcuts, R.id.DesktopInput, R.id.DesktopSettings};
+    private static final int[] DESKTOP_ICONS = {R.drawable.ic_workspace_containers, R.drawable.ic_workspace_shortcuts,
+            R.drawable.ic_workspace_inputs, R.drawable.ic_workspace_settings};
     private static final int[] ROWS = {R.id.RailContainers, R.id.RailShortcuts, R.id.RailInputControls,
             R.id.RailSettings, R.id.RailDiagnostics, R.id.RailAbout};
     private static final int[] TITLES = {R.string.containers, R.string.shortcuts, R.string.input_controls,
@@ -91,14 +94,15 @@ public class MainActivity extends AppCompatActivity {
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);
         selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
         bindSidebar();
-        int[] taskActions = {R.id.DesktopContainers, R.id.DesktopShortcuts, R.id.DesktopInput, R.id.DesktopSettings};
-        int[] taskRoutes = {R.id.menu_item_containers, R.id.menu_item_shortcuts, R.id.menu_item_input_controls, R.id.menu_item_settings};
-        for (int i = 0; i < taskActions.length; i++) {
-            int target = taskRoutes[i];
-            View action = findViewById(taskActions[i]);
+        for (int i = 0; i < DESKTOP_ACTIONS.length; i++) {
+            int target = ROUTES[i];
+            View action = findViewById(DESKTOP_ACTIONS[i]);
             action.setOnClickListener(v -> selectDestination(target));
             WorkspaceMotion.press(action);
         }
+        View overview = findViewById(R.id.DesktopOverview);
+        overview.setSelected(true);
+        overview.setFocusable(false);
         if (fragments.findFragmentById(R.id.FLFragmentContainer) != null) syncChrome();
         else if (editInputControls) replaceInitial(new InputControlsFragment(selectedProfileId), "guest-editor");
         else {
@@ -199,6 +203,7 @@ public class MainActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         sizeSidebar();
+        syncChrome();
         if ((newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) && currentFragment instanceof BaseFileManagerFragment) {
             ((BaseFileManagerFragment)currentFragment).onOrientationChanged();
@@ -351,17 +356,64 @@ public class MainActivity extends AppCompatActivity {
         return 0;
     }
 
+    private void placeDesktopNavigation(boolean desktop) {
+        android.widget.FrameLayout rail = findViewById(R.id.DesktopRailHost);
+        android.widget.FrameLayout tabs = findViewById(R.id.DesktopTabsHost);
+        android.widget.LinearLayout nav = findViewById(R.id.PremiumTaskbar);
+        Configuration config = getResources().getConfiguration();
+        boolean wide = config.screenWidthDp >= 620 && config.screenHeightDp >= 295;
+        boolean changed = (nav.getOrientation() == android.widget.LinearLayout.VERTICAL) != wide;
+        android.widget.FrameLayout target = wide ? rail : tabs;
+        if (nav.getParent() != target) {
+            ((android.view.ViewGroup)nav.getParent()).removeView(nav);
+            target.addView(nav, new android.widget.FrameLayout.LayoutParams(-1, wide ? -1 : -2));
+            changed = true;
+        }
+        rail.setVisibility(desktop && wide ? View.VISIBLE : View.GONE);
+        tabs.setVisibility(desktop && !wide ? View.VISIBLE : View.GONE);
+        if (!changed && nav.getTag() != null) return;
+        nav.setTag(Boolean.TRUE);
+        nav.setOrientation(wide ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
+        int densityPadding = Math.round((wide ? 8 : 3) * getResources().getDisplayMetrics().density);
+        nav.setPaddingRelative(densityPadding, densityPadding, densityPadding, densityPadding);
+        findViewById(R.id.DesktopRailHeader).setVisibility(wide ? View.VISIBLE : View.GONE);
+        findViewById(R.id.DesktopRailClock).setVisibility(wide ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < DESKTOP_ACTIONS.length; i++) {
+            androidx.appcompat.widget.AppCompatButton item = findViewById(DESKTOP_ACTIONS[i]);
+            int icon = DESKTOP_ICONS[i];
+            item.setText(!wide && i == 2 ? R.string.station_compact_controls : TITLES[i]);
+            item.setContentDescription(getText(TITLES[i]));
+            item.setTextSize(wide ? 13 : 11);
+            item.setGravity(wide ? android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL : android.view.Gravity.CENTER);
+            item.setPaddingRelative(wide ? densityPadding : 0, 0, wide ? densityPadding : 0, 0);
+            item.setCompoundDrawablesRelativeWithIntrinsicBounds(wide ? icon : 0, wide ? 0 : icon, 0, 0);
+            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(item, ContextCompat.getColorStateList(this, R.color.workspace_nav_text));
+            item.setLayoutParams(new android.widget.LinearLayout.LayoutParams(wide ? -1 : 0, -2, wide ? 0 : 1));
+        }
+    }
+
+    private void placeWallpaper(boolean desktop) {
+        android.widget.FrameLayout host = desktop ? currentFragment.requireView().findViewById(R.id.StationWallpaperStage) : findViewById(R.id.WallpaperHost);
+        if (host == null || wallpaperView.getParent() == host) return;
+        if (wallpaperView.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup)wallpaperView.getParent()).removeView(wallpaperView);
+        }
+        host.addView(wallpaperView, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
+    }
+
     private void syncChrome() {
         currentFragment = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
         if (currentFragment == null) return;
         int route = activeRoute();
         sidebarShown = route != 0 && !editInputControls;
         findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
+        boolean desktop = DESKTOP.equals(currentFragment.getTag());
+        placeDesktopNavigation(desktop);
         findViewById(R.id.WorkspaceDivider).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
-        findViewById(R.id.PremiumTaskbar).setVisibility(DESKTOP.equals(currentFragment.getTag()) ? View.VISIBLE : View.GONE);
-        boolean showWallpaper = (!sidebarShown && currentFragment instanceof ContainersFragment)
+        placeWallpaper(desktop && currentFragment.getView() != null);
+        boolean showWallpaper = desktop
                 || currentFragment instanceof ShortcutsFragment;
-        findViewById(R.id.WorkspaceContent).setBackgroundColor(sidebarShown && !showWallpaper
+        findViewById(R.id.WorkspaceContent).setBackgroundColor(!showWallpaper
                 ? resolveSurface() : android.graphics.Color.TRANSPARENT);
         wallpaperView.setPlaybackAllowed(showWallpaper);
         for (int i = 0; i < ROWS.length; i++) {
@@ -390,7 +442,7 @@ public class MainActivity extends AppCompatActivity {
             logo = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, icon);
             if (logo != null) {
                 logo = DrawableCompat.wrap(logo.mutate());
-                DrawableCompat.setTint(logo, mark == 0 ? 0xffd5d0c5 : 0xffe5c38c);
+                DrawableCompat.setTint(logo, AppUtils.getThemeColor(this, R.attr.colorSecondaryAccent));
             }
         }
         toolbar.setLogo(logo);
