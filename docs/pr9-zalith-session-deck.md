@@ -25,3 +25,5 @@ Paths here are relative to Zalith's `ZalithLauncher/src/main/java/com/movtery/za
 ## Verification gate
 
 Local XML/reference checks, Python compilation, shell syntax and palette tests passed. The first CI run (`51038684858`) stopped during `:app:compressDebugAssets` and did not emit an APK. The retry increases only the CI Gradle heap and reports asset compressor failures more precisely; it does not alter runtime asset contents or packaging formats.
+
+The retry built and signed `com.oblivion.os` v35 / 11.3 (`arm64-v8a`) from `483198af4c03b9cac2539f94fbb70d063592e953`. [APK](https://github.com/0-umbra/OBLIVION-OS/actions/runs/51039144658/artifacts/17538927624) and [matching pinned-submodule source ZIP](https://github.com/0-umbra/OBLIVION-OS/actions/runs/51039144658/artifacts/17537404434). APK SHA-256: `bb8460b214eaea33487e5243560de70f2c8fb6e55d1694e6f2736d9b8ee4da5b`. [Build run](https://github.com/0-umbra/OBLIVION-OS/actions/runs/51039144658) passed the debug build, unit tests, integrity, package, ABI, certificate and alignment checks.
