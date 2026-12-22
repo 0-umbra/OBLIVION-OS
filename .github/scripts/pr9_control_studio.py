@@ -55,9 +55,11 @@ def main():
     adb('shell','input','swipe',str(x),str(y),str(int(.52*w)),str(int(.58*h)),'440')
     click('BTStudioDuplicate')
     click('BTStudioUndo'); click('BTStudioRedo')
+    wait_for('redo restores two-control draft', lambda: shown('BTStudioUndo'))
     screenshot('studio-draft-two-controls.png')
     click('BTStudioPreview'); click('BTStudioCancel')  # Back exits preview first.
     click('BTStudioPreview')
+    wait_for('preview hides the editing toolbar', lambda: True if not node('BTAddElement') else None)
     screenshot('studio-preview-no-grid.png')
     click('BTStudioSave')
     wait_for('editor closed', lambda: shown('BTControlsEditor'))

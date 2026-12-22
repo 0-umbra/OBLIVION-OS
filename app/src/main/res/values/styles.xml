@@ -415,11 +415,11 @@
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:clickable">true</item>
-        <item name="android:background">@drawable/premium_panel</item>
+        <item name="android:background">@drawable/station_tool_surface</item>
         <item name="itemBackground">@drawable/navigation_item_background</item>
         <item name="itemHorizontalPadding">12dp</item>
         <item name="itemIconPadding">10dp</item>
-        <item name="itemIconSize">22dp</item>
+        <item name="itemIconSize">20dp</item>
         <item name="itemMaxLines">2</item>
         <item name="itemIconTint">?attr/colorSecondaryAccent</item>
         <item name="itemTextAppearance">@style/NavigationItemText</item>

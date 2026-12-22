@@ -256,6 +256,9 @@ jobs:
           echo "::notice::Runtime APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
           adb install -g "$apk"
           python3 .github/scripts/pr9_control_studio.py "$RUNNER_TEMP/arm64-evidence"
+      - name: Assemble Studio captures from the signed install
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" studio
       - name: Save logs and stop disposable Android
         if: always()
         run: |

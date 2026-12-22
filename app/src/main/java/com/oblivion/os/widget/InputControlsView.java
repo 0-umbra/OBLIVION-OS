@@ -19,6 +19,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import com.oblivion.os.R;
+import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.inputcontrols.Binding;
 import com.oblivion.os.inputcontrols.ControlElement;
 import com.oblivion.os.inputcontrols.ControlsProfile;
@@ -40,6 +42,7 @@ import java.util.TimerTask;
 public class InputControlsView extends View {
     public static final float DEFAULT_OVERLAY_OPACITY = 0.4f;
     private boolean editMode;
+    private int editorGridColor, editorAxisColor;
     private boolean editorGrid = true, editorSnap = true, editorPreview;
     private boolean resizeElement;
     private int originalX, originalY;
@@ -78,6 +81,11 @@ public class InputControlsView extends View {
 
     public void setEditMode(boolean editMode) {
         this.editMode = editMode;
+        if (editMode) {
+            int ink = AppUtils.getThemeColor(getContext(), R.attr.colorPrimaryText);
+            editorGridColor = androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 25);
+            editorAxisColor = androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 65);
+        }
     }
 
     public boolean isEditMode() {
@@ -149,7 +157,7 @@ public class InputControlsView extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeWidth(snappingSize * 0.0625f);
         paint.setAntiAlias(false);
-        paint.setColor(0xff303030);
+        paint.setColor(editorGridColor);
 
         int width = getMaxWidth();
         int height = getMaxHeight();
@@ -159,12 +167,10 @@ public class InputControlsView extends View {
 
         float cx = Mathf.roundTo(width * 0.5f, snappingSize);
         float cy = Mathf.roundTo(height * 0.5f, snappingSize);
-        paint.setColor(0xff424242);
+        paint.setColor(editorAxisColor);
 
-        for (int i = 0; i < width; i += snappingSize * 2) {
-            canvas.drawLine(cx, i, cx, i + snappingSize, paint);
-            canvas.drawLine(i, cy, i + snappingSize, cy, paint);
-        }
+        for (int i = 0; i < height; i += snappingSize * 2) canvas.drawLine(cx, i, cx, i + snappingSize, paint);
+        for (int i = 0; i < width; i += snappingSize * 2) canvas.drawLine(i, cy, i + snappingSize, cy, paint);
 
         paint.setAntiAlias(true);
     }
