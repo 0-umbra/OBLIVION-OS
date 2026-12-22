@@ -25,6 +25,8 @@
     <string name="hide_input_drawer">Close Input Controls</string>
     <string name="show_session_drawer">Open Session</string>
     <string name="hide_session_drawer">Close Session</string>
+    <string name="open_session_menu">Open session and input controls</string>
+    <string name="close_session_menu">Close session and input controls</string>
     <item type="id" name="LauncherSettings" />
     <string name="workspace_home">Home</string>
     <string name="workspace_reduce_motion">Reduce motion</string>
