@@ -240,7 +240,7 @@
     </style>
     <style name="ButtonNeutral" parent="BaseButton">
         <item name="android:background">@drawable/button_neutral</item>
-        <item name="android:textColor">?attr/colorSecondaryAccent</item>
+        <item name="android:textColor">?attr/colorPrimaryText</item>
     </style>
     <style name="ButtonPositive" parent="BaseButton">
         <item name="android:background">@drawable/button_positive</item>

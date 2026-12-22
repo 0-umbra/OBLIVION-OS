@@ -27,6 +27,31 @@ class PremiumAppearanceTest(unittest.TestCase):
                             self.assertGreaterEqual(contrast(values[surface],values[text]), 4.5, (surface,text))
                     self.assertGreaterEqual(contrast(values['colorAccent'],values['colorOnAccent']),4.5)
 
+    def test_glass_text_at_compositing_extremes(self):
+        ns = '{http://schemas.android.com/apk/res/android}'
+        cases = {
+            'glass_card_fill': ('colorPrimaryText',),
+            'glass_panel_fill': ('colorPrimaryText', 'colorSecondaryText', 'colorSecondaryAccent'),
+            'glass_modal_fill': ('colorPrimaryText', 'colorSecondaryText', 'colorSecondaryAccent'),
+            'glass_raised_fill': ('colorPrimaryText',),
+            'glass_accent_fill': ('colorOnAccent',),
+            'glass_accent_pressed': ('colorOnAccent',),
+        }
+        for resource, text_attrs in cases.items():
+            item = ET.parse(RES/'color'/f'{resource}.xml').getroot().find('item')
+            opacity = float(item.attrib[ns+'alpha'])
+            bg = item.attrib[ns+'color'].removeprefix('?attr/')
+            self.assertLess(opacity, 1, resource)
+            for name, base, accent in PALETTES:
+                for dark in (False, True):
+                    colors = tokens(base, accent, dark)
+                    for backdrop in (0, 255):
+                        composite = '#' + ''.join(f'{round(int(colors[bg][i:i+2],16)*opacity + backdrop*(1-opacity)):02x}'
+                                                  for i in (1, 3, 5))
+                        for attr in text_attrs:
+                            with self.subTest(resource=resource, palette=name, dark=dark, backdrop=backdrop, attr=attr):
+                                self.assertGreaterEqual(contrast(composite, colors[attr]), 4.5)
+
     def test_emblem_resources(self):
         self.assertEqual(len(MARKS), 20)
         self.assertEqual(len({path for _,path in MARKS}), 20)

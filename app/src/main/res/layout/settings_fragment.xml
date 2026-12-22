@@ -277,9 +277,7 @@
                         android:layout_width="match_parent"
                         android:entries="@array/language_entries" />
 
-                    <Button android:id="@+id/BTPinBrand" style="@style/ButtonNeutral"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
-                        android:visibility="gone" android:text="@string/premium_pin_brand" />
+
 
                     <CheckBox
                         android:id="@+id/CBOpenAndroidBrowserFromWine"

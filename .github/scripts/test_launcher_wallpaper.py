@@ -1619,7 +1619,7 @@ if "--glass-workspace" in sys.argv[2:]:
             host = node(tree, scroll)
             if item is not None:
                 l,t,r,b = bounds(item)
-                if r-l > 30 and b-t > 28:
+                if r-l > 30 and b-t >= (12 if id == "TVWallpaperState" else 28):
                     return item
             l,t,r,b = bounds(host)
             x = str((l+r)//2)
@@ -1643,17 +1643,28 @@ if "--glass-workspace" in sys.argv[2:]:
         tap_id("RailWallpaper")
         wait_for(lambda t: node(t, "SectionWallpaper"), "Workspace controls inside Settings")
 
-    colors = [(36, 99, 124), (174, 106, 67), (91, 142, 104)]
+    colors = [(22, 66, 118), (171, 102, 61), (190, 188, 110)]
     with tempfile.TemporaryDirectory(prefix="pr9-glass-") as directory:
         sample = Path(directory) / "Oblivion-glass-viewport.png"
-        image(sample, 1200, 900, colors)
+        fixture = Image.new("RGB", (1200, 900))
+        for i, color in enumerate(colors):
+            fixture.paste(color, (i * 400, 0, (i + 1) * 400, 900))
+        # Center crop must discard these bands on a landscape display.
+        fixture.paste((245, 5, 220), (0, 0, 1200, 75))
+        fixture.paste((245, 5, 220), (0, 825, 1200, 900))
+        fixture.save(sample)
         publish_fixture(sample, sample.name)
         workspace()
         reveal("BTWallpaperImage")
         choose("BTWallpaperImage", sample.name)
         text_is("TVWallpaperState", "Preview ready · Apply to set wallpaper")
         reveal("BTWallpaperApply")
-        stored = apply(1)
+        tap_id("BTWallpaperApply")
+        wait_for(lambda _: preferences().get("home_wallpaper_uri") or None,
+                 "saved wallpaper preference", 45)
+        prefs = preferences()
+        assert prefs["home_wallpaper_type"] == "1" and prefs["home_wallpaper_blur"] == "0", prefs
+        stored = "files/launcher-wallpapers/" + prefs["home_wallpaper_uri"].split(":", 1)[1]
         assert adb("exec-out", "run-as", PKG, "cat", stored) == sample.read_bytes()
         restart_at_home()
         def edges(_):
@@ -1675,8 +1686,8 @@ if "--glass-workspace" in sys.argv[2:]:
         assert node(tree, text="OBLIVION OS") is not None
         l,t,r,b = bounds(node(tree, "Toolbar"))
         # Just above the text, compare two actual glass pixels over distinct bands.
-        p = desktop.getpixel((l+(r-l)//3-20,t+8))[:3]
-        q = desktop.getpixel((r-(r-l)//3+20,t+8))[:3]
+        p = desktop.getpixel((l+(r-l)//4,t+8))[:3]
+        q = desktop.getpixel((r-(r-l)//4,t+8))[:3]
         assert max(abs(a-b) for a,b in zip(p,q)) >= 5, (p,q)
         assert node(tree, "DesktopSettings") is not None
         tap_id("BTWorkspacePicker")
@@ -1687,6 +1698,7 @@ if "--glass-workspace" in sys.argv[2:]:
         screenshot("glass-settings.png")
         assert node(ui(), "SidebarBrandMark") is not None
         workspace()
+        reveal("TVWallpaperState")
         text_is("TVWallpaperState", "Custom image wallpaper")
         screenshot("glass-workspace.png")
         reveal("BTPremiumLogo")
