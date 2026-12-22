@@ -2,7 +2,7 @@
     android:id="@+id/WorkspaceSidebar" android:layout_width="160dp" android:layout_height="match_parent"
     android:orientation="vertical" android:background="?attr/colorSecondarySurface" android:visibility="gone">
     <include layout="@layout/premium_workspace_brand" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
+    <LinearLayout android:id="@+id/WorkspaceRailActions" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
         <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/WorkspaceBack" style="@style/WorkspaceIconButton"
             android:contentDescription="@string/go_back" app:srcCompat="@drawable/ic_workspace_back" app:tint="@color/workspace_nav_text" />
         <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/WorkspaceHome" style="@style/WorkspaceIconButton"

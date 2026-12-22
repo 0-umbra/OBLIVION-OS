@@ -25,6 +25,13 @@ def routes(prefix):
     screenshot(prefix+'-desktop.png')
     sidebar()
     screenshot(prefix+'-settings.png')
+    if prefix == 'after':
+        if not shown('RailWallpaper'):
+            l,t,r,b = rect('SettingsTabs')
+            adb('shell','input','swipe',str(r-12),str((t+b)//2),str(l+12),str((t+b)//2),'480')
+        click('RailWallpaper')
+        wait_for('Wallpaper manager', lambda: shown('WallpaperPreview'))
+        screenshot('after-wallpaper-manager.png')
     for route, signature in [('Containers','BTSelectedLaunch'),('Shortcuts','TVEmptyText'),
                              ('InputControls','SProfile'),('Diagnostics','TVDiagnosticLog'),('About','BTOpenLicenses')]:
         rail('Rail'+route)

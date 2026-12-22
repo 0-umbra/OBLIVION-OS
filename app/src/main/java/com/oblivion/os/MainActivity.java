@@ -289,14 +289,37 @@ public class MainActivity extends AppCompatActivity {
         sizeSidebar();
     }
 
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private int wideRailWidth(int viewportDp) {
+        return dp(Math.max(160, Math.min(206, viewportDp * .19f)));
+    }
+
     private void sizeSidebar() {
         View sidebar = findViewById(R.id.WorkspaceSidebar);
         if (sidebar == null) return;
         int width = getResources().getConfiguration().screenWidthDp;
-        float ratio = width < 600 ? .30f : .25f;
+        boolean compact = width < 475;
         android.view.ViewGroup.LayoutParams lp = sidebar.getLayoutParams();
-        lp.width = Math.round(Math.min(252f, Math.max(92f, width * ratio)) * getResources().getDisplayMetrics().density);
+        lp.width = compact ? dp(58) : wideRailWidth(width);
         sidebar.setLayoutParams(lp);
+        findViewById(R.id.SidebarBrandWordmark).setVisibility(compact ? View.GONE : View.VISIBLE);
+        android.widget.LinearLayout actions = findViewById(R.id.WorkspaceRailActions);
+        actions.setOrientation(compact ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
+        actions.getLayoutParams().height = dp(compact ? 96 : 48);
+        for (int action : new int[]{R.id.WorkspaceBack, R.id.WorkspaceHome}) {
+            findViewById(action).setLayoutParams(new android.widget.LinearLayout.LayoutParams(compact ? -1 : 0, compact ? dp(48) : -1, compact ? 0 : 1));
+        }
+        for (int i = 0; i < ROWS.length; i++) {
+            androidx.appcompat.widget.AppCompatButton button = findViewById(ROWS[i]);
+            button.setText(compact ? null : getText(TITLES[i]));
+            button.setContentDescription(getText(TITLES[i]));
+            button.setTooltipText(getText(TITLES[i]));
+            button.setGravity(compact ? android.view.Gravity.CENTER : android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            button.setPaddingRelative(compact ? dp(15) : dp(8), 0, dp(4), 0);
+        }
     }
 
     private Fragment createPage(int route) {
@@ -369,6 +392,7 @@ public class MainActivity extends AppCompatActivity {
             target.addView(nav, new android.widget.FrameLayout.LayoutParams(-1, wide ? -1 : -2));
             changed = true;
         }
+        rail.getLayoutParams().width = wideRailWidth(config.screenWidthDp);
         rail.setVisibility(desktop && wide ? View.VISIBLE : View.GONE);
         tabs.setVisibility(desktop && !wide ? View.VISIBLE : View.GONE);
         if (!changed && nav.getTag() != null) return;
