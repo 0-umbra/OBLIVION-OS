@@ -28,7 +28,7 @@ jobs:
           run-id: 50949636113
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/visual
-      - name: Expose bounded visual previews for reviewers
+      - name: Expose size-capped visual previews for reviewers
         run: |
           python3 -m pip install --user Pillow
           python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation

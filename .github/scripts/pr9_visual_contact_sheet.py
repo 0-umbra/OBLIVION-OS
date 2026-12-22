@@ -29,14 +29,18 @@ def contact_sheet(name, rows, width=544):
                 page.paste(ImageOps.pad(source.convert('RGB'),(width,height),color='#101114'), (x,y+label_height))
     page.save(out / (name+'.jpg'),quality=91)
     # A bounded preview for environments that can read checks but cannot reach the artifact CDN.
-    page.thumbnail((760,900))
-    encoded = BytesIO()
-    page.save(encoded, format='JPEG', quality=64, optimize=True)
-    data = base64.b64encode(encoded.getvalue()).decode('ascii')
+    page.thumbnail((760,820))
+    while True:
+        encoded = BytesIO()
+        page.save(encoded, format='JPEG', quality=60, optimize=True)
+        data = base64.b64encode(encoded.getvalue()).decode('ascii')
+        if len(data) <= 31500:
+            break
+        page.thumbnail(tuple(max(1, int(size * .86)) for size in page.size))
     parts = [data[i:i+3500] for i in range(0,len(data),3500)]
-    if len(parts) <= 14:
-        for i, part in enumerate(parts, 1):
-            print(f'::notice::PR9-PREVIEW {name} {i}/{len(parts)} {part}',flush=True)
+    for i, part in enumerate(parts, 1):
+        print(f'::notice::PR9-PREVIEW {name} {i}/{len(parts)} {part}',flush=True)
+
 
 
 if sys.argv[2]=='workstation':
