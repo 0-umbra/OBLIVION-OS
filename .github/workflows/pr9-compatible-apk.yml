@@ -66,15 +66,26 @@ jobs:
             echo '::error::Configured certificate differs from installed candidate. No APK signed.'; exit 1
           fi
           build_apk() {
-            ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon > "$RUNNER_TEMP/pr9-private-build.log" 2>&1
+            ./gradlew :app:assembleDebug :app:testDebugUnitTest --max-workers=2 --no-daemon "$@" > "$RUNNER_TEMP/pr9-private-build.log" 2>&1
           }
           build_ok=false
           if build_apk; then
             build_ok=true
           elif grep -q '429 from server' "$RUNNER_TEMP/pr9-private-build.log"; then
-            echo '::warning::Maven Central rate-limited dependency resolution. Retrying once.'
-            sleep 30
-            if build_apk; then build_ok=true; fi
+            echo '::warning::Maven Central rate-limited dependency resolution. Retrying through the public Central mirror.'
+            cat > "$RUNNER_TEMP/pr9-central-mirror.gradle" <<'MIRROR'
+          def useCentralMirror = { repo ->
+              if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+                  repo.url?.host == 'repo.maven.apache.org') {
+                  repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+              }
+          }
+          gradle.beforeProject { p ->
+              p.buildscript.repositories.all(useCentralMirror)
+              p.repositories.all(useCentralMirror)
+          }
+          MIRROR
+            if build_apk --init-script "$RUNNER_TEMP/pr9-central-mirror.gradle"; then build_ok=true; fi
           fi
           if [[ "$build_ok" != true ]]; then
             python3 - <<'PYBUILD'
