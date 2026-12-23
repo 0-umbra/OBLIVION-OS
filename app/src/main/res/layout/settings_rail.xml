@@ -1,42 +1,51 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/SettingsTabs"
-    android:layout_width="124dp"
-    android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:scrollbars="none"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/SettingsRailSurface"
+    android:layout_width="124dp" android:layout_height="match_parent"
+    android:layout_marginVertical="5dp" android:orientation="vertical"
     android:background="@drawable/workspace_glass">
-    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
-        <LinearLayout android:id="@+id/SettingsRail"
-            android:layout_width="match_parent" android:layout_height="match_parent"
-            android:orientation="vertical" android:paddingHorizontal="5dp" android:paddingVertical="8dp">
-            <Button android:id="@+id/RailMouse" style="@style/WorkspaceNavigationItem"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
-                android:text="@string/mouse" />
-            <Button android:id="@+id/RailControllers" style="@style/WorkspaceNavigationItem"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
-                android:text="@string/settings_controllers" />
-            <Button android:id="@+id/RailSound" style="@style/WorkspaceNavigationItem"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
-                android:text="@string/sound" />
-            <Button android:id="@+id/RailSystem" style="@style/WorkspaceNavigationItem"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
-                android:text="@string/system" />
-            <Button android:id="@+id/RailAdvanced" style="@style/WorkspaceNavigationItem"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
-                android:text="@string/advanced" />
-            <Button android:id="@+id/RailWallpaper" style="@style/WorkspaceNavigationItem"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
-                android:text="@string/workspace_settings" />
-        </LinearLayout>
-        <View android:id="@+id/SettingsTabMarker"
-            android:layout_width="2dp" android:layout_height="24dp"
-            android:layout_gravity="start|top" android:background="?attr/colorSecondaryAccent"
-            android:importantForAccessibility="no" />
-    </FrameLayout>
-</ScrollView>
+    <TextView android:id="@+id/SettingsRailTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:accessibilityHeading="true" android:fontFamily="sans-serif-medium"
+        android:paddingStart="12dp" android:paddingTop="11dp" android:paddingBottom="8dp"
+        android:text="@string/settings" android:textColor="?attr/colorPrimaryText" android:textSize="16sp" />
+    <View android:layout_width="match_parent" android:layout_height="1dp"
+        android:layout_marginHorizontal="6dp" android:background="?attr/colorOutline" />
+    <ScrollView android:id="@+id/SettingsTabs"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fillViewport="true" android:scrollbars="none">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+            <LinearLayout android:id="@+id/SettingsRail"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:orientation="vertical" android:paddingHorizontal="5dp" android:paddingVertical="5dp">
+                <Button android:id="@+id/RailMouse" style="@style/WorkspaceNavigationItem"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
+                    android:text="@string/mouse" />
+                <Button android:id="@+id/RailControllers" style="@style/WorkspaceNavigationItem"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
+                    android:text="@string/settings_controllers" />
+                <Button android:id="@+id/RailSound" style="@style/WorkspaceNavigationItem"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
+                    android:text="@string/sound" />
+                <Button android:id="@+id/RailSystem" style="@style/WorkspaceNavigationItem"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
+                    android:text="@string/system" />
+                <Button android:id="@+id/RailAdvanced" style="@style/WorkspaceNavigationItem"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
+                    android:text="@string/advanced" />
+                <Button android:id="@+id/RailWallpaper" style="@style/WorkspaceNavigationItem"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:minHeight="46dp" android:paddingHorizontal="8dp"
+                    android:text="@string/workspace_settings" />
+            </LinearLayout>
+            <View android:id="@+id/SettingsTabMarker"
+                android:layout_width="2dp" android:layout_height="24dp"
+                android:layout_gravity="start|top" android:background="?attr/colorSecondaryAccent"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+    </ScrollView>
+</LinearLayout>

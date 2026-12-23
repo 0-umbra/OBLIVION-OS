@@ -115,8 +115,14 @@ public class ContainerDetailFragment extends Fragment {
         if (requestCode == MainActivity.OPEN_DIRECTORY_REQUEST_CODE) openDirectoryCallback = null;
     }
 
+    private View toolbarSave;
+
     @Override
     public void onDestroyView() {
+        if (toolbarSave != null && toolbarSave.getParent() instanceof ViewGroup) {
+            ((ViewGroup)toolbarSave.getParent()).removeView(toolbarSave);
+        }
+        toolbarSave = null;
         openDirectoryCallback = null;
         if (preloaderDialog != null) preloaderDialog.close();
         super.onDestroyView();
@@ -128,6 +134,11 @@ public class ContainerDetailFragment extends Fragment {
         AppCompatActivity activity = (AppCompatActivity)getActivity();
         ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
         if (actionBar == null) return;
+        toolbarSave = view.findViewById(R.id.BTConfirm);
+        ViewGroup host = activity.findViewById(R.id.EditorSaveHost);
+        ((ViewGroup)toolbarSave.getParent()).removeView(toolbarSave);
+        host.addView(toolbarSave, new android.widget.FrameLayout.LayoutParams(-2,
+                Math.round(40 * getResources().getDisplayMetrics().density), android.view.Gravity.CENTER_VERTICAL));
         actionBar.setTitle(isEditMode() ? R.string.edit_container : R.string.new_container);
         AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
     }

@@ -26,4 +26,6 @@
                 android:text="@string/about" app:drawableStartCompat="@drawable/ic_workspace_about" app:drawableTint="@color/workspace_nav_text" />
         </LinearLayout>
     </ScrollView>
+    <FrameLayout android:id="@+id/SettingsSaveHost"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
 </LinearLayout>

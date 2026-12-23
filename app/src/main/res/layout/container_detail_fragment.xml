@@ -4,7 +4,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/workspace_glass"
     android:paddingBottom="4dp"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
@@ -18,8 +17,7 @@
         android:layout_marginBottom="6dp"
         android:layout_marginTop="6dp"
         android:layout_marginStart="@dimen/screen_horizontal_padding"
-        android:layout_marginEnd="@dimen/screen_horizontal_padding"
-        android:background="@drawable/station_section">
+        android:layout_marginEnd="@dimen/screen_horizontal_padding">
 
         <ImageView
             android:layout_width="24dp"
@@ -52,10 +50,9 @@
 
         <Button
             android:id="@+id/BTConfirm"
-            style="@style/ButtonPositive"
+            style="@style/WorkspaceSaveAction"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_height="40dp"
             android:minWidth="112dp"
             android:text="@string/save_changes" />
     </LinearLayout>
@@ -114,9 +111,11 @@
         android:layout_weight="1"
         android:fillViewport="true"
         android:clipToPadding="false"
-        android:paddingStart="@dimen/screen_horizontal_padding"
+        android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
+        android:background="@drawable/workspace_glass"
+        android:paddingStart="8dp"
         android:paddingTop="4dp"
-        android:paddingEnd="@dimen/screen_horizontal_padding"
+        android:paddingEnd="8dp"
         android:paddingBottom="12dp">
 
         <LinearLayout

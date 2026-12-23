@@ -530,7 +530,7 @@ def verify_movable_dock(vertical_only=False):
     tree = wait_for(lambda t: t if all(node(t, id) is not None for id in targets) else None,
                     "launcher panel and its viewport")
     assert node(tree, "BTMoveWorkspace") is None and node(tree, text="Stopped") is None
-    assert node(tree, "RailSettings") is not None and node(tree, "PremiumTaskbar") is None
+    assert node(tree, "LauncherSettings") is not None and node(tree, "RailSettings") is None and node(tree, "PremiumTaskbar") is None
     x, y = center(bounds(node(tree, "BTWorkspacePicker")))
     old_launch = center(bounds(node(tree, "BTSelectedLaunch")))
     left, top, right, bottom = bounds(node(tree, "WorkspaceViewport"))
@@ -625,7 +625,8 @@ def verify_editor(native=False):
                         adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 screenshot(f"editor_{operation}_{orientation}.png")
                 ax1, ay1, ax2, ay2 = bounds(node(tree, "BTConfirm"))
-                assert x1 + (x2-x1)//2 < ax1 < ax2 <= x2 and y1 <= ay1 < ay2 <= bounds(node(tree, "ContainerEditorScroll"))[1]
+                tx1,ty1,tx2,ty2 = bounds(node(tree, "Toolbar"))
+                assert (tx1+tx2)//2 < ax1 < ax2 <= tx2 and ty1 <= ay1 < ay2 <= ty2 <= y1
                 assert node(tree, "BTCancel") is None
 
                 wine = wait_for(lambda tree: next((n for n in tree.iter("node") if
@@ -653,7 +654,7 @@ def verify_editor(native=False):
             tap_id("RailSettings")
             settings = wait_for(lambda t: t if node(t, "SettingsScroll") is not None and node(t, "BTConfirm") is not None else None,
                                 "settings scroll and separate Save action")
-            assert bounds(node(settings, "BTConfirm"))[3] <= bounds(node(settings, "SettingsScroll"))[1], "Save obscures settings viewport"
+            assert bounds(node(settings, "BTConfirm"))[2] <= bounds(node(settings, "SettingsTabs"))[0], "Save must be in the workspace rail"
             ensure_landscape(f"settings-{orientation}")
             tap_id("RailAbout")
             wait_for(lambda t: node(t, "BTDialogBack"), "About dialog")
@@ -1708,14 +1709,13 @@ if "--glass-workspace" in sys.argv[2:]:
         for x in (l+(r-l)//4, r-(r-l)//4):
             actual, reference = desktop.getpixel((x,t+8)), desktop.getpixel((x,1))
             assert max(abs(a-b) for a,b in zip(actual,reference)) <= 3, (actual,reference)
-        for hidden in ("StationIdentity", "PremiumTaskbar", "DesktopContainers", "DesktopShortcuts", "DesktopInput", "DesktopSettings"):
+        for hidden in ("StationIdentity", "PremiumTaskbar", "DesktopContainers", "DesktopShortcuts", "DesktopInput", "DesktopSettings", "WorkspaceSidebar", "RailSettings"):
             assert node(tree, hidden) is None, hidden
-        for reachable in ("RailContainers", "RailShortcuts", "RailInputControls", "RailSettings"):
-            assert node(tree, reachable) is not None, reachable
+        assert node(tree, "LauncherSettings") is not None
         panel = bounds(node(tree, "SelectedPanel"))
         console = bounds(node(tree, "LaunchConsole"))
         assert 0 <= console[2]-panel[2] <= 40 and 0 <= console[3]-panel[3] <= 16, (panel,console)
-        print("::notice::Desktop dock hidden, workspace sidebar visible, and fresh console at bottom-right", flush=True)
+        print("::notice::Desktop dock and sidebar hidden, toolbar Settings available, and fresh console at bottom-right", flush=True)
         tap_id("BTWorkspacePicker")
         wait_for(lambda t: node(t, "RecyclerView"), "live container picker")
         screenshot("glass-container-picker.png")
@@ -1725,7 +1725,10 @@ if "--glass-workspace" in sys.argv[2:]:
         editor = ui()
         el,et,er,eb = bounds(node(editor, "ContainerEditor"))
         al,at,ar,ab = bounds(node(editor, "BTConfirm"))
-        assert (el+er)//2 < al < ar <= er and et <= at < ab <= bounds(node(editor, "ContainerEditorScroll"))[1]
+        xl,xt,xr,xb = bounds(node(editor, "Toolbar"))
+        assert (xl+xr)//2 < al < ar <= xr and xt <= at < ab <= xb <= et, (xl,xt,xr,xb,al,at,ar,ab,et)
+        assert bounds(node(editor, "ContainerEditorScroll"))[3] >= desktop.height - 12
+        assert node(editor, "LauncherSettings") is not None
         assert node(editor, "BTCancel") is None and node(editor, "ContainerEditorActions") is None
         screenshot("refinement-container-editor.png")
         config_path = "files/rootfs/home/xuser-1/.container"
@@ -1740,20 +1743,22 @@ if "--glass-workspace" in sys.argv[2:]:
         text_is("TVSelectedName", original["name"] + "-refined")
         saved_config = json.loads(adb("exec-out", "run-as", PKG, "cat", config_path))
         assert saved_config["name"] == original["name"] + "-refined", saved_config
-        print("::notice::Container editor top-right Save persisted a real container edit; no bottom action bar", flush=True)
+        print("::notice::Container toolbar Save persisted a real edit; the scrollable editor reaches the bottom and has no action bar there", flush=True)
         tap_id("RailSettings")
         screenshot("glass-settings.png")
         settings = ui()
         assert node(settings, "SidebarBrandMark") is not None
-        tl,tt,tr,tb = bounds(node(settings, "SettingsTabs"))
+        nl,nt,nr,nb = bounds(node(settings, "WorkspaceSidebar"))
+        tl,tt,tr,tb = bounds(node(settings, "SettingsRailSurface"))
+        hl,ht,hr,hb = bounds(node(settings, "SettingsRailTitle"))
         sl,st,sr,sb = bounds(node(settings, "SettingsScroll"))
         al,at,ar,ab = bounds(node(settings, "BTConfirm"))
-        assert tb-tt > tr-tl and tr <= sl <= al < ar <= sr and tt <= at < ab <= st < sb and tb == sb, ((tl,tt,tr,tb), (sl,st,sr,sb), (al,at,ar,ab))
-        _, settings_frame = capture()
-        # The glass behind the Save row and the scroll viewport covers the raw wallpaper.
-        for y in ((tt+at)//2 + 9, sb-10):
-            x = sr-9
-            assert max(abs(a-b) for a,b in zip(settings_frame.getpixel((x,y)), desktop.getpixel((x,1)))) >= 12
+        assert node(settings, "Toolbar") is None
+        assert nl <= al < ar <= nr < tl <= hl < hr <= tr <= sl < sr, (nl,nr,al,ar,tl,tr,sl,sr)
+        assert abs(tt-st) <= 3 and abs(tb-sb) <= 3 and tt <= ht < hb <= bounds(node(settings, "SettingsTabs"))[1]
+        assert at >= nt + (nb-nt)*.8 and ab <= nb, (nt,nb,at,ab)
+        assert sum(n.get("resource-id") == f"{PKG}:id/BTConfirm" for n in settings.iter("node")) == 1
+        print("::notice::Settings title is attached to the category rail; content starts alongside it and the sole Save is at the bottom of the far-left sidebar", flush=True)
         workspace()
         reveal("TVWallpaperState")
         text_is("TVWallpaperState", "Custom image wallpaper")
@@ -1770,14 +1775,14 @@ if "--glass-workspace" in sys.argv[2:]:
         screenshot("glass-workspace-dropdown.png")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         tap_id("BTConfirm")
-        wait_for(lambda t: node(t, "BTSelectedLaunch"), "returned to the desktop after top-right Save")
+        wait_for(lambda t: node(t, "BTSelectedLaunch"), "returned to the desktop after sidebar Save")
         saved = preferences()
         assert saved.get("workspace_palette") == "14" and saved.get("home_wallpaper_uri") == prefs.get("home_wallpaper_uri"), saved
         verify_movable_dock(vertical_only=True)
         tap_id("RailShortcuts")
         screenshot("glass-main-navigation.png")
         assert capture()[1].width > capture()[1].height
-        print("::notice::DocumentsUI import, durable bytes, cold restart, transparent toolbar, vertical Settings, top-right Save, Workspace, dialog and dropdown passed", flush=True)
+        print("::notice::DocumentsUI import, durable bytes, cold restart, transparent toolbar, vertical Settings, sidebar Save, Workspace, dialog and dropdown passed", flush=True)
     sys.exit(0)
 
 

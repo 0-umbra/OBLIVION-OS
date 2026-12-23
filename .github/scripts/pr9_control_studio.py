@@ -35,6 +35,7 @@ def open_studio():
 
 def main():
     create_container()
+    click('LauncherSettings')
     click('RailInputControls')
     click('BTAddProfile')
     click('EditText')

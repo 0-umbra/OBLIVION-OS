@@ -56,7 +56,6 @@ public class MainActivity extends AppCompatActivity {
     private static final String DETAIL = "detail:";
     private static final int[] ROUTES = {R.id.menu_item_containers, R.id.menu_item_shortcuts,
             R.id.menu_item_input_controls, R.id.menu_item_settings, R.id.menu_item_diagnostics, R.id.menu_item_about};
-    private static final int[] DESKTOP_ACTIONS = {R.id.DesktopContainers, R.id.DesktopShortcuts, R.id.DesktopInput, R.id.DesktopSettings};
     private static final int[] ROWS = {R.id.RailContainers, R.id.RailShortcuts, R.id.RailInputControls,
             R.id.RailSettings, R.id.RailDiagnostics, R.id.RailAbout};
     private static final int[] TITLES = {R.string.containers, R.string.shortcuts, R.string.input_controls,
@@ -94,12 +93,6 @@ public class MainActivity extends AppCompatActivity {
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);
         selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
         bindSidebar();
-        for (int i = 0; i < DESKTOP_ACTIONS.length; i++) {
-            int target = ROUTES[i];
-            View action = findViewById(DESKTOP_ACTIONS[i]);
-            action.setOnClickListener(v -> selectDestination(target));
-            WorkspaceMotion.press(action);
-        }
         if (fragments.findFragmentById(R.id.FLFragmentContainer) != null) syncChrome();
         else if (editInputControls) replaceInitial(new InputControlsFragment(selectedProfileId), "guest-editor");
         else {
@@ -257,7 +250,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem navigation = menu.findItem(R.id.LauncherSettings);
-        if (navigation != null) navigation.setVisible(!sidebarShown || DESKTOP.equals(currentFragment == null ? null : currentFragment.getTag()));
+        if (navigation != null) navigation.setVisible(!sidebarShown);
         int tint = resolveChromeText();
         for (int i = 0; i < menu.size(); i++) {
             Drawable icon = menu.getItem(i).getIcon();
@@ -303,6 +296,9 @@ public class MainActivity extends AppCompatActivity {
         lp.width = compact ? dp(58) : wideRailWidth(width);
         sidebar.setLayoutParams(lp);
         findViewById(R.id.SidebarBrandWordmark).setVisibility(compact ? View.GONE : View.VISIBLE);
+        View settingsSave = findViewById(R.id.SettingsSaveHost);
+        android.widget.Button save = settingsSave.findViewById(R.id.BTConfirm);
+        if (save != null) save.setTextSize(compact ? 11 : 15);
         android.widget.LinearLayout actions = findViewById(R.id.WorkspaceRailActions);
         actions.setOrientation(compact ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
         actions.getLayoutParams().height = dp(compact ? 96 : 48);
@@ -388,8 +384,8 @@ public class MainActivity extends AppCompatActivity {
         if (currentFragment == null) return;
         int route = activeRoute();
         boolean desktop = DESKTOP.equals(currentFragment.getTag());
-        // With the bottom dock hidden, Home must expose the same workspace rail as its pages.
-        sidebarShown = !editInputControls && (desktop || route != 0);
+        // Home is wallpaper-first; the toolbar gear opens Settings and the workspace rail.
+        sidebarShown = !editInputControls && route != 0 && !(currentFragment instanceof ContainerDetailFragment);
         findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         // One permanent edge-to-edge host. Other pages keep the poster visible,
         // without adding a second running decoder beside wallpaper preview.
@@ -402,6 +398,7 @@ public class MainActivity extends AppCompatActivity {
         }
         highlightedRoute = route;
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.Toolbar);
+        toolbar.setVisibility(currentFragment instanceof SettingsFragment ? View.GONE : View.VISIBLE);
         int chromeColor = resolveChromeText();
         toolbar.setTitleTextColor(chromeColor);
         ActionBar bar = getSupportActionBar();
@@ -424,7 +421,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         toolbar.setLogo(logo);
-        if (DESKTOP.equals(currentFragment.getTag())) bar.setTitle(R.string.app_name);
+        if (desktop) bar.setTitle(R.string.app_name);
         else if ((PAGE + route).equals(currentFragment.getTag())) {
             for (int i = 0; i < ROUTES.length; i++) if (ROUTES[i] == route) bar.setTitle(TITLES[i]);
         } else if (currentFragment instanceof WorkspaceInfoFragment) bar.setTitle(R.string.legal_notices);

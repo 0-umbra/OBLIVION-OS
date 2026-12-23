@@ -110,6 +110,7 @@ public class SettingsFragment extends Fragment {
             });
     private PreloaderDialog preloaderDialog;
     private SharedPreferences preferences;
+    private View sidebarSaveActions;
     private MidiManager midiManager;
     private MidiManager.DeviceCallback midiDeviceCallback;
 
@@ -127,8 +128,13 @@ public class SettingsFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        AppCompatActivity activity = (AppCompatActivity)getActivity();
-        if (activity != null && activity.getSupportActionBar() != null) activity.getSupportActionBar().setTitle(R.string.settings);
+        sidebarSaveActions = view.findViewById(R.id.SettingsActions);
+        ViewGroup host = requireActivity().findViewById(R.id.SettingsSaveHost);
+        ((ViewGroup)sidebarSaveActions.getParent()).removeView(sidebarSaveActions);
+        host.addView(sidebarSaveActions, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        android.widget.Button save = sidebarSaveActions.findViewById(R.id.BTConfirm);
+        save.setTextSize(getResources().getConfiguration().screenWidthDp < 475 ? 11 : 15);
+        AppUtils.padForLauncherActions(sidebarSaveActions);
     }
 
     @Override
@@ -178,6 +184,10 @@ public class SettingsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (sidebarSaveActions != null && sidebarSaveActions.getParent() instanceof ViewGroup) {
+            ((ViewGroup)sidebarSaveActions.getParent()).removeView(sidebarSaveActions);
+        }
+        sidebarSaveActions = null;
         wallpaperOperation++;
         if (wallpaperImportCancelled != null) wallpaperImportCancelled.set(true);
         wallpaperBusy = false;
@@ -198,7 +208,6 @@ public class SettingsFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.settings_fragment, container, false);
-        AppUtils.padForLauncherActions(view.findViewById(R.id.SettingsActions));
         final Context context = getContext();
         preferences = PreferenceManager.getDefaultSharedPreferences(context);
 
