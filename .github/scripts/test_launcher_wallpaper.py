@@ -525,20 +525,22 @@ def launch_and_sample(label):
         ensure_landscape(f"startup-{label}-{mode}")
 
 
-def verify_movable_dock():
+def verify_movable_dock(vertical_only=False):
     targets = ("BTWorkspacePicker", "BTSelectedLaunch", "WorkspaceViewport", "WorkspaceDockColumn")
     tree = wait_for(lambda t: t if all(node(t, id) is not None for id in targets) else None,
                     "launcher panel and its viewport")
     assert node(tree, "BTMoveWorkspace") is None and node(tree, text="Stopped") is None
-    assert not any(node(tree, dest) is not None for dest in LAUNCHER_DESTINATIONS)
+    assert node(tree, "RailSettings") is not None and node(tree, "PremiumTaskbar") is None
     x, y = center(bounds(node(tree, "BTWorkspacePicker")))
     old_launch = center(bounds(node(tree, "BTSelectedLaunch")))
     left, top, right, bottom = bounds(node(tree, "WorkspaceViewport"))
     dl, dt, dr, db = bounds(node(tree, "WorkspaceDockColumn"))
     # Move into the largest available gap measured inside the app window,
     # which can differ from global display coordinates on redroid.
-    room, axis, direction = max((dl - left, 0, -1), (right - dr, 0, 1),
-                                (dt - top, 1, -1), (bottom - db, 1, 1))
+    gaps = [(dt - top, 1, -1), (bottom - db, 1, 1)]
+    if not vertical_only:
+        gaps.extend(((dl - left, 0, -1), (right - dr, 0, 1)))
+    room, axis, direction = max(gaps)
     assert room > 90, (room, (left, top, right, bottom), (dl, dt, dr, db))
     travel = min(260, room // 2)
     endpoint = [x, y]
@@ -567,7 +569,7 @@ def verify_movable_dock():
     assert 0 < float(recorded) < 1, recorded
     screenshot("home_dock_dragged.png")
     tap_id("RailSettings")
-    tap_id("RailContainers")
+    tap_id("WorkspaceHome")
     wait_for(displaced, "persisted launcher position after navigation")
     assert preferences()[key] == recorded
     print(f"::notice::Whole launcher panel moved from {old_launch} to {moved_launch} with normalized position persisted", flush=True)
@@ -622,16 +624,16 @@ def verify_editor(native=False):
                     if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
                         adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 screenshot(f"editor_{operation}_{orientation}.png")
-                for action in ("BTCancel", "BTConfirm"):
-                    ax1, ay1, ax2, ay2 = bounds(node(tree, action))
-                    assert 0 < ax1 < ax2 < screen.width and 0 < ay1 < ay2 < screen.height, (action, screen.size, tree)
+                ax1, ay1, ax2, ay2 = bounds(node(tree, "BTConfirm"))
+                assert x1 + (x2-x1)//2 < ax1 < ax2 <= x2 and y1 <= ay1 < ay2 <= bounds(node(tree, "ContainerEditorScroll"))[1]
+                assert node(tree, "BTCancel") is None
 
                 wine = wait_for(lambda tree: next((n for n in tree.iter("node") if
                               n.get("content-desc") == "Wine Configuration" or n.get("text") == "WINE CONFIGURATION"), None), "pinned Wine tab")
                 tap(wine)
                 tree = wait_for(lambda t: t if node(t, "ETName") is None and node(t, "BTConfirm") is not None else None,
                                 "Wine tab with persistent action dock")
-                assert node(tree, "BTCancel") is not None
+                assert node(tree, "BTCancel") is None
                 tap_id("BTConfirm")
                 wait_for(lambda t: node(t, "BTWorkspacePicker"), "container dock after save", 60)
                 tap_id("BTWorkspacePicker")
@@ -651,7 +653,7 @@ def verify_editor(native=False):
             tap_id("RailSettings")
             settings = wait_for(lambda t: t if node(t, "SettingsScroll") is not None and node(t, "BTConfirm") is not None else None,
                                 "settings scroll and separate Save action")
-            assert bounds(node(settings, "SettingsScroll"))[3] <= bounds(node(settings, "BTConfirm"))[1], "Save obscures settings viewport"
+            assert bounds(node(settings, "BTConfirm"))[3] <= bounds(node(settings, "SettingsScroll"))[1], "Save obscures settings viewport"
             ensure_landscape(f"settings-{orientation}")
             tap_id("RailAbout")
             wait_for(lambda t: node(t, "BTDialogBack"), "About dialog")
@@ -681,7 +683,7 @@ def verify_editor(native=False):
             (OUT / f"editor_navigation_resume_{orientation}.txt").write_bytes(foreground_launcher())
             text_is("TVFormTitle", "Refine this space")
             ensure_landscape(f"editor-after-system-edge-gesture-{orientation}")
-            tap_id("BTCancel")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
             print(f"::notice::Create, Edit, Settings, About and launcher stayed landscape with {orientation} rotation", flush=True)
     finally:
         adb("shell", "wm", "user-rotation", "lock", "1")
@@ -1245,7 +1247,7 @@ def verify_drive_save():
     assert field.get("text") == selected, field.attrib
     screenshot("review-drive-saved-reopened.png")
     tap(drive_control(lambda t: on_f(t, "BTRemove"), "remove F: for unsaved deletion"))
-    tap_id("BTCancel")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(lambda t: node(t, "BTSelectedEdit"), "container list after Cancel")
     assert config()["drives"] == saved, config()
     open_drive_editor()
@@ -1644,10 +1646,10 @@ if "--glass-workspace" in sys.argv[2:]:
         wait_for(lambda t: node(t, "SectionWallpaper"), "Workspace controls inside Settings")
 
     fresh = preferences()
-    assert "workspace_palette" not in fresh, fresh
+    assert not ({"workspace_palette", "launcher_dock_x", "launcher_dock_y"} & fresh.keys()), fresh
     # The selected Settings marker resolves colorSecondaryAccent from the active theme.
     # Positive buttons have a fixed glass color, so they are not palette probes.
-    tap_id("DesktopSettings")
+    tap_id("RailSettings")
     def has_moonstone(tree):
         rail = node(tree, "SettingsTabs")
         if rail is None:
@@ -1703,23 +1705,55 @@ if "--glass-workspace" in sys.argv[2:]:
         assert node(tree, text="OBLIVION OS") is not None
         l,t,r,b = bounds(node(tree, "Toolbar"))
         # Bare toolbar pixels match the same wallpaper bands just outside chrome.
-        for x, reference in ((l+(r-l)//4, edge_pixels[0]), (r-(r-l)//4, edge_pixels[1])):
-            actual = desktop.getpixel((x,t+8))[:3]
+        for x in (l+(r-l)//4, r-(r-l)//4):
+            actual, reference = desktop.getpixel((x,t+8)), desktop.getpixel((x,1))
             assert max(abs(a-b) for a,b in zip(actual,reference)) <= 3, (actual,reference)
-        assert node(tree, "StationIdentity") is None
-        assert node(tree, "DesktopSettings") is not None
+        for hidden in ("StationIdentity", "PremiumTaskbar", "DesktopContainers", "DesktopShortcuts", "DesktopInput", "DesktopSettings"):
+            assert node(tree, hidden) is None, hidden
+        for reachable in ("RailContainers", "RailShortcuts", "RailInputControls", "RailSettings"):
+            assert node(tree, reachable) is not None, reachable
+        panel = bounds(node(tree, "SelectedPanel"))
+        console = bounds(node(tree, "LaunchConsole"))
+        assert 0 <= console[2]-panel[2] <= 40 and 0 <= console[3]-panel[3] <= 16, (panel,console)
+        print("::notice::Desktop dock hidden, workspace sidebar visible, and fresh console at bottom-right", flush=True)
         tap_id("BTWorkspacePicker")
         wait_for(lambda t: node(t, "RecyclerView"), "live container picker")
         screenshot("glass-container-picker.png")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        tap_id("DesktopSettings")
+        tap_id("BTSelectedEdit")
+        text_is("TVFormTitle", "Refine this space")
+        editor = ui()
+        el,et,er,eb = bounds(node(editor, "ContainerEditor"))
+        al,at,ar,ab = bounds(node(editor, "BTConfirm"))
+        assert (el+er)//2 < al < ar <= er and et <= at < ab <= bounds(node(editor, "ContainerEditorScroll"))[1]
+        assert node(editor, "BTCancel") is None and node(editor, "ContainerEditorActions") is None
+        screenshot("refinement-container-editor.png")
+        config_path = "files/rootfs/home/xuser-1/.container"
+        original = json.loads(adb("exec-out", "run-as", PKG, "cat", config_path))
+        tap_id("ETName")
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        adb("shell", "input", "text", "-refined")
+        text_is("ETName", original["name"] + "-refined")
+        if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap_id("BTConfirm")
+        text_is("TVSelectedName", original["name"] + "-refined")
+        saved_config = json.loads(adb("exec-out", "run-as", PKG, "cat", config_path))
+        assert saved_config["name"] == original["name"] + "-refined", saved_config
+        print("::notice::Container editor top-right Save persisted a real container edit; no bottom action bar", flush=True)
+        tap_id("RailSettings")
         screenshot("glass-settings.png")
         settings = ui()
         assert node(settings, "SidebarBrandMark") is not None
         tl,tt,tr,tb = bounds(node(settings, "SettingsTabs"))
         sl,st,sr,sb = bounds(node(settings, "SettingsScroll"))
         al,at,ar,ab = bounds(node(settings, "BTConfirm"))
-        assert tb-tt > tr-tl and tr <= sl <= al < ar <= sr and at < ab <= st < sb, (settings.attrib, (tl,tt,tr,tb), (sl,st,sr,sb), (al,at,ar,ab))
+        assert tb-tt > tr-tl and tr <= sl <= al < ar <= sr and tt <= at < ab <= st < sb and tb == sb, ((tl,tt,tr,tb), (sl,st,sr,sb), (al,at,ar,ab))
+        _, settings_frame = capture()
+        # The glass behind the Save row and the scroll viewport covers the raw wallpaper.
+        for y in ((tt+at)//2 + 9, sb-10):
+            x = sr-9
+            assert max(abs(a-b) for a,b in zip(settings_frame.getpixel((x,y)), desktop.getpixel((x,1)))) >= 12
         workspace()
         reveal("TVWallpaperState")
         text_is("TVWallpaperState", "Custom image wallpaper")
@@ -1739,6 +1773,7 @@ if "--glass-workspace" in sys.argv[2:]:
         wait_for(lambda t: node(t, "BTSelectedLaunch"), "returned to the desktop after top-right Save")
         saved = preferences()
         assert saved.get("workspace_palette") == "14" and saved.get("home_wallpaper_uri") == prefs.get("home_wallpaper_uri"), saved
+        verify_movable_dock(vertical_only=True)
         tap_id("RailShortcuts")
         screenshot("glass-main-navigation.png")
         assert capture()[1].width > capture()[1].height
@@ -1790,7 +1825,7 @@ if "--workstation-image-only" in sys.argv[2:]:
 
 if "--drive-save-only" in sys.argv[2:]:
     verify_drive_save()
-    tap_id("BTCancel")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     sys.exit(0)
 
 

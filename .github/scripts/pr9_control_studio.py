@@ -35,7 +35,7 @@ def open_studio():
 
 def main():
     create_container()
-    click('DesktopInput')
+    click('RailInputControls')
     click('BTAddProfile')
     click('EditText')
     adb('shell','input','text', NAME.replace(' ','%s'))
@@ -76,7 +76,7 @@ def main():
     assert saved == profile(), 'Cancel wrote the draft'
     adb('shell','am','force-stop',PKG)
     adb('shell','am','start','-n',f'{PKG}/.MainActivity')
-    wait_for('cold launcher restart',lambda: shown('DesktopInput'),40)
+    wait_for('cold launcher restart',lambda: shown('BTSelectedLaunch'),40)
     assert saved == profile(), 'Saved profile did not persist after cold restart'
     print('::notice::Control Studio created and edited a real layout, moved and duplicated controls, undid/redid, previewed without guides, saved, discarded a later draft and verified cold persistence',flush=True)
 

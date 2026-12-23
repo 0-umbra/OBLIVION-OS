@@ -198,8 +198,10 @@ public class ContainersFragment extends Fragment {
             this.dock = dock;
             this.selector = selector;
             prefs = PreferenceManager.getDefaultSharedPreferences(root.getContext());
-            x = clamp(prefs.getFloat(KEY_X, root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 0f : .5f));
-            y = clamp(prefs.getFloat(KEY_Y, .5f));
+            // New installs place the complete selected-container glass console at bottom-right.
+            // Existing manually positioned consoles retain their saved fractions.
+            x = clamp(prefs.getFloat(KEY_X, root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 0f : 1f));
+            y = clamp(prefs.getFloat(KEY_Y, 1f));
             slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
             ViewCompat.addAccessibilityAction(selector, root.getResources().getString(R.string.move_workspace), (v, args) -> {
                 if (travelX() == 0) {

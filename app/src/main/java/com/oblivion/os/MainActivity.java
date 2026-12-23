@@ -217,7 +217,7 @@ public class MainActivity extends AppCompatActivity {
         if (editInputControls) {
             setResult(RESULT_OK);
             finish();
-        } else if (sidebarShown) goHome();
+        } else if (activeRoute() != 0) goHome();
         else super.onBackPressed();
     }
 
@@ -257,7 +257,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem navigation = menu.findItem(R.id.LauncherSettings);
-        if (navigation != null) navigation.setVisible(!sidebarShown);
+        if (navigation != null) navigation.setVisible(!sidebarShown || DESKTOP.equals(currentFragment == null ? null : currentFragment.getTag()));
         int tint = resolveChromeText();
         for (int i = 0; i < menu.size(); i++) {
             Drawable icon = menu.getItem(i).getIcon();
@@ -376,13 +376,6 @@ public class MainActivity extends AppCompatActivity {
         return 0;
     }
 
-    private void placeDesktopNavigation(boolean desktop) {
-        View tabs = findViewById(R.id.DesktopTabsHost);
-        tabs.setVisibility(desktop ? View.VISIBLE : View.GONE);
-        View dock = findViewById(R.id.PremiumTaskbar);
-        dock.getLayoutParams().width = Math.min(dp(540), dp(Math.max(1, getResources().getConfiguration().screenWidthDp - 32)));
-    }
-
     private void updateWallpaperPlayback(SharedPreferences prefs) {
         if (wallpaperView == null) return;
         boolean home = currentFragment != null && DESKTOP.equals(currentFragment.getTag());
@@ -394,10 +387,10 @@ public class MainActivity extends AppCompatActivity {
         currentFragment = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
         if (currentFragment == null) return;
         int route = activeRoute();
-        sidebarShown = route != 0 && !editInputControls;
-        findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         boolean desktop = DESKTOP.equals(currentFragment.getTag());
-        placeDesktopNavigation(desktop);
+        // With the bottom dock hidden, Home must expose the same workspace rail as its pages.
+        sidebarShown = !editInputControls && (desktop || route != 0);
+        findViewById(R.id.WorkspaceSidebar).setVisibility(sidebarShown ? View.VISIBLE : View.GONE);
         // One permanent edge-to-edge host. Other pages keep the poster visible,
         // without adding a second running decoder beside wallpaper preview.
         updateWallpaperPlayback(preferences);
