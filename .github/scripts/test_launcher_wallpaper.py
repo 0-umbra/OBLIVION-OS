@@ -1645,18 +1645,20 @@ if "--glass-workspace" in sys.argv[2:]:
 
     fresh = preferences()
     assert "workspace_palette" not in fresh, fresh
-    # Check the actually rendered Moonstone accent, not just the alias displayed in Settings.
+    # The selected Settings marker resolves colorSecondaryAccent from the active theme.
+    # Positive buttons have a fixed glass color, so they are not palette probes.
+    tap_id("DesktopSettings")
     def has_moonstone(tree):
-        launch = node(tree, "BTSelectedLaunch")
-        if launch is None or launch.get("enabled") != "true":
+        rail = node(tree, "SettingsTabs")
+        if rail is None:
             return None
-        l,t,r,b = bounds(launch)
+        l,t,r,b = bounds(rail)
         data, im = capture()
-        near = sum(max(abs(v-c) for v,c in zip(rgb,(192,205,229))) <= 18
-                   for rgb in im.crop((l+4,t+4,r-4,b-4)).getdata())
-        return data if near > 300 else None
-    (OUT / "moonstone-desktop.png").write_bytes(wait_for(has_moonstone, "rendered Moonstone launch accent"))
-    print("::notice::Fresh preference unset and Moonstone accent rendered in Launch control", flush=True)
+        near = sum(max(abs(v-c) for v,c in zip(rgb, (192,205,229))) <= 2
+                   for rgb in im.crop((l,t,min(l+8,r),b)).getdata())
+        return data if near >= 16 else None
+    (OUT / "moonstone-settings.png").write_bytes(wait_for(has_moonstone, "rendered Moonstone Settings marker"))
+    print("::notice::Fresh preference unset and Moonstone accent rendered in Settings marker", flush=True)
 
     colors = [(22, 66, 118), (171, 102, 61), (190, 188, 110)]
     with tempfile.TemporaryDirectory(prefix="pr9-glass-") as directory:
@@ -1737,7 +1739,6 @@ if "--glass-workspace" in sys.argv[2:]:
         wait_for(lambda t: node(t, "BTSelectedLaunch"), "returned to the desktop after top-right Save")
         saved = preferences()
         assert saved.get("workspace_palette") == "14" and saved.get("home_wallpaper_uri") == prefs.get("home_wallpaper_uri"), saved
-        tap_id("LauncherSettings")
         tap_id("RailShortcuts")
         screenshot("glass-main-navigation.png")
         assert capture()[1].width > capture()[1].height

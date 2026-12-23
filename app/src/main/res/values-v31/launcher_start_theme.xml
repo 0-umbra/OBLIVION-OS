@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ supplies the starting window. Use one lockup, not a second branding image. -->
+    <!-- Android 12+ supplies the starting window. Use the original mountain emblem, independent of the gallery. -->
     <style name="LauncherStartTheme" parent="AppThemeLight">
         <item name="android:windowBackground">@color/oblivion_void_bg</item>
         <item name="android:windowSplashScreenBackground">@color/oblivion_void_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launcher_start_lockup</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
         <item name="android:statusBarColor">@color/oblivion_void_bg</item>
         <item name="android:navigationBarColor">@color/oblivion_void_bg</item>
         <item name="android:windowFullscreen">true</item>
