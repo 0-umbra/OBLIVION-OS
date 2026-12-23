@@ -2,17 +2,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/WorkspaceViewport"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
     <FrameLayout android:id="@+id/StationWallpaperStage" android:layout_width="0dp" android:layout_height="match_parent">
-        <LinearLayout android:id="@+id/StationIdentity" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="36dp"
-            android:paddingBottom="16dp" android:background="@drawable/station_wallpaper_caption">
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
-                <ImageView android:id="@+id/DesktopHeroMark" android:layout_width="24dp" android:layout_height="24dp"
-                    android:layout_marginEnd="7dp" android:src="?attr/workspaceBrandMark" app:tint="#FFE0BA" android:contentDescription="@string/app_name" />
-                <TextView style="@style/PremiumEyebrow" android:text="@string/station_home_kicker" android:textColor="#FFE0BA" />
-            </LinearLayout>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/station_home_title"
-                android:fontFamily="sans-serif-medium" android:textColor="#FAF6EE" android:textSize="26sp" android:maxLines="1" android:ellipsize="end" />
-        </LinearLayout>
     </FrameLayout>
     <com.oblivion.os.widget.WorkspaceConsoleLayout android:id="@+id/LaunchConsole" android:layout_width="0dp"
         android:layout_height="match_parent" android:paddingHorizontal="16dp" android:background="@android:color/transparent">

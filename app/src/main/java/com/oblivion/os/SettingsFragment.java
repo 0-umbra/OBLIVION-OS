@@ -855,20 +855,20 @@ public class SettingsFragment extends Fragment {
         selectedSection = selected;
         for (int i = 0; i < ids.length; i++) root.findViewById(ids[i]).setSelected(i == selected);
         View tab = root.findViewById(ids[selected]);
-        android.widget.HorizontalScrollView tabs = root.findViewById(R.id.SettingsTabs);
+        android.widget.ScrollView tabs = root.findViewById(R.id.SettingsTabs);
         View marker = root.findViewById(R.id.SettingsTabMarker);
         tabs.post(() -> {
             if (selectedSection != selected) return;
-            int center = tab.getLeft() + tab.getWidth() / 2;
-            int x = Math.max(0, center - tabs.getWidth() / 2);
-            int markerX = center - marker.getWidth() / 2;
+            int center = tab.getTop() + tab.getHeight() / 2;
+            int y = Math.max(0, center - tabs.getHeight() / 2);
+            int markerY = center - marker.getHeight() / 2;
             marker.animate().cancel();
             if (WorkspaceMotion.enabled(root.getContext()) && marker.getTag() != null) {
-                tabs.smoothScrollTo(x, 0);
-                marker.animate().translationX(markerX).setDuration(WorkspaceMotion.duration(root.getContext(), 160)).start();
+                tabs.smoothScrollTo(0, y);
+                marker.animate().translationY(markerY).setDuration(WorkspaceMotion.duration(root.getContext(), 160)).start();
             } else {
-                tabs.scrollTo(x, 0);
-                marker.setTranslationX(markerX);
+                tabs.scrollTo(0, y);
+                marker.setTranslationY(markerY);
             }
             marker.setTag(Boolean.TRUE);
         });

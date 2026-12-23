@@ -6,15 +6,24 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="horizontal">
 
     <include layout="@layout/settings_rail" />
 
     <LinearLayout
         android:orientation="vertical"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
         android:layout_weight="1">
+
+        <!-- Separate from the scroll viewport; its insets never cover a row. -->
+        <LinearLayout android:id="@+id/SettingsActions"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="end" android:paddingHorizontal="@dimen/screen_horizontal_padding"
+            android:paddingTop="4dp" android:paddingBottom="6dp">
+            <Button android:id="@+id/BTConfirm" style="@style/ButtonPositive"
+                android:text="@string/save_settings" />
+        </LinearLayout>
 
         <ScrollView
             android:id="@+id/SettingsScroll"
@@ -519,13 +528,6 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- Separate from the scroll viewport; its insets never cover a row. -->
-        <LinearLayout android:id="@+id/SettingsActions"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="end" android:paddingHorizontal="@dimen/screen_horizontal_padding"
-            android:paddingTop="4dp" android:paddingBottom="6dp">
-            <Button android:id="@+id/BTConfirm" style="@style/ButtonPositive"
-                android:text="@string/save_settings" />
-        </LinearLayout>
+
     </LinearLayout>
 </LinearLayout>

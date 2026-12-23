@@ -21,7 +21,6 @@ public final class WorkspaceHomeLayout extends LinearLayout {
         if (getOrientation() != (split ? HORIZONTAL : VERTICAL)) setOrientation(split ? HORIZONTAL : VERTICAL);
         View stage = findViewById(R.id.StationWallpaperStage);
         View console = findViewById(R.id.LaunchConsole);
-        View caption = findViewById(R.id.StationIdentity);
         LayoutParams art = (LayoutParams)stage.getLayoutParams();
         LayoutParams work = (LayoutParams)console.getLayoutParams();
         art.width = split ? 0 : LayoutParams.MATCH_PARENT;
@@ -30,7 +29,6 @@ public final class WorkspaceHomeLayout extends LinearLayout {
         work.width = split ? Math.min(Math.max(Math.round(width * .47f), Math.round(208 * density)), Math.round(480 * density)) : LayoutParams.MATCH_PARENT;
         work.height = split ? LayoutParams.MATCH_PARENT : 0;
         work.weight = split ? 0f : 1f;
-        caption.setVisibility(!split && art.height < 76 * density ? GONE : VISIBLE);
         super.onMeasure(widthSpec, heightSpec);
     }
 }

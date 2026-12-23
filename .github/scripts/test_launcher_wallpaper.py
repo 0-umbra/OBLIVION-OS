@@ -1637,11 +1637,26 @@ if "--glass-workspace" in sys.argv[2:]:
             if node(tree, "RailWallpaper") is not None:
                 break
             l,t,r,b = bounds(node(tree, "SettingsTabs"))
-            y = str((t+b)//2)
-            adb("shell", "input", "swipe", str(r-12), y, str(l+12), y, "400")
+            x = str((l+r)//2)
+            adb("shell", "input", "swipe", x, str(b-18), x, str(t+18), "400")
         text_is("RailWallpaper", "Workspace")
         tap_id("RailWallpaper")
         wait_for(lambda t: node(t, "SectionWallpaper"), "Workspace controls inside Settings")
+
+    fresh = preferences()
+    assert "workspace_palette" not in fresh, fresh
+    # Check the actually rendered Moonstone accent, not just the alias displayed in Settings.
+    def has_moonstone(tree):
+        launch = node(tree, "BTSelectedLaunch")
+        if launch is None or launch.get("enabled") != "true":
+            return None
+        l,t,r,b = bounds(launch)
+        data, im = capture()
+        near = sum(max(abs(v-c) for v,c in zip(rgb,(192,205,229))) <= 18
+                   for rgb in im.crop((l+4,t+4,r-4,b-4)).getdata())
+        return data if near > 300 else None
+    (OUT / "moonstone-desktop.png").write_bytes(wait_for(has_moonstone, "rendered Moonstone launch accent"))
+    print("::notice::Fresh preference unset and Moonstone accent rendered in Launch control", flush=True)
 
     colors = [(22, 66, 118), (171, 102, 61), (190, 188, 110)]
     with tempfile.TemporaryDirectory(prefix="pr9-glass-") as directory:
@@ -1685,10 +1700,11 @@ if "--glass-workspace" in sys.argv[2:]:
         tree = ui()
         assert node(tree, text="OBLIVION OS") is not None
         l,t,r,b = bounds(node(tree, "Toolbar"))
-        # Just above the text, compare two actual glass pixels over distinct bands.
-        p = desktop.getpixel((l+(r-l)//4,t+8))[:3]
-        q = desktop.getpixel((r-(r-l)//4,t+8))[:3]
-        assert max(abs(a-b) for a,b in zip(p,q)) >= 5, (p,q)
+        # Bare toolbar pixels match the same wallpaper bands just outside chrome.
+        for x, reference in ((l+(r-l)//4, edge_pixels[0]), (r-(r-l)//4, edge_pixels[1])):
+            actual = desktop.getpixel((x,t+8))[:3]
+            assert max(abs(a-b) for a,b in zip(actual,reference)) <= 3, (actual,reference)
+        assert node(tree, "StationIdentity") is None
         assert node(tree, "DesktopSettings") is not None
         tap_id("BTWorkspacePicker")
         wait_for(lambda t: node(t, "RecyclerView"), "live container picker")
@@ -1696,11 +1712,18 @@ if "--glass-workspace" in sys.argv[2:]:
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         tap_id("DesktopSettings")
         screenshot("glass-settings.png")
-        assert node(ui(), "SidebarBrandMark") is not None
+        settings = ui()
+        assert node(settings, "SidebarBrandMark") is not None
+        tl,tt,tr,tb = bounds(node(settings, "SettingsTabs"))
+        sl,st,sr,sb = bounds(node(settings, "SettingsScroll"))
+        al,at,ar,ab = bounds(node(settings, "BTConfirm"))
+        assert tb-tt > tr-tl and tr <= sl <= al < ar <= sr and at < ab <= st < sb, (settings.attrib, (tl,tt,tr,tb), (sl,st,sr,sb), (al,at,ar,ab))
         workspace()
         reveal("TVWallpaperState")
         text_is("TVWallpaperState", "Custom image wallpaper")
         screenshot("glass-workspace.png")
+        reveal("BTPremiumTheme")
+        text_is("BTPremiumTheme", "Theme palette: Moonstone")
         reveal("BTPremiumLogo")
         tap_id("BTPremiumLogo")
         wait_for(lambda t: node(t, "AppearanceScroll"), "real logo dialog")
@@ -1710,10 +1733,15 @@ if "--glass-workspace" in sys.argv[2:]:
         tap_id("SPremiumMotion")
         screenshot("glass-workspace-dropdown.png")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap_id("BTConfirm")
+        wait_for(lambda t: node(t, "BTSelectedLaunch"), "returned to the desktop after top-right Save")
+        saved = preferences()
+        assert saved.get("workspace_palette") == "14" and saved.get("home_wallpaper_uri") == prefs.get("home_wallpaper_uri"), saved
+        tap_id("LauncherSettings")
         tap_id("RailShortcuts")
         screenshot("glass-main-navigation.png")
         assert capture()[1].width > capture()[1].height
-        print("::notice::DocumentsUI import, durable bytes, cold restart, glass transmission, navigation, Workspace, dialog and dropdown passed", flush=True)
+        print("::notice::DocumentsUI import, durable bytes, cold restart, transparent toolbar, vertical Settings, top-right Save, Workspace, dialog and dropdown passed", flush=True)
     sys.exit(0)
 
 

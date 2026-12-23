@@ -24,7 +24,8 @@ public final class PremiumAppearance {
     private PremiumAppearance() {}
 
     public static int selection(Context context, String key, int names) {
-        int value = PreferenceManager.getDefaultSharedPreferences(context).getInt(key, 0);
+        int defaultValue = PALETTE.equals(key) ? 14 : 0;
+        int value = PreferenceManager.getDefaultSharedPreferences(context).getInt(key, defaultValue);
         return value >= 0 && value < context.getResources().getStringArray(names).length ? value : 0;
     }
 
