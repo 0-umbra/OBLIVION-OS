@@ -80,6 +80,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         poster.setImageLimit(640);
         poster.refreshFromPrefs();
         AppUtils.padForDisplayCutout(container.findViewById(R.id.StudioChrome));
+        com.oblivion.os.widget.GlassForeground.install(container.findViewById(R.id.StudioChrome));
         inputControlsView.setEditorChanged(this::recordDraft);
         inputControlsView.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> v.post(this::initializeDraft));
         android.content.SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);

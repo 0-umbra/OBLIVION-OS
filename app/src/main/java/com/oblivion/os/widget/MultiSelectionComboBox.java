@@ -117,6 +117,7 @@ public class MultiSelectionComboBox extends AppCompatTextView {
         });
 
         popupWindow.show();
+        if (popupWindow.getListView() != null) GlassForeground.install(popupWindow.getListView());
         return true;
     }
 }

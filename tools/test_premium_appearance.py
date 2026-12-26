@@ -14,6 +14,21 @@ def contrast(a,b):
     return (hi+.05)/(lo+.05)
 
 
+def backing_for(ink):
+    # Independent test model of the renderer's polarity and minimum safe alpha.
+    black = contrast(ink, '#000000') >= contrast(ink, '#ffffff')
+    for alpha in range(256):
+        channel = 255-alpha if black else alpha
+        if contrast(ink, '#' + f'{channel:02x}'*3) >= 4.5:
+            # Ignore the wrong side of the luminance curve while moving toward the endpoint.
+            candidate = '#' + f'{channel:02x}'*3
+            at_pole = contrast(candidate, '#000000' if black else '#ffffff')
+            ink_at_pole = contrast(ink, '#000000' if black else '#ffffff')
+            if at_pole < ink_at_pole:
+                return black, min(255, alpha+2)
+    raise AssertionError(ink)
+
+
 class PremiumAppearanceTest(unittest.TestCase):
     def test_palette_identity_and_contrast(self):
         self.assertEqual(len(PALETTES), 20)
@@ -42,6 +57,9 @@ class PremiumAppearanceTest(unittest.TestCase):
             opacity = float(item.attrib[ns+'alpha'])
             bg = item.attrib[ns+'color'].removeprefix('?attr/')
             self.assertLess(opacity, 1, resource)
+            use_backing = resource not in ('glass_accent_fill', 'glass_accent_pressed')
+            if use_backing:
+                self.assertEqual(opacity, 0, resource)
             for name, base, accent in PALETTES:
                 for dark in (False, True):
                     colors = tokens(base, accent, dark)
@@ -50,7 +68,27 @@ class PremiumAppearanceTest(unittest.TestCase):
                                                   for i in (1, 3, 5))
                         for attr in text_attrs:
                             with self.subTest(resource=resource, palette=name, dark=dark, backdrop=backdrop, attr=attr):
-                                self.assertGreaterEqual(contrast(composite, colors[attr]), 4.5)
+                                effective = composite
+                                if use_backing:
+                                    black, alpha = backing_for(colors[attr])
+                                    channel = (backdrop*(255-alpha)+254)//255 if black else (255*alpha+backdrop*(255-alpha))//255
+                                    effective = '#' + f'{channel:02x}'*3
+                                self.assertGreaterEqual(contrast(effective, colors[attr]), 4.5)
+
+    def test_transparent_resource_contract(self):
+        ns = '{http://schemas.android.com/apk/res/android}'
+        for name in ('glass_disabled_fill', 'glass_editor_wash'):
+            item = ET.parse(RES/'color'/f'{name}.xml').getroot().find('item')
+            self.assertEqual(float(item.attrib[ns+'alpha']), 0)
+        for name in ('styles', 'premium_appearance'):
+            values = ET.parse(RES/'values'/f'{name}.xml').getroot()
+            for token in ('glassTop', 'glassBottom'):
+                items = values.findall(f'.//item[@name="{token}"]')
+                self.assertTrue(items)
+                self.assertTrue(all(item.text == '#00000000' for item in items))
+        rail = ET.parse(RES/'drawable'/'rail_glass.xml').getroot()
+        self.assertEqual(rail.find('solid').attrib[ns+'color'], '#00000000')
+        self.assertIsNotNone(rail.find('stroke'))
 
     def test_emblem_resources(self):
         self.assertEqual(len(MARKS), 20)

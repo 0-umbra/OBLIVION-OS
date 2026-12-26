@@ -62,6 +62,7 @@ elif sys.argv[2]=='glass':
     contact_sheet('glass-launcher', [[('Desktop / imported crop fixture','glass-desktop.png'),('Container picker','glass-container-picker.png')],
         [('Settings / sidebar Save','glass-settings.png'),('Edit Container / toolbar Save','refinement-container-editor.png')]])
     contact_sheet('glass-workspace', [[('Workspace within Settings','glass-workspace.png')]])
+    contact_sheet('transparent-routes', [[('Main menu / Settings','glass-settings.png'),('Input Controls','transparent-input-controls.png'),('Shortcuts','transparent-shortcuts.png')]])
     contact_sheet('glass-popups', [[('Logo dialog','glass-brand-dialog.png'),('Motion dropdown','glass-workspace-dropdown.png')]])
 elif sys.argv[2]=='deck':
     contact_sheet('session-deck', [[('Both panels','deck-open.png'),('Cursor and mouse tab','deck-mouse.png')],

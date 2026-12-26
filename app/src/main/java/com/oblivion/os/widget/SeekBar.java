@@ -190,11 +190,20 @@ public class SeekBar extends AppCompatImageView {
         String text = decimalFormat.format(getValue()) + (suffix != null ? suffix : "");
         int repeatCount = 4 + (Mathf.fract(step) > 0 || minValue < 0 ? 1 : 0) + (suffix != null ? suffix.length() : 0);
         float textWidth = paint.measureText(StringUtils.repeat('0', repeatCount));
-        canvas.drawText(text, width - paint.measureText(text), centerY + textSize / 3, paint);
+        float labelX = width - paint.measureText(text);
+        float baseline = centerY + textSize / 3;
+        paint.setColor(com.oblivion.os.core.ContrastInk.backing(textColor));
+        float radius = UnitUtils.dpToPx(2);
+        canvas.drawRoundRect(labelX-radius, baseline+paint.ascent(), width, baseline+paint.descent(), radius, radius, paint);
+        paint.setColor(textColor);
+        canvas.drawText(text, labelX, baseline, paint);
         padding = textWidth + thumbSize;
         float screenCoord = getScreenCoord();
         rect.set(0, centerY - barHeight * 0.5f, width - textWidth, centerY + barHeight * 0.5f);
 
+        paint.setColor(com.oblivion.os.core.ContrastInk.backing(colorPrimary));
+        canvas.drawRoundRect(rect.left-radius, rect.top-radius, rect.right+radius, rect.bottom+radius,
+                rect.height()/2+radius, rect.height()/2+radius, paint);
         paint.setColor(colorPrimary);
 
         float cornerRadius = rect.height() * 0.5f;
@@ -213,6 +222,9 @@ public class SeekBar extends AppCompatImageView {
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, paint);
         paint.setShader(null);
 
+        paint.setColor(com.oblivion.os.core.ContrastInk.backing(colorSecondary));
+        canvas.drawCircle(screenCoord, centerY, thumbRadius+radius, paint);
+        paint.setColor(colorSecondary);
         canvas.drawCircle(screenCoord, centerY, thumbRadius, paint);
         paint.setColor(getThumbHoleColor());
         canvas.drawCircle(screenCoord, centerY, thumbRadius * 0.5f, paint);

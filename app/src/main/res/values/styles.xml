@@ -40,8 +40,8 @@
     </style>
 
     <style name="AppThemeLight" parent="@style/AppThemeBase">
-        <item name="glassTop">#FCFAF5</item>
-        <item name="glassBottom">#F8F6F0</item>
+        <item name="glassTop">#00000000</item>
+        <item name="glassBottom">#00000000</item>
         <item name="glassEdge">#D5D0C5</item>
         <item name="glassSelectedTop">#E7E2D8</item>
         <item name="modalTop">#FCFAF5</item>
@@ -77,8 +77,8 @@
     </style>
 
     <style name="AppThemeDark" parent="@style/AppThemeBase">
-        <item name="glassTop">#282A2D</item>
-        <item name="glassBottom">#252729</item>
+        <item name="glassTop">#00000000</item>
+        <item name="glassBottom">#00000000</item>
         <item name="glassEdge">#45494C</item>
         <item name="glassSelectedTop">#3B3F42</item>
         <item name="modalTop">#282A2D</item>

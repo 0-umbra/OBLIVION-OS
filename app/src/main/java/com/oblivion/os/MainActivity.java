@@ -78,6 +78,7 @@ public class MainActivity extends AppCompatActivity {
                     splash.animate().alpha(0f).setDuration(WorkspaceMotion.duration(this, 140)).withEndAction(splash::remove).start());
         }
         setContentView(R.layout.main_activity);
+        com.oblivion.os.widget.GlassForeground.install(findViewById(R.id.LauncherChrome));
 
         wallpaperView = findViewById(R.id.WallpaperView);
         wallpaperView.setHostActive(false);

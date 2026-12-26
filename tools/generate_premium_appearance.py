@@ -54,7 +54,7 @@ def tokens(base, accent, dark):
     signal = accent if dark else mix(accent,'211A12',.70)
     on_accent='201D18'
     return {k:rgb(v) for k,v in {
-      'glassTop':surface,'glassBottom':surface,'glassSelectedTop':elevated,'glassEdge':rim,
+      'glassTop':'00000000','glassBottom':'00000000','glassSelectedTop':elevated,'glassEdge':rim,
       'modalTop':surface,'modalBottom':surface,'colorAccent':accent,'android:colorAccent':signal,
       'colorAccentPressed':mix(accent,'FFFFFF',.23),'colorSecondaryAccent':signal,
       'colorControlActivated':signal,'android:colorControlActivated':signal,'colorControlNormal':muted,

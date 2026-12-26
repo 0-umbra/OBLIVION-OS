@@ -67,6 +67,8 @@ public final class SessionControlDeck {
         title.setAccessibilityHeading(true);
         right.addView(title, new LinearLayout.LayoutParams(-1, dp(52)));
         actions = contents(viewport(right, R.id.DeckSessionScroll));
+        GlassForeground.install(left);
+        GlassForeground.install(right);
     }
 
     private void select(int page) {

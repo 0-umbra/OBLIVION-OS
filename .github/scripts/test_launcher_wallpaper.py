@@ -1716,6 +1716,13 @@ if "--glass-workspace" in sys.argv[2:]:
         console = bounds(node(tree, "LaunchConsole"))
         assert 0 <= console[2]-panel[2] <= 40 and 0 <= console[3]-panel[3] <= 16, (panel,console)
         print("::notice::Desktop dock and sidebar hidden, toolbar Settings available, and fresh console at bottom-right", flush=True)
+        # Sample empty pixels inside the selected-container panel at the exact
+        # same x as its uncovered wallpaper: only glyph areas may have backing.
+        px = panel[2] - 14
+        expected = desktop.getpixel((px,1))
+        interior = [desktop.getpixel((px,y)) for y in range(panel[1]+30,panel[3]-18)]
+        assert interior and sum(v == expected for v in interior) >= len(interior) * .5, (expected, interior[:10])
+        print("::notice::Selected container panel exposes the wallpaper through its interior", flush=True)
         tap_id("BTWorkspacePicker")
         wait_for(lambda t: node(t, "RecyclerView"), "live container picker")
         screenshot("glass-container-picker.png")
@@ -1780,7 +1787,11 @@ if "--glass-workspace" in sys.argv[2:]:
         assert saved.get("workspace_palette") == "14" and saved.get("home_wallpaper_uri") == prefs.get("home_wallpaper_uri"), saved
         verify_movable_dock(vertical_only=True)
         tap_id("RailShortcuts")
-        screenshot("glass-main-navigation.png")
+        wait_for(lambda t: node(t, text="Shortcuts"), "Shortcuts workspace")
+        screenshot("transparent-shortcuts.png")
+        tap_id("RailInputControls")
+        wait_for(lambda t: node(t, "InputControlsScroll"), "Input Controls workspace")
+        screenshot("transparent-input-controls.png")
         assert capture()[1].width > capture()[1].height
         print("::notice::DocumentsUI import, durable bytes, cold restart, transparent toolbar, vertical Settings, sidebar Save, Workspace, dialog and dropdown passed", flush=True)
     sys.exit(0)

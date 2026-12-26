@@ -284,6 +284,7 @@ public abstract class AppUtils {
         }
 
         popupWindow.setContentView(contentView);
+        com.oblivion.os.widget.GlassForeground.install(contentView);
         popupWindow.setFocusable(false);
         popupWindow.setOutsideTouchable(true);
 
