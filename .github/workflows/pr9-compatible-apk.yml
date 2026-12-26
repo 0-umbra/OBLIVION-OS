@@ -171,7 +171,15 @@ jobs:
           run-id: 50607764269
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/probes
-      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Boot the disposable ARM64 host (retry setup once if needed)
+        run: |
+          if ! bash .github/scripts/prepare_arm64_android.sh; then
+            echo '::warning::First disposable Android host did not initialize; retrying with a fresh instance.'
+            timeout 10 docker logs --tail 100 oblivion-android || true
+            docker rm -f oblivion-android || true
+            timeout 10 adb disconnect 127.0.0.1:5555 || true
+            bash .github/scripts/prepare_arm64_android.sh
+          fi
       - name: Verify coordinated drawers, live Wine input and guest session continuity
         run: |
           apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
@@ -215,7 +223,7 @@ jobs:
       - name: Preview launcher and settings from the installed APK
         if: always()
         run: |
-          for view in glass-launcher transparent-desktop transparent-routes; do
+          for view in glass-launcher transparent-routes; do
             python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" glass "$view"
           done
       - name: Preview Workspace from the installed APK
