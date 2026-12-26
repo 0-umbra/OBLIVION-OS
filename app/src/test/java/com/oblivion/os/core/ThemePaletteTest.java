@@ -160,7 +160,11 @@ public class ThemePaletteTest {
         Map<String, String> dark = loadStyleItems("AppThemeDark");
         Map<String, String> light = loadStyleItems("AppThemeLight");
         Map<String, String> base = loadStyleItems("AppThemeBase");
-        assertEquals("#282A2D", resolveColorHex(dark.get("glassTop"), colors));
+        assertEquals("#282A2D", resolveColorHex(dark.get("modalTop"), colors));
+        assertEquals("#00000000", dark.get("glassTop"));
+        assertEquals("#00000000", dark.get("glassBottom"));
+        assertEquals("#00000000", light.get("glassTop"));
+        assertEquals("#00000000", light.get("glassBottom"));
         assertEquals("#D5D0C5", resolveColorHex(dark.get("colorAccent"), colors));
         assertEquals("#D5D0C5", resolveColorHex(light.get("colorAccent"), colors));
         assertEquals("#F4F1EA", resolveColorHex(light.get("colorPrimarySurface"), colors));
@@ -248,6 +252,45 @@ public class ThemePaletteTest {
                 String control = resolveColorHex(t.get("colorControlActivated"), colors);
                 assertTrue("light controlActivated on bg >= 3", contrastRatio(control, bg) >= 3);
             }
+        }
+    }
+
+    @Test
+    public void installedPaletteForegroundsClearContrastOnTransparentSurfaces() throws Exception {
+        Map<String, String> colors = loadColors();
+        for (String name : new String[]{"AppThemeLight", "AppThemeDark"}) {
+            Map<String, String> theme = loadStyleItems(name);
+            for (String attr : new String[]{"colorPrimaryText", "colorSecondaryText", "colorSecondaryAccent"}) {
+                assertProtectedForeground(resolveColorHex(theme.get(attr), colors), name + "/" + attr);
+            }
+        }
+        NodeList styles = parseXml("values/premium_appearance.xml").getElementsByTagName("style");
+        int count = 0;
+        for (int i = 0; i < styles.getLength(); i++) {
+            Element style = (Element)styles.item(i);
+            String name = style.getAttribute("name");
+            if (!name.startsWith("PremiumPalette")) continue;
+            NodeList items = style.getElementsByTagName("item");
+            for (int n = 0; n < items.getLength(); n++) {
+                Element item = (Element)items.item(n);
+                String attr = item.getAttribute("name");
+                if (attr.equals("colorPrimaryText") || attr.equals("colorSecondaryText") || attr.equals("colorSecondaryAccent")) {
+                    assertProtectedForeground(item.getTextContent().trim(), name + "/" + attr);
+                    count++;
+                }
+            }
+        }
+        assertEquals(40 * 3, count);
+    }
+
+    private static void assertProtectedForeground(String ink, String description) {
+        int rgb = Integer.parseInt(ink.substring(1), 16) | 0xff000000;
+        int backing = ContrastInk.backing(rgb);
+        for (int wallpaper : new int[]{0xff000000, 0xffffffff}) {
+            int effective = ContrastInk.composite(backing, wallpaper);
+            String resolved = String.format(Locale.ROOT, "#%06X", effective & 0xffffff);
+            assertTrue(description + " should clear 4.5:1 over " + Integer.toHexString(wallpaper),
+                    contrastRatio(ink, resolved) >= 4.5);
         }
     }
 
