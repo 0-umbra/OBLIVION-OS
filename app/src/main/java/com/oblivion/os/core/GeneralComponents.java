@@ -350,6 +350,7 @@ public abstract class GeneralComponents {
         preloaderDialog.show(R.string.loading);
         HttpUtils.download(String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/index.txt"), (content) -> activity.runOnUiThread(() -> {
             preloaderDialog.close();
+            if (activity.isFinishing() || activity.isDestroyed()) return;
             if (content != null) {
                 if (content.isEmpty()) {
                     AppUtils.showToast(activity, R.string.there_are_no_items_to_download);
@@ -365,7 +366,7 @@ public abstract class GeneralComponents {
                     if (!positions.isEmpty()) downloadComponentFile(type, filenames[positions.get(0)], spinner, defaultItem);
                 });
             }
-            else AppUtils.showToast(activity, R.string.a_network_error_occurred);
+            else ContentDialog.alert(activity, R.string.component_catalog_unavailable, null);
         }));
     }
 

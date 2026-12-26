@@ -12,7 +12,7 @@
     android:paddingRight="12dp"
     android:paddingBottom="8dp"
     android:minHeight="72dp"
-    android:background="@drawable/surface_card_compact"
+    android:background="@drawable/premium_panel"
     android:gravity="center_vertical">
 
     <LinearLayout
@@ -34,17 +34,18 @@
 
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center_vertical">
 
             <TextView
                 android:id="@+id/TVTitle"
+                android:textSize="15sp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorPrimaryVariant"
-                android:textStyle="bold"
+                android:textColor="?attr/colorPrimaryText"
+                android:fontFamily="sans-serif-medium"
                 android:ellipsize="end"
                 android:maxLines="1" />
 
@@ -72,6 +73,7 @@
         <ImageView
             style="@style/RightSideButton"
             android:id="@+id/BTMenu"
+            android:contentDescription="@string/file_actions"
             android:layout_marginLeft="2dp"
             android:src="@drawable/icon_list_item_menu" />
     </LinearLayout>

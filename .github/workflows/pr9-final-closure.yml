@@ -1,0 +1,130 @@
+name: PR 9 targeted final closure
+on: workflow_call
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, upgrade, drive, pip, logs, keyboard, touch, about, generic, xbox-id]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          path: ${{ runner.temp }}/new-apk
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'upgrade'
+        with:
+          name: oblivion-os-debug
+          run-id: 50601611899
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/old-apk
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'about'
+        with:
+          name: wfm-win32-probe
+          run-id: 50523553544
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/probe
+      - name: Prepare scoped Win32 test fixtures
+        if: matrix.mode != 'touch' && matrix.mode != 'about'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 zstd
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_guest_compatibility.c -o "$RUNNER_TEMP/compat.exe" -lgdi32
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/pr9_drive_ops.c -o "$RUNNER_TEMP/mapped.exe"
+          case '${{ matrix.mode }}' in generic|xbox-id)
+            sudo apt-get install -y --no-install-recommends adb tcpdump
+            if [ ! -e /sys/class/misc/uinput/dev ]; then sudo modprobe uinput; fi
+            if [ ! -c /dev/uinput ]; then
+              IFS=: read -r major minor < /sys/class/misc/uinput/dev
+              sudo mknod -m 660 /dev/uinput c "$major" "$minor"
+            fi
+            cc -static -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_uinput.c -o "$RUNNER_TEMP/review-gamepad"
+            x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror .github/scripts/review_gamepad_guest.c -o "$RUNNER_TEMP/review-gamepad.exe" -ldinput8 -ldxguid -lsetupapi -lhid -lole32 -lcfgmgr32
+            ;; esac
+      - name: Boot disposable native Android
+        if: matrix.mode != 'generic' && matrix.mode != 'xbox-id'
+        run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Run targeted check on the signed ARM64 artifact
+        run: |
+          out="$RUNNER_TEMP/arm64-evidence"
+          mkdir -p "$out"
+          apk=$(find "$RUNNER_TEMP/new-apk" -name '*.apk' -print -quit)
+          sha256sum "$apk" | tee "$out/tested-apk-sha256.txt"
+          mode='${{ matrix.mode }}'
+          case "$mode" in
+            touch)
+              adb install -g "$apk"
+              python3 .github/scripts/test_arm64_wfm_touch.py "$out" ;;
+            about)
+              adb install -g "$apk"
+              python3 .github/scripts/test_arm64_guest_about.py "$out" "$RUNNER_TEMP/probe/check-about.exe" "$RUNNER_TEMP/probe/test-file-ops.exe"
+              python3 .github/scripts/review_arm64_guest_errors.py "$out" ;;
+            generic|xbox-id)
+              python3 .github/scripts/review_gamepad_live.py "$out" "$RUNNER_TEMP/review-gamepad" "$apk" "$RUNNER_TEMP/review-gamepad.exe" "$mode" ;;
+            upgrade)
+              old=$(find "$RUNNER_TEMP/old-apk" -name '*.apk' -print -quit)
+              python3 .github/scripts/pr9_final_guest.py "$out" "$mode" "$apk" "$old" "$RUNNER_TEMP/compat.exe" ;;
+            drive)
+              python3 .github/scripts/pr9_final_guest.py "$out" "$mode" "$apk" "$RUNNER_TEMP/mapped.exe" ;;
+            *)
+              python3 .github/scripts/pr9_final_guest.py "$out" "$mode" "$apk" "$RUNNER_TEMP/compat.exe" ;;
+          esac
+      - name: Save logs from the disposable host
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 12 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -t 2000 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-final-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
+  storage-and-wallpaper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [storage, wallpaper]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the x86 Android 13 UI test APK only
+        run: ./gradlew :app:assembleDebug -PuiScreenshotsBuild --max-workers=2
+      - name: Enable hosted emulator acceleration and check historical ring renders
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --user Pillow
+          python3 .github/scripts/pr9_storage_ring.py
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: if [ '${{ matrix.mode }}' = storage ]; then python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/oblivion-ui-captures" ring "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"; else bash .github/scripts/capture_screenshots.sh recovery; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-final-${{ matrix.mode }}-android13
+          path: ${{ runner.temp }}/oblivion-ui-captures

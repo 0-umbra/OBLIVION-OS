@@ -1,0 +1,45 @@
+name: PR 9 exact Android 13 session deck replay
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-session-deck-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  session-deck:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 51058118302
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-fixtures
+          run-id: 50607764269
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/probes
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Replay tabs, profiles, handle controls and landscape relaunch on the signed APK
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "3bb765da605c7435296a7b613d5aaf938af21506ab177ecf3e476d3cfe477de2  $apk" | sha256sum -c -
+          python3 .github/scripts/pr9_session_deck.py "$RUNNER_TEMP/arm64-evidence" "$apk" "$RUNNER_TEMP/probes/guest.exe"
+      - name: Relay real menu states from Android 13
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" deck session-deck
+      - name: Relay any stopped test state
+        if: failure()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" deck session-deck-failure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-session-deck-captures
+          path: ${{ runner.temp }}/arm64-evidence
+      - if: always()
+        run: docker rm -f oblivion-android || true

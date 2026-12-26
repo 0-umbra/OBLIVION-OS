@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/InputControlsScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -18,13 +18,13 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:padding="18dp"
+            android:paddingVertical="12dp"
             android:layout_marginBottom="16dp"
-            android:background="@drawable/surface_card">
+            android:background="@drawable/station_section">
             <ImageView
-                android:layout_width="58dp"
-                android:layout_height="58dp"
-                android:src="@drawable/ic_oblivion_emblem"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/ic_workspace_inputs" app:tint="?attr/colorSecondaryAccent"
                 android:contentDescription="@string/app_name" />
             <LinearLayout
                 android:layout_width="0dp"
@@ -36,7 +36,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/input_intro_title"
-                    android:textSize="21sp"
+                    android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="?attr/colorPrimaryText" />
                 <TextView
@@ -49,146 +49,148 @@
             </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/profile" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <Spinner
-                style="@style/ComboBox"
-                android:id="@+id/SProfile"
-                android:layout_width="0dp"
+        <LinearLayout style="@style/SettingsGroup" android:background="@drawable/station_section">
+            <TextView
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1" />
+                android:text="@string/profile" />
 
-            <LinearLayout style="@style/Toolbox">
-                <ImageButton
-                    style="@style/ListMenuButton"
-                    android:id="@+id/BTAddProfile"
-                    android:src="@drawable/icon_add" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-                <ImageButton
-                    style="@style/ListMenuButton"
-                    android:id="@+id/BTEditProfile"
-                    android:src="@drawable/icon_edit" />
+                <Spinner
+                    style="@style/ComboBox"
+                    android:id="@+id/SProfile"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
 
-                <ImageButton
-                    style="@style/ListMenuButton"
-                    android:id="@+id/BTDuplicateProfile"
-                    android:src="@drawable/icon_duplicate" />
+                <LinearLayout style="@style/Toolbox">
+                    <ImageButton
+                        style="@style/ListMenuButton"
+                        android:id="@+id/BTAddProfile"
+                        android:src="@drawable/icon_add" />
 
-                <ImageButton
-                    style="@style/ListMenuButton"
-                    android:id="@+id/BTRemoveProfile"
-                    android:layout_marginRight="0dp"
-                    android:src="@drawable/icon_remove" />
+                    <ImageButton
+                        style="@style/ListMenuButton"
+                        android:id="@+id/BTEditProfile"
+                        android:src="@drawable/icon_edit" />
+
+                    <ImageButton
+                        style="@style/ListMenuButton"
+                        android:id="@+id/BTDuplicateProfile"
+                        android:src="@drawable/icon_duplicate" />
+
+                    <ImageButton
+                        style="@style/ListMenuButton"
+                        android:id="@+id/BTRemoveProfile"
+                        android:layout_marginRight="0dp"
+                        android:src="@drawable/icon_remove" />
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/cursor_speed"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/cursor_speed"/>
 
-        <com.oblivion.os.widget.SeekBar
-            android:id="@+id/SBCursorSpeed"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:suffix="%"
-            app:minValue="10"
-            app:maxValue="250" />
+            <com.oblivion.os.widget.SeekBar
+                android:id="@+id/SBCursorSpeed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:suffix="%"
+                app:minValue="10"
+                app:maxValue="250" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/overlay_opacity"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/overlay_opacity"/>
 
-        <com.oblivion.os.widget.SeekBar
-            android:id="@+id/SBOverlayOpacity"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:suffix="%"
-            app:step="5"
-            app:minValue="10"
-            app:maxValue="100" />
+            <com.oblivion.os.widget.SeekBar
+                android:id="@+id/SBOverlayOpacity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:suffix="%"
+                app:step="5"
+                app:minValue="10"
+                app:maxValue="100" />
 
-        <CheckBox
-            android:id="@+id/CBDisableMouseInput"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/disable_mouse_input"
-            android:layout_marginTop="8dp" />
+            <CheckBox
+                android:id="@+id/CBDisableMouseInput"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/disable_mouse_input"
+                android:layout_marginTop="8dp" />
 
-        <CheckBox
-            android:id="@+id/CBHideMouseCursor"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/hide_mouse_cursor" />
+            <CheckBox
+                android:id="@+id/CBHideMouseCursor"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/hide_mouse_cursor" />
 
-        <View
-            style="@style/HorizontalLine"
-            android:layout_marginTop="16dp" />
+            <View
+                style="@style/HorizontalLine"
+                android:layout_marginTop="16dp" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    style="@style/ButtonNeutral"
+                    android:id="@+id/BTImportProfile"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/import_profile" />
+
+                <Button
+                    style="@style/ButtonNeutral"
+                    android:id="@+id/BTExportProfile"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/export_profile" />
+            </LinearLayout>
+
+            <View style="@style/HorizontalLine" />
 
             <Button
-                style="@style/ButtonNeutral"
-                android:id="@+id/BTImportProfile"
-                android:layout_width="0dp"
+                style="@style/ButtonPositive"
+                android:id="@+id/BTControlsEditor"
+                android:layout_width="240dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/import_profile" />
+                android:layout_gravity="center_horizontal"
+                android:text="@string/controls_editor" />
 
-            <Button
-                style="@style/ButtonNeutral"
-                android:id="@+id/BTExportProfile"
-                android:layout_width="0dp"
+            <TextView
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/export_profile" />
+                android:textStyle="bold"
+                android:text="@string/external_controllers"
+                android:textColor="?attr/colorPrimaryVariant"
+                android:layout_marginTop="8dp" />
+
+            <View style="@style/HorizontalLine" />
+
+            <LinearLayout
+                android:id="@+id/LLExternalControllers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/TVEmptyText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/no_items_to_display"
+                android:visibility="gone" />
         </LinearLayout>
-
-        <View style="@style/HorizontalLine" />
-
-        <Button
-            style="@style/ButtonPositive"
-            android:id="@+id/BTControlsEditor"
-            android:layout_width="240dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:text="@string/controls_editor" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textStyle="bold"
-            android:text="@string/external_controllers"
-            android:textColor="?attr/colorPrimaryVariant"
-            android:layout_marginTop="8dp" />
-
-        <View style="@style/HorizontalLine" />
-
-        <LinearLayout
-            android:id="@+id/LLExternalControllers"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-
-        <TextView
-            android:id="@+id/TVEmptyText"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="@string/no_items_to_display"
-            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

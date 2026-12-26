@@ -1,0 +1,134 @@
+[
+  {
+    "sample": "bunny-landscape",
+    "path": "screenshots/review/23b707b-quality/detail-bunny-landscape-1s-prepared.jpg",
+    "size": [
+      1280,
+      720
+    ],
+    "sample_model": [
+      {
+        "viewport": [
+          1600,
+          720
+        ],
+        "source_box": [
+          0.0,
+          72.0,
+          1280.0,
+          648.0
+        ],
+        "fill_scale": 1.25,
+        "fit_scale": 1.0,
+        "fit_empty_pct": 20.0,
+        "single_bilinear_psnr_vs_lanczos": 39.29,
+        "half_layer_then_bilinear_psnr_vs_lanczos": 28.39
+      },
+      {
+        "viewport": [
+          1472,
+          328
+        ],
+        "source_box": [
+          0.0,
+          217.391,
+          1280.0,
+          502.609
+        ],
+        "fill_scale": 1.15,
+        "fit_scale": 0.4556,
+        "fit_empty_pct": 60.39,
+        "single_bilinear_psnr_vs_lanczos": 38.68,
+        "half_layer_then_bilinear_psnr_vs_lanczos": 27.79
+      }
+    ]
+  },
+  {
+    "sample": "store-aisle-detection",
+    "path": "screenshots/review/23b707b-quality/detail-store-aisle-detection-1s-prepared.jpg",
+    "size": [
+      720,
+      404
+    ],
+    "sample_model": [
+      {
+        "viewport": [
+          1600,
+          720
+        ],
+        "source_box": [
+          0.0,
+          40.0,
+          720.0,
+          364.0
+        ],
+        "fill_scale": 2.2222,
+        "fit_scale": 1.7822,
+        "fit_empty_pct": 19.8,
+        "single_bilinear_psnr_vs_lanczos": 37.01,
+        "half_layer_then_bilinear_psnr_vs_lanczos": 25.48
+      },
+      {
+        "viewport": [
+          1472,
+          328
+        ],
+        "source_box": [
+          0.0,
+          121.783,
+          720.0,
+          282.217
+        ],
+        "fill_scale": 2.0444,
+        "fit_scale": 0.8119,
+        "fit_empty_pct": 60.29,
+        "single_bilinear_psnr_vs_lanczos": 37.14,
+        "half_layer_then_bilinear_psnr_vs_lanczos": 25.82
+      }
+    ]
+  },
+  {
+    "sample": "worker-zone-detection",
+    "path": "screenshots/review/23b707b-quality/detail-worker-zone-detection-1s-prepared.jpg",
+    "size": [
+      1280,
+      720
+    ],
+    "sample_model": [
+      {
+        "viewport": [
+          1600,
+          720
+        ],
+        "source_box": [
+          0.0,
+          72.0,
+          1280.0,
+          648.0
+        ],
+        "fill_scale": 1.25,
+        "fit_scale": 1.0,
+        "fit_empty_pct": 20.0,
+        "single_bilinear_psnr_vs_lanczos": 49.56,
+        "half_layer_then_bilinear_psnr_vs_lanczos": 37.64
+      },
+      {
+        "viewport": [
+          1472,
+          328
+        ],
+        "source_box": [
+          0.0,
+          217.391,
+          1280.0,
+          502.609
+        ],
+        "fill_scale": 1.15,
+        "fit_scale": 0.4556,
+        "fit_empty_pct": 60.39,
+        "single_bilinear_psnr_vs_lanczos": 50.31,
+        "half_layer_then_bilinear_psnr_vs_lanczos": 38.63
+      }
+    ]
+  }
+]

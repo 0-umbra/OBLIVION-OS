@@ -1,0 +1,7 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape><gradient android:angle="45" android:startColor="?attr/colorPrimarySurface"
+            android:centerColor="?attr/colorSecondarySurface" android:endColor="?attr/colorElevatedSurface" /></shape>
+    </item>
+    <item android:gravity="fill" android:drawable="@drawable/premium_ridgeline" />
+</layer-list>

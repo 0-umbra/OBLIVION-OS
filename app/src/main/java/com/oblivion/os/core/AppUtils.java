@@ -33,7 +33,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.core.graphics.Insets;
@@ -90,12 +89,17 @@ public abstract class AppUtils {
         Runtime.getRuntime().exit(0);
     }
 
-    public static void showKeyboard(AppCompatActivity activity) {
-        final InputMethodManager imm = (InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) {
-            activity.getWindow().getDecorView().postDelayed(() -> imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0), 500L);
+    public static void toggleKeyboard(View editor) {
+        if (editor == null || !editor.hasWindowFocus()) return;
+        InputMethodManager imm = (InputMethodManager) editor.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(editor);
+        if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())) {
+            imm.hideSoftInputFromWindow(editor.getWindowToken(), 0);
+        } else if (editor.requestFocus()) {
+            editor.post(() -> {
+                if (editor.isFocused() && editor.hasWindowFocus()) imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+            });
         }
-        else imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0);
     }
 
     /** Sticky-immersive entry point for activities. */
@@ -125,6 +129,7 @@ public abstract class AppUtils {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.setNavigationBarDividerColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
@@ -149,6 +154,23 @@ public abstract class AppUtils {
             return insets; // Transient bars are overlays; their toggles must not move the layout.
         });
         ViewCompat.requestApplyInsets(controls);
+    }
+
+    /** Reserve only the system edges not already covered by LauncherChrome cutout padding. */
+    public static void padForLauncherActions(View actions) {
+        int left = actions.getPaddingLeft(), top = actions.getPaddingTop();
+        int right = actions.getPaddingRight(), bottom = actions.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(actions, (view, insets) -> {
+            Insets edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()),
+                    insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()));
+            edges = Insets.max(edges, insets.getInsets(WindowInsetsCompat.Type.ime()));
+            Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(left + Math.max(0, edges.left - cutout.left), top,
+                    right + Math.max(0, edges.right - cutout.right),
+                    bottom + Math.max(0, edges.bottom - cutout.bottom));
+            return insets;
+        });
+        actions.post(() -> ViewCompat.requestApplyInsets(actions));
     }
 
     /**
@@ -262,6 +284,7 @@ public abstract class AppUtils {
         }
 
         popupWindow.setContentView(contentView);
+        com.oblivion.os.widget.GlassForeground.install(contentView);
         popupWindow.setFocusable(false);
         popupWindow.setOutsideTouchable(true);
 
@@ -461,12 +484,13 @@ public abstract class AppUtils {
 
     public static void setActivityTheme(Activity activity) {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        int appTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_LIGHT);
+        int appTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DEFAULT);
         if (appTheme == SettingsFragment.APP_THEME_LIGHT) {
             activity.setTheme(R.style.AppThemeLight);
         }
         else if (appTheme == SettingsFragment.APP_THEME_DARK) {
             activity.setTheme(R.style.AppThemeDark);
         }
+        PremiumAppearance.apply(activity);
     }
 }

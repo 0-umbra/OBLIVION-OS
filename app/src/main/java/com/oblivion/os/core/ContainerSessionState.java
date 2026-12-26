@@ -23,7 +23,8 @@ public final class ContainerSessionState {
 
     public synchronized LauncherExit onLauncherExit(int status) {
         if (closing) return LauncherExit.IGNORE;
-        return windowMapped && status == 0 ? LauncherExit.WAIT_FOR_WINE : LauncherExit.REPORT_FAILURE;
+        // Once a guest window has mapped, an individual client exit does not prove wineserver died.
+        return windowMapped ? LauncherExit.WAIT_FOR_WINE : LauncherExit.REPORT_FAILURE;
     }
 
     /** Returns true to exactly one caller (on the owning UI thread). */

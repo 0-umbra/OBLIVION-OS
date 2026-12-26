@@ -19,6 +19,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import com.oblivion.os.R;
+import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.inputcontrols.Binding;
 import com.oblivion.os.inputcontrols.ControlElement;
 import com.oblivion.os.inputcontrols.ControlsProfile;
@@ -39,7 +41,13 @@ import java.util.TimerTask;
 
 public class InputControlsView extends View {
     public static final float DEFAULT_OVERLAY_OPACITY = 0.4f;
-    private boolean editMode = false;
+    private boolean editMode;
+    private int editorGridColor, editorAxisColor;
+    private boolean editorGrid = true, editorSnap = true, editorPreview;
+    private boolean resizeElement;
+    private int originalX, originalY;
+    private float originalScale, originalRadius;
+    private Runnable editorChanged;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ColorFilter lightColorFilter;
     private ColorFilter darkColorFilter;
@@ -73,10 +81,30 @@ public class InputControlsView extends View {
 
     public void setEditMode(boolean editMode) {
         this.editMode = editMode;
+        if (editMode) {
+            int ink = AppUtils.getThemeColor(getContext(), R.attr.colorPrimaryText);
+            editorGridColor = androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 25);
+            editorAxisColor = androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 65);
+        }
     }
 
     public boolean isEditMode() {
-        return editMode;
+        return editMode && !editorPreview;
+    }
+
+    public void setEditorChanged(Runnable changed) { editorChanged = changed; }
+    public void setEditorGrid(boolean visible) { editorGrid = visible; invalidate(); }
+    public void setEditorSnap(boolean snap) { editorSnap = snap; }
+    public void setEditorPreview(boolean preview) {
+        editorPreview = preview;
+        deselectAllElements();
+        invalidate();
+    }
+    public void layoutRestored() { deselectAllElements(); invalidate(); }
+
+    private void commitEditorGesture() {
+        if (editorChanged != null) editorChanged.run();
+        else if (profile != null) profile.save();
     }
 
     public void setOverlayOpacity(float overlayOpacity) {
@@ -101,13 +129,10 @@ public class InputControlsView extends View {
             return;
         }
 
-        snappingSize = width / 100;
+        snappingSize = Math.max(1, width / 100);
         readyToDraw = true;
 
-        if (editMode) {
-            drawGrid(canvas);
-            drawCursor(canvas);
-        }
+        if (isEditMode() && editorGrid) drawGrid(canvas);
 
         if (profile != null) {
             if (!profile.isElementsLoaded()) profile.loadElements(this);
@@ -116,34 +141,36 @@ public class InputControlsView extends View {
             if (showTouchscreenControls) for (ControlElement element : elements) element.draw(canvas);
         }
 
+        if (isEditMode()) {
+            drawCursor(canvas);
+            if (selectedElement != null) {
+                android.graphics.Rect box = selectedElement.getBoundingBox();
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xffe5c38c);
+                canvas.drawCircle(box.right, box.bottom, Math.max(5, snappingSize * .55f), paint);
+            }
+        }
         super.onDraw(canvas);
     }
 
     private void drawGrid(Canvas canvas) {
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeWidth(snappingSize * 0.0625f);
-        paint.setColor(0xff000000);
-        canvas.drawColor(Color.BLACK);
-
         paint.setAntiAlias(false);
-        paint.setColor(0xff303030);
+        paint.setColor(editorGridColor);
 
         int width = getMaxWidth();
         int height = getMaxHeight();
 
-        for (int i = 0; i < width; i += snappingSize) {
-            canvas.drawLine(i, 0, i, height, paint);
-            canvas.drawLine(0, i, width, i, paint);
-        }
+        for (int i = 0; i < width; i += snappingSize * 2) canvas.drawLine(i, 0, i, height, paint);
+        for (int i = 0; i < height; i += snappingSize * 2) canvas.drawLine(0, i, width, i, paint);
 
         float cx = Mathf.roundTo(width * 0.5f, snappingSize);
         float cy = Mathf.roundTo(height * 0.5f, snappingSize);
-        paint.setColor(0xff424242);
+        paint.setColor(editorAxisColor);
 
-        for (int i = 0; i < width; i += snappingSize * 2) {
-            canvas.drawLine(cx, i, cx, i + snappingSize, paint);
-            canvas.drawLine(i, cy, i + snappingSize, cy, paint);
-        }
+        for (int i = 0; i < height; i += snappingSize * 2) canvas.drawLine(cx, i, cx, i + snappingSize, paint);
+        for (int i = 0; i < width; i += snappingSize * 2) canvas.drawLine(i, cy, i + snappingSize, cy, paint);
 
         paint.setAntiAlias(true);
     }
@@ -151,7 +178,7 @@ public class InputControlsView extends View {
     private void drawCursor(Canvas canvas) {
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeWidth(snappingSize * 0.0625f);
-        paint.setColor(0xffc62828);
+        paint.setColor(0xffba9c70);
 
         paint.setAntiAlias(false);
         canvas.drawLine(0, cursor.y, getMaxWidth(), cursor.y, paint);
@@ -161,27 +188,54 @@ public class InputControlsView extends View {
     }
 
     public synchronized boolean addElement() {
-        if (editMode && profile != null) {
+        if (isEditMode() && readyToDraw && profile != null && profile.isElementsLoaded()) {
             ControlElement element = new ControlElement(this);
-            element.setX(cursor.x);
-            element.setY(cursor.y);
+            element.setX(cursor.x == 0 ? getWidth()/2 : cursor.x);
+            element.setY(cursor.y == 0 ? getHeight()/2 : cursor.y);
+            placeElement(element, element.getX(), element.getY());
             profile.addElement(element);
-            profile.save();
             selectElement(element);
+            commitEditorGesture();
             return true;
         }
         else return false;
     }
 
     public synchronized boolean removeElement() {
-        if (editMode && selectedElement != null && profile != null) {
+        if (isEditMode() && selectedElement != null && profile != null) {
             profile.removeElement(selectedElement);
             selectedElement = null;
-            profile.save();
+            commitEditorGesture();
             invalidate();
             return true;
         }
         else return false;
+    }
+
+    public boolean duplicateSelectedElement() {
+        if (!isEditMode() || selectedElement == null || profile == null) return false;
+        try {
+            ControlElement copy = ControlsProfile.decodeElement(this, selectedElement.toJSONObject());
+            int offset = Math.max(snappingSize * 5, 16);
+            placeElement(copy, copy.getX() + (copy.getX() > getWidth()/2 ? -offset : offset),
+                    copy.getY() + (copy.getY() > getHeight()/2 ? -offset : offset));
+            profile.addElement(copy);
+            selectElement(copy);
+            commitEditorGesture();
+            return true;
+        } catch (org.json.JSONException e) { return false; }
+    }
+
+    private int editorCoordinate(float p) {
+        return editorSnap ? Math.round(Mathf.roundTo(p, snappingSize)) : Math.round(p);
+    }
+
+    private void placeElement(ControlElement element, float x, float y) {
+        android.graphics.Rect box = element.getBoundingBox();
+        int halfWidth = Math.min(box.width()/2, getWidth()/2);
+        int halfHeight = Math.min(box.height()/2, getHeight()/2);
+        element.setX(Math.max(halfWidth, Math.min(getWidth()-halfWidth, editorCoordinate(x))));
+        element.setY(Math.max(halfHeight, Math.min(getHeight()-halfHeight, editorCoordinate(y))));
     }
 
     public ControlElement getSelectedElement() {
@@ -330,19 +384,26 @@ public class InputControlsView extends View {
         if (!editMode && touchpadView != null && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
             return touchpadView.onTouchEvent(event);
         }
+        if (editMode && editorPreview) return true;
         if (editMode && readyToDraw) {
-            switch (event.getAction()) {
+            switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
                     startX = event.getX();
                     startY = event.getY();
 
-                    ControlElement element = intersectElement(startX, startY);
+                    android.graphics.Rect box = selectedElement == null ? null : selectedElement.getBoundingBox();
+                    float target = Math.max(16f, snappingSize * 1.3f);
+                    resizeElement = box != null && Math.hypot(startX-box.right, startY-box.bottom) < target;
+                    ControlElement element = resizeElement ? selectedElement : intersectElement(startX, startY);
                     moveCursor = true;
                     moveElement = false;
                     if (element != null) {
                         offsetX = startX - element.getX();
                         offsetY = startY - element.getY();
                         moveCursor = false;
+                        originalX = element.getX(); originalY = element.getY();
+                        originalScale = element.getScale();
+                        originalRadius = (float) Math.max(1, Math.hypot(offsetX, offsetY));
                     }
 
                     selectElement(element);
@@ -356,19 +417,30 @@ public class InputControlsView extends View {
                         if (dx >= TouchpadView.MAX_TAP_TRAVEL_DISTANCE || dy >= TouchpadView.MAX_TAP_TRAVEL_DISTANCE) moveElement = true;
 
                         if (moveElement) {
-                            selectedElement.setX((int)Mathf.roundTo(event.getX() - offsetX, snappingSize));
-                            selectedElement.setY((int)Mathf.roundTo(event.getY() - offsetY, snappingSize));
+                            if (resizeElement) {
+                                double distance = Math.hypot(event.getX()-originalX, event.getY()-originalY);
+                                selectedElement.setScale(Math.max(.25f, Math.min(3f, originalScale * (float)distance / originalRadius)));
+                                placeElement(selectedElement, originalX, originalY);
+                            } else placeElement(selectedElement, event.getX()-offsetX, event.getY()-offsetY);
                             invalidate();
                         }
                     }
                     break;
                 }
                 case MotionEvent.ACTION_UP: {
-                    if (selectedElement != null && profile != null && moveElement) profile.save();
-                    if (moveCursor) cursor.set((int)Mathf.roundTo(event.getX(), snappingSize), (int)Mathf.roundTo(event.getY(), snappingSize));
+                    if (selectedElement != null && profile != null && moveElement) commitEditorGesture();
+                    if (moveCursor) cursor.set(editorCoordinate(event.getX()), editorCoordinate(event.getY()));
                     invalidate();
                     break;
                 }
+                case MotionEvent.ACTION_CANCEL:
+                    if (selectedElement != null && moveElement) {
+                        selectedElement.setScale(originalScale);
+                        selectedElement.setX(originalX);
+                        selectedElement.setY(originalY);
+                    }
+                    invalidate();
+                    break;
             }
         }
 

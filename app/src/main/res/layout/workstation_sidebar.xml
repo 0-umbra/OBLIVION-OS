@@ -1,0 +1,31 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/WorkspaceSidebar" android:layout_width="160dp" android:layout_height="match_parent"
+    android:orientation="vertical" android:layout_margin="5dp" android:background="@drawable/workspace_glass" android:visibility="gone">
+    <include layout="@layout/premium_workspace_brand" />
+    <LinearLayout android:id="@+id/WorkspaceRailActions" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
+        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/WorkspaceBack" style="@style/WorkspaceIconButton"
+            android:contentDescription="@string/go_back" app:srcCompat="@drawable/ic_workspace_back" app:tint="@color/workspace_nav_text" />
+        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/WorkspaceHome" style="@style/WorkspaceIconButton"
+            android:contentDescription="@string/workspace_home" app:srcCompat="@drawable/ic_workspace_home" app:tint="@color/workspace_nav_text" />
+    </LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/colorOutline" />
+    <ScrollView android:id="@+id/WorkspaceSidebarScroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:clipToPadding="false" android:scrollbars="vertical" android:padding="4dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="8dp" android:divider="@drawable/glass_nav_gap" android:showDividers="middle">
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/RailContainers" style="@style/WorkspaceNavigationItem"
+                android:text="@string/containers" app:drawableStartCompat="@drawable/ic_workspace_containers" app:drawableTint="@color/workspace_nav_text" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/RailShortcuts" style="@style/WorkspaceNavigationItem"
+                android:text="@string/shortcuts" app:drawableStartCompat="@drawable/ic_workspace_shortcuts" app:drawableTint="@color/workspace_nav_text" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/RailInputControls" style="@style/WorkspaceNavigationItem"
+                android:text="@string/input_controls" app:drawableStartCompat="@drawable/ic_workspace_inputs" app:drawableTint="@color/workspace_nav_text" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/RailSettings" style="@style/WorkspaceNavigationItem"
+                android:text="@string/settings" app:drawableStartCompat="@drawable/ic_workspace_settings" app:drawableTint="@color/workspace_nav_text" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/RailDiagnostics" style="@style/WorkspaceNavigationItem"
+                android:text="@string/diagnostics" app:drawableStartCompat="@drawable/ic_workspace_diagnostics" app:drawableTint="@color/workspace_nav_text" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/RailAbout" style="@style/WorkspaceNavigationItem"
+                android:text="@string/about" app:drawableStartCompat="@drawable/ic_workspace_about" app:drawableTint="@color/workspace_nav_text" />
+        </LinearLayout>
+    </ScrollView>
+    <FrameLayout android:id="@+id/SettingsSaveHost"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+</LinearLayout>

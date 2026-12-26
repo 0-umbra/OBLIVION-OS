@@ -13,11 +13,11 @@
         android:orientation="vertical"
         android:paddingTop="22dp"
         android:paddingBottom="22dp"
-        android:paddingLeft="32dp"
-        android:paddingRight="32dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
         android:layout_gravity="center"
         android:gravity="right"
-        android:background="?attr/preloaderBackground">
+        android:background="@drawable/station_tool_surface">
 
         <LinearLayout
             android:layout_width="wrap_content"
@@ -34,17 +34,17 @@
                     android:id="@+id/CircularProgressIndicator"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:trackThickness="10dp"
+                    app:trackThickness="4dp"
                     app:trackColor="?attr/colorOutline"
-                    app:indicatorColor="?attr/colorAccent"
-                    app:indicatorSize="64dp"
+                    app:indicatorColor="?attr/colorSecondaryAccent"
+                    app:indicatorSize="46dp"
                     android:layout_gravity="center" />
 
                 <TextView
                     android:id="@+id/TVProgress"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textSize="14dp"
+                    android:textSize="12sp"
                     android:layout_gravity="center" />
             </FrameLayout>
 
@@ -52,7 +52,7 @@
                 android:id="@+id/TextView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="20dp"
+                android:textSize="16sp"
                 android:textColor="?attr/colorPrimaryText"
                 android:text="@string/downloading_file" />
         </LinearLayout>

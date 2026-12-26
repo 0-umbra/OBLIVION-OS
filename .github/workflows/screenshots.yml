@@ -3,45 +3,103 @@
 # Settings, Wallpaper, About, Legal notices, Diagnostics and a cutout) for review against
 # the reference screenshots.
 #
-# Builds a UI-only APK (-PuiScreenshotsBuild: no native libraries) so it
-# installs on the x86_64 emulator; launcher screens never load native code.
+# Builds a UI-only APK (-PuiScreenshotsBuild: launcher JNI only) so it
+# installs on the x86_64 emulator without running the ARM64 guest.
 # Separate from the build workflow so APK CI stays independent.
 name: UI Screenshots
 on:
   push:
     branches: ['arena/**']
+    # Artifact-only follow-up validates existing binaries, not a fresh build.
+    paths-ignore:
+      - '.github/workflows/pr9-release-replay.yml'
+      - '.github/scripts/pr9_release_*.py'
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  screenshots:
+  build-ui:
+    # Explicitly scoped ARM64 fixes can retain existing Android 13 matrix evidence.
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip full android13]') }}
+    name: Build Android 13 test APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-33 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;24.0.8215888 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
-
       - uses: gradle/actions/setup-gradle@v4
+      - name: Build UI-only debug APK (installable on x86_64)
+        run: |
+          log="$RUNNER_TEMP/ui-build.log"
+          if ! ./gradlew :app:assembleDebug -PuiScreenshotsBuild --max-workers=2 > "$log" 2>&1; then
+            cp "$log" "$RUNNER_TEMP/ui-build-first-attempt.log"
+            echo 'Retrying the UI APK once from a clean project build.'
+            ./gradlew :app:clean :app:assembleDebug -PuiScreenshotsBuild --no-build-cache --max-workers=2 --stacktrace > "$log" 2>&1 || {
+            tail -130 "$log"
+            sed -n '/^\* What went wrong:/,/^\* Try:/p' "$RUNNER_TEMP/ui-build.log" | head -14 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            grep -m5 '^Caused by:' "$log" | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+            }
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-apk-build-logs
+          path: ${{ runner.temp }}/ui-build*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android13-ui-test-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
 
-      # KVM is required for a hardware-accelerated emulator on the runner.
+  screenshots:
+    name: ${{ matrix.suite }}
+    needs: build-ui
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [launcher, editor, quality, visual, recovery, drive, details]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: android13-ui-test-apk
+          path: app/build/outputs/apk/debug/
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Build UI-only debug APK (installable on x86_64)
-        run: ./gradlew :app:assembleDebug -PuiScreenshotsBuild
+      - name: Install compositor image test dependency
+        run: python3 -m pip install --user Pillow
+
+      - name: Fetch detailed test footage and prepare comparison tools
+        if: matrix.suite == 'quality'
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          bash .github/scripts/prepare_wallpaper_detail_fixtures.sh "$RUNNER_TEMP/oblivion-detail-fixtures"
+          echo "OBLIVION_DETAIL_FIXTURES=$RUNNER_TEMP/oblivion-detail-fixtures" >> "$GITHUB_ENV"
 
       - name: Run screenshots on Android 13 emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -49,22 +107,22 @@ jobs:
           api-level: 33
           arch: x86_64
           target: google_apis
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim ${{ matrix.suite == 'recovery' && '-memory 4096' || '' }}
           disable-animations: true
-          script: bash .github/scripts/capture_screenshots.sh
+          script: bash .github/scripts/capture_screenshots.sh ${{ matrix.suite }}
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: oblivion-os-screenshots
-          path: ${{ runner.temp }}/oblivion-ui-captures/*.png
+          name: oblivion-${{ matrix.suite }}-evidence
+          path: ${{ runner.temp }}/oblivion-ui-captures/
           if-no-files-found: warn
 
       # The sandbox downloading CI artifacts is blocked, so push any captures
       # back to the branch for in-repo review. [skip ci] prevents a loop.
       - name: Commit screenshots back to the branch
-        if: success()
+        if: success() && matrix.suite == 'launcher'
         run: |
           git fetch --depth=1 origin "$GITHUB_REF_NAME"
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then

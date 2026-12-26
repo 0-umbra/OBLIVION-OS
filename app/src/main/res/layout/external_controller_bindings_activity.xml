@@ -36,7 +36,7 @@
             android:gravity="center"
             android:padding="24dp"
             android:background="@drawable/surface_card"
-            android:drawableTop="@drawable/ic_oblivion_emblem"
+            android:drawableTop="?attr/workspaceBrandMark"
             android:drawablePadding="18dp"
             android:text="@string/press_any_button_on_your_controller"
             android:textColor="?attr/colorSecondaryText"

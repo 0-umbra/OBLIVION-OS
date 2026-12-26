@@ -1,0 +1,5 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/AppearanceScroll"
+    android:layout_width="match_parent" android:layout_height="240dp" android:fillViewport="false">
+    <LinearLayout android:id="@+id/AppearanceGrid" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical" android:padding="4dp" />
+</ScrollView>

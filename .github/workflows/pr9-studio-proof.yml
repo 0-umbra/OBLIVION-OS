@@ -1,0 +1,37 @@
+name: PR 9 exact APK Control Studio proof
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-studio-proof.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 51025412420
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/update
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Exercise the signed profile editor after dismissing Android IME
+        run: |
+          apk=$(find "$RUNNER_TEMP/update" -name '*.apk' -print -quit)
+          [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == 16170a265a3559122ce3e60ff1028d5557366314866b2ec181edf31d2e6b7c8a ]]
+          adb install -g "$apk"
+          python3 .github/scripts/pr9_control_studio.py "$RUNNER_TEMP/arm64-evidence"
+      - name: Relay exact screenshots for review
+        if: always()
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/arm64-evidence" studio
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-control-studio-screenshots
+          path: ${{ runner.temp }}/arm64-evidence
+      - run: docker rm -f oblivion-android || true
+        if: always()

@@ -7,43 +7,42 @@
     android:background="?attr/colorPrimarySurface">
 
 
-    <com.oblivion.os.widget.WallpaperView
-        android:id="@+id/WallpaperView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <View android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="@drawable/launcher_scrim" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/WallpaperHost" android:layout_width="match_parent" android:layout_height="match_parent">
+        <com.oblivion.os.widget.WallpaperView android:id="@+id/WallpaperView"
+            android:layout_width="match_parent" android:layout_height="match_parent" />
+        <View android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@drawable/premium_wallpaper_wash" android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/LauncherChrome"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:orientation="horizontal">
+        <include layout="@layout/workstation_sidebar" />
+        <LinearLayout android:id="@+id/WorkspaceContent" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/Toolbar"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/toolbar_height"
-            android:paddingEnd="10dp"
+            android:layout_height="48dp"
+            android:layout_marginHorizontal="0dp" android:layout_marginTop="0dp" android:paddingEnd="8dp"
             app:contentInsetStart="16dp"
             app:titleMarginStart="6dp"
             android:background="@android:color/transparent"
-            app:title="@string/app_name" />
+            app:titleTextAppearance="@style/StationToolbarTitle"
+            app:title="@string/app_name">
+            <FrameLayout android:id="@+id/EditorSaveHost"
+                android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:layout_gravity="end|center_vertical" android:layout_marginEnd="6dp" />
+        </androidx.appcompat.widget.Toolbar>
 
-        <LinearLayout
+        <FrameLayout
+            android:id="@+id/FLFragmentContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal">
-
-            <include layout="@layout/nav_rail" />
-
-            <FrameLayout
-                android:id="@+id/FLFragmentContainer"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
+            android:layout_weight="1" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

@@ -1,0 +1,39 @@
+name: PR 9 visual audit previews
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-visual-audit.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for the exact corrective candidate
+        run: gh run watch 50949636113 --interval 15 --exit-status
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-workstation-evidence
+          run-id: 50949636113
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/visual
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-premium-guest-pip-fixed
+          run-id: 50949636113
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/visual
+      - run: python3 -m pip install --user Pillow
+      - name: Preview main workstation pages
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation matched-workstation-1
+      - name: Preview secondary workstation pages
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation matched-workstation-2
+      - name: Preview applied palettes and logo galleries
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" workstation appearance
+      - name: Preview centre dismissal
+        run: python3 .github/scripts/pr9_visual_contact_sheet.py "$RUNNER_TEMP/visual" guest

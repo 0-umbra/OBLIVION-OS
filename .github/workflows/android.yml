@@ -4,13 +4,22 @@ name: Android CI
 on:
   push:
     branches: [develop, 'arena/**']
+    # Artifact-only follow-up validates existing binaries, not a fresh build.
+    paths-ignore:
+      - '.github/workflows/pr9-release-replay.yml'
+      - '.github/scripts/pr9_release_*.py'
   pull_request:
     branches: [develop]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[final artifact replay]') }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -99,14 +108,21 @@ jobs:
           ls -lh "$APK"
 
           echo "--- manifest metadata (package/versionCode/versionName) ---"
-          "$BUILD_TOOLS/aapt2" dump badging "$APK" 2>&1 | grep -E "^package:|^application-label:" | head -5 || true
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK")
+          grep -E "^package:|^application-label:|^native-code:" <<< "$BADGING"
+          grep -q "^package: name='com.oblivion.os' " <<< "$BADGING"
+          grep -q "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$BADGING"
+          raw_sha=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "::notice::APK SHA-256: $raw_sha"
 
           echo "--- signature certificate fingerprints (SHA-256/MD5 + valid-from), printed for cross-run comparison ---"
-          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+          certs=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
+          printf '%s\n' "$certs"
+          sed -n 's/^Signer #1 certificate SHA-256 digest: /::notice::Signer certificate SHA-256: /p' <<< "$certs"
 
           echo "--- zipalign 4-byte alignment check ---"
           "$BUILD_TOOLS/zipalign" -c -p 4 "$APK" && echo "zipalign: OK"
-          echo "APK validation: PASS"
+          echo "::notice::APK validation passed: com.oblivion.os; arm64-v8a; verified signing and alignment"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -114,3 +130,19 @@ jobs:
           name: oblivion-os-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  pr9-final-closure:
+    if: ${{ github.workflow == 'Android CI' && github.event_name == 'push' && github.ref_name == 'arena/e837348b-oblivion-os' && contains(github.event.head_commit.message, '[pr9 final closure]') }}
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr9-final-closure.yml
+
+  pr9-input-regression:
+    if: ${{ github.workflow == 'Android CI' && github.event_name == 'push' && github.ref_name == 'arena/e837348b-oblivion-os' && contains(github.event.head_commit.message, '[pr9 input regression]') }}
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr9-input-investigation.yml

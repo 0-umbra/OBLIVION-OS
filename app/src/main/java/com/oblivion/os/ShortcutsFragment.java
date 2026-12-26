@@ -131,6 +131,8 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
         return getString(R.string.shortcuts);
     }
 
+    @Override protected int browseLayout() { return R.layout.premium_shortcuts_library; }
+
     private class ShortcutsAdapter extends RecyclerView.Adapter<ShortcutsAdapter.ViewHolder> {
         private final List<Shortcut> data;
 

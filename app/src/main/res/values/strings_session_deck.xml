@@ -1,0 +1,25 @@
+<resources>
+    <string name="deck_input">Input</string>
+    <string name="deck_mouse">Mouse</string>
+    <string name="deck_gestures">Gestures</string>
+    <string name="deck_session">Session</string>
+    <string name="deck_layout">Control layout</string>
+    <string name="deck_profiles">Choose profile</string>
+    <string name="deck_studio">Custom controls</string>
+    <string name="deck_profile_off">Touch controls are off</string>
+    <string name="deck_profile_active">Active layout: %1$s</string>
+    <string name="deck_absolute">Move cursor to touch</string>
+    <string name="deck_show_controls">Show touch buttons</string>
+    <string name="deck_drag">Long press to drag</string>
+    <string name="deck_four_fingers">Four-finger menu tap</string>
+    <string name="deck_cursor_value">Cursor speed · %1$d%%</string>
+    <string name="deck_display">Display</string>
+    <string name="deck_resolution">Guest resolution · %1$s</string>
+    <string name="deck_resolution_note">Set the guest resolution in the container configuration before launching. Fit/fill only changes how the current display is shown.</string>
+    <string name="deck_fit_fill">Toggle fit / fill</string>
+    <string name="deck_performance_info">Wine %1$s · Box64 %2$s</string>
+    <string name="deck_help_diagnostics">Help &amp; diagnostics</string>
+    <string name="deck_handle_size_value">Handle size · %1$d dp</string>
+    <string name="deck_handle_opacity_value">Handle opacity · %1$d%%</string>
+    <string name="deck_reset_handle">Return handle to top</string>
+</resources>

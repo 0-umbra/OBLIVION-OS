@@ -23,7 +23,7 @@ public class ContainerSessionStateTest {
         assertFalse(session.markWindowMapped());
         assertFalse(session.isStarting());
         assertEquals(WAIT_FOR_WINE, session.onLauncherExit(0));
-        assertEquals(REPORT_FAILURE, session.onLauncherExit(139));
+        assertEquals(WAIT_FOR_WINE, session.onLauncherExit(139));
     }
 
     @Test public void aPreviousSessionCannotCloseTheNextOne() {

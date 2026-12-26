@@ -65,9 +65,18 @@ public abstract class WineStartMenuCreator {
         }
     }
 
-    public static void create(Context context, Container container) {
+    private static void rewriteManagedTarget(JSONObject item, String fileManager) throws JSONException {
+        JSONArray children = item.optJSONArray("children");
+        if (children != null) {
+            for (int i = 0; i < children.length(); i++) rewriteManagedTarget(children.getJSONObject(i), fileManager);
+        } else if (item.optString("path").equals("C:/windows/" + WineFileExplorer.MANAGED_NAME)) {
+            item.put("path", "C:/windows/" + fileManager);
+        }
+    }
+
+    public static void create(Context context, Container container, String fileManager) {
         File notices = new File(container.getRootDir(), ".wine/drive_c/ProgramData/OBLIVION OS/File Explorer.txt");
-        if (!notices.isFile() && (notices.getParentFile().isDirectory() || notices.getParentFile().mkdirs())) {
+        if (notices.getParentFile().isDirectory() || notices.getParentFile().mkdirs()) {
             FileUtils.writeString(notices, FileUtils.readString(context, "file_explorer_notice.txt").replace("\n", "\r\n"));
         }
         File startMenuDir = container.getStartMenuDir();
@@ -76,6 +85,9 @@ public abstract class WineStartMenuCreator {
 
         try {
             JSONArray data = new JSONArray(FileUtils.readString(context, "wine_startmenu.json"));
+            for (int i = 0; i < data.length(); i++) {
+                rewriteManagedTarget(data.getJSONObject(i), fileManager);
+            }
             FileUtils.writeString(containerStartMenuFile, data.toString());
             for (int i = 0; i < data.length(); i++) createMenuEntry(data.getJSONObject(i), startMenuDir);
         }

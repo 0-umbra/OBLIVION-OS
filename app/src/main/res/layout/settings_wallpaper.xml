@@ -1,6 +1,11 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/SectionWallpaper"
-    style="@style/SettingsGroup" android:visibility="gone">
+    style="@style/SettingsGroup">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/workspace_settings" android:textAppearance="@style/TitleTextAppearance" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/wallpaper" android:textAppearance="@style/TitleTextAppearance" />
+
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/wallpaper_section_note" android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
     <LinearLayout android:id="@+id/WallpaperColumns" android:layout_width="match_parent"
@@ -8,7 +13,7 @@
         <LinearLayout android:id="@+id/WallpaperSample" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginEnd="12dp">
             <com.oblivion.os.widget.WallpaperView android:id="@+id/WallpaperPreview"
-                android:layout_width="match_parent" android:layout_height="135dp" android:clipToOutline="true" />
+                android:layout_width="match_parent" android:layout_height="135dp" android:background="@drawable/station_tool_surface" android:clipToOutline="true" />
             <TextView android:id="@+id/TVWallpaperState" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:accessibilityLiveRegion="polite" android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
             <Button android:id="@+id/BTWallpaperReset" style="@style/ButtonNeutral" android:layout_width="match_parent"
@@ -41,4 +46,50 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+    <View style="@style/FieldSeparator" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+        <Button android:id="@+id/BTPremiumTheme" style="@style/ButtonNeutral"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp"
+            android:text="@string/premium_themes" />
+        <Button android:id="@+id/BTPremiumLogo" style="@style/ButtonNeutral"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp"
+            android:layout_marginStart="6dp" android:text="@string/premium_logos" />
+    </LinearLayout>
+    <CheckBox android:id="@+id/CBStaticWallpaper" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:text="@string/workspace_static_wallpaper" />
+    <View style="@style/FieldSeparator" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/theme" />
+
+    <RadioGroup
+        android:id="@+id/RGAppTheme"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <RadioButton
+            android:id="@+id/RBLight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/light" />
+
+        <RadioButton
+            android:id="@+id/RBDark"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/dark" />
+    </RadioGroup>
+    <CheckBox android:id="@+id/CBReduceMotion" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:text="@string/workspace_reduce_motion" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/premium_motion_label" />
+    <Spinner android:id="@+id/SPremiumMotion" style="@style/ComboBox" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:entries="@array/premium_motion_choices" />
+    <Button android:id="@+id/BTPinBrand" style="@style/ButtonNeutral"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+        android:visibility="gone" android:text="@string/premium_pin_brand" />
 </LinearLayout>

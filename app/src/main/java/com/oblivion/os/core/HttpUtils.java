@@ -15,22 +15,23 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public abstract class HttpUtils {
     private static void downloadAsync(String url, Callback<String> onDownloadComplete) {
+        HttpURLConnection connection = null;
+        String content = null;
         try {
-            HttpURLConnection connection = (HttpURLConnection)(new URL(url)).openConnection();
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                onDownloadComplete.call(null);
-                return;
+            connection = (HttpURLConnection)(new URL(url)).openConnection();
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(10000);
+            if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                try (InputStream inStream = connection.getInputStream()) {
+                    content = new String(StreamUtils.copyToByteArray(inStream), StandardCharsets.UTF_8);
+                }
             }
-
-            byte[] bytes;
-            try (InputStream inStream = connection.getInputStream()) {
-                bytes = StreamUtils.copyToByteArray(inStream);
-            }
-            onDownloadComplete.call(new String(bytes, StandardCharsets.UTF_8));
+        } catch (java.io.IOException ignored) {
+            // Catalog remains unavailable; caller restores its current UI.
+        } finally {
+            if (connection != null) connection.disconnect();
         }
-        catch (Exception e) {
-            onDownloadComplete.call(null);
-        }
+        onDownloadComplete.call(content);
     }
 
     public static void download(final String url, final Callback<String> onDownloadComplete) {

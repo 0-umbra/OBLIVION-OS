@@ -19,12 +19,7 @@ import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
-/**
- * Gates the Zalith-reference-derived OBLIVION OS palette: exact dark-theme
- * hexes extracted from the reference screenshots, semantic token binding in
- * both themes, accessibility contrast, and the complete absence of the
- * rejected Espresso/Copper/Ivory and legacy ocean palettes.
- */
+/** Checks Carbon & Platinum brand anchors, semantic bindings and accessible text contrast. */
 public class ThemePaletteTest {
     private static final String[] SEMANTIC_THEME_ATTRS = {
         "colorAccent",
@@ -74,30 +69,8 @@ public class ThemePaletteTest {
         "colorWarning"
     };
 
-    /** Exact hexes measured from the Drive reference screenshots. */
-    private static final String REFERENCE_ACCENT = "#BFC2FF";          // Launch / Add Game Folder buttons
-    private static final String REFERENCE_ON_ACCENT = "#272B60";       // Launch label
-    private static final String REFERENCE_SELECTED = "#444559";        // All(2) pill, Release chip, Download pill
-    private static final String REFERENCE_TEXT_PRIMARY = "#E4E1EC";    // row titles
-    private static final String REFERENCE_TEXT_SECONDARY = "#B2B2C3";  // row subtitles
-    private static final String REFERENCE_LABEL = "#C7C5D0";           // app name, chip labels
-    private static final String REFERENCE_BORDER = "#46464F";          // chip outlines
-    private static final String REFERENCE_BADGE = "#E8B9D5";           // Release badge fill
-    private static final String REFERENCE_SCRIM_CARD = "#B814121E";    // rows over wallpaper
-    private static final String REFERENCE_SCRIM_STATUS = "#590E0D14";  // status-bar scrim
-    private static final String REFERENCE_VOID_BG = "#0E0D14";
-
-    /** Espresso/Copper/Ivory tokens (rejected for user-facing UI). */
-    private static final String[] REJECTED_ESPRESSO_COPPER_IVORY_HEXES = {
-        "#171411", "#29231E", "#352D26", "#3F362E", "#4B4036",
-        "#F0E9DF", "#BAABA0", "#F5EFE8", "#FDFBF8", "#EBE2D7",
-        "#E2D7C9", "#D5C8B8", "#221B16", "#635448", "#B77D55",
-        "#C69069", "#935E3A", "#77492B", "#6E5540", "#C9B69B"
-    };
-
-    private static final String[] LEGACY_OCEAN_HEXES = {
-        "#3478B9", "#285F94", "#DCEEFF", "#F8FAFC", "#0F1822",
-        "#172432", "#203142", "#34495B", "#8CC5E8", "#39AFA0"
+    private static final String[] REJECTED_ACCENTS = {
+        "#BFC2FF", "#A6AAF0", "#272B60", "#444559", "#3D4180", "#5A5FCB"
     };
 
     private static File resolveResFile(String relativePath) {
@@ -182,38 +155,22 @@ public class ThemePaletteTest {
     }
 
     @Test
-    public void darkThemeUsesExactReferencePalette() throws Exception {
+    public void themesBindTheCarbonAndPlatinumBrandAnchors() throws Exception {
         Map<String, String> colors = loadColors();
         Map<String, String> dark = loadStyleItems("AppThemeDark");
+        Map<String, String> light = loadStyleItems("AppThemeLight");
         Map<String, String> base = loadStyleItems("AppThemeBase");
-
-        assertEquals(REFERENCE_VOID_BG, resolveColorHex(dark.get("colorPrimarySurface"), colors));
-        assertEquals("#17141F", resolveColorHex(dark.get("colorSecondarySurface"), colors));
-        assertEquals("#17141F", resolveColorHex(dark.get("colorPrimary"), colors));
-        assertEquals(REFERENCE_ACCENT, resolveColorHex(dark.get("colorAccent"), colors));
-        assertEquals(REFERENCE_LABEL, resolveColorHex(dark.get("colorSecondaryAccent"), colors));
-        assertEquals(REFERENCE_TEXT_PRIMARY, resolveColorHex(dark.get("colorPrimaryText"), colors));
-        assertEquals(REFERENCE_TEXT_SECONDARY, resolveColorHex(dark.get("colorSecondaryText"), colors));
-        assertEquals(REFERENCE_ON_ACCENT, resolveColorHex(dark.get("colorOnAccent"), colors));
-        assertEquals("#E4E1EC", resolveColorHex(dark.get("colorPrimaryVariant"), colors));
+        assertEquals("#282A2D", resolveColorHex(dark.get("modalTop"), colors));
+        assertEquals("#00000000", dark.get("glassTop"));
+        assertEquals("#00000000", dark.get("glassBottom"));
+        assertEquals("#00000000", light.get("glassTop"));
+        assertEquals("#00000000", light.get("glassBottom"));
+        assertEquals("#D5D0C5", resolveColorHex(dark.get("colorAccent"), colors));
+        assertEquals("#D5D0C5", resolveColorHex(light.get("colorAccent"), colors));
+        assertEquals("#F4F1EA", resolveColorHex(light.get("colorPrimarySurface"), colors));
+        assertEquals("#F4F1EA", resolveColorHex(dark.get("colorPrimaryText"), colors));
         assertEquals("@color/oblivion_scrim_status", base.get("android:statusBarColor"));
         assertEquals("false", base.get("android:windowLightStatusBar"));
-    }
-
-    @Test
-    public void referenceTokensArePresentAndExact() throws Exception {
-        Map<String, String> colors = loadColors();
-        assertEquals(REFERENCE_ACCENT, colors.get("oblivion_periwinkle"));
-        assertEquals(REFERENCE_ON_ACCENT, colors.get("oblivion_ink"));
-        assertEquals(REFERENCE_SELECTED, colors.get("oblivion_selected_surface"));
-        assertEquals(REFERENCE_TEXT_PRIMARY, colors.get("oblivion_moon"));
-        assertEquals(REFERENCE_TEXT_SECONDARY, colors.get("oblivion_moon_muted"));
-        assertEquals(REFERENCE_LABEL, colors.get("oblivion_moon_label"));
-        assertEquals(REFERENCE_BORDER, colors.get("oblivion_border_strong"));
-        assertEquals(REFERENCE_BADGE, colors.get("oblivion_badge_pink"));
-        assertEquals(REFERENCE_SCRIM_CARD, colors.get("oblivion_scrim_card"));
-        assertEquals(REFERENCE_SCRIM_STATUS, colors.get("oblivion_scrim_status"));
-        assertEquals(REFERENCE_VOID_BG, colors.get("oblivion_wallpaper_fallback"));
     }
 
     @Test
@@ -232,8 +189,7 @@ public class ThemePaletteTest {
         }
 
         // Theme switching must change surfaces, text and icon-tint tokens.
-        // (The periwinkle accent itself is shared: it is the reference brand
-        // color in both themes.)
+        // Platinum is the shared brand accent.
         Map<String, String> colors = loadColors();
         assertFalse(resolveColorHex(light.get("colorPrimarySurface"), colors)
                 .equals(resolveColorHex(dark.get("colorPrimarySurface"), colors)));
@@ -287,12 +243,12 @@ public class ThemePaletteTest {
             assertTrue(themeName + " error on surface >= 4.5", contrastRatio(error, surface) >= 4.5);
 
             if ("dark".equals(themeName)) {
-                // The periwinkle accent is foreground-usable on the dark void.
+                // Platinum is foreground-usable on the dark surface.
                 assertTrue("dark accent on bg >= 4.5", contrastRatio(accent, bg) >= 4.5);
             }
             else {
                 // Light theme controls (checkbox/radio) use the deeper
-                // indigo so they clear the 3:1 UI-component threshold.
+                // steel accent so they clear the 3:1 UI-component threshold.
                 String control = resolveColorHex(t.get("colorControlActivated"), colors);
                 assertTrue("light controlActivated on bg >= 3", contrastRatio(control, bg) >= 3);
             }
@@ -300,20 +256,47 @@ public class ThemePaletteTest {
     }
 
     @Test
-    public void noLegacyOceanPaletteValuesRemain() throws Exception {
+    public void installedPaletteForegroundsClearContrastOnTransparentSurfaces() throws Exception {
         Map<String, String> colors = loadColors();
-        for (String legacyHex : LEGACY_OCEAN_HEXES) {
-            assertFalse("Legacy ocean color still present in colors.xml: " + legacyHex,
-                    colors.containsValue(legacyHex));
+        for (String name : new String[]{"AppThemeLight", "AppThemeDark"}) {
+            Map<String, String> theme = loadStyleItems(name);
+            for (String attr : new String[]{"colorPrimaryText", "colorSecondaryText", "colorSecondaryAccent"}) {
+                assertProtectedForeground(resolveColorHex(theme.get(attr), colors), name + "/" + attr);
+            }
+        }
+        NodeList styles = parseXml("values/premium_appearance.xml").getElementsByTagName("style");
+        int count = 0;
+        for (int i = 0; i < styles.getLength(); i++) {
+            Element style = (Element)styles.item(i);
+            String name = style.getAttribute("name");
+            if (!name.startsWith("PremiumPalette")) continue;
+            NodeList items = style.getElementsByTagName("item");
+            for (int n = 0; n < items.getLength(); n++) {
+                Element item = (Element)items.item(n);
+                String attr = item.getAttribute("name");
+                if (attr.equals("colorPrimaryText") || attr.equals("colorSecondaryText") || attr.equals("colorSecondaryAccent")) {
+                    assertProtectedForeground(item.getTextContent().trim(), name + "/" + attr);
+                    count++;
+                }
+            }
+        }
+        assertEquals(40 * 3, count);
+    }
+
+    private static void assertProtectedForeground(String ink, String description) {
+        int rgb = Integer.parseInt(ink.substring(1), 16) | 0xff000000;
+        int backing = ContrastInk.backing(rgb);
+        for (int wallpaper : new int[]{0xff000000, 0xffffffff}) {
+            int effective = ContrastInk.composite(backing, wallpaper);
+            String resolved = String.format(Locale.ROOT, "#%06X", effective & 0xffffff);
+            assertTrue(description + " should clear 4.5:1 over " + Integer.toHexString(wallpaper),
+                    contrastRatio(ink, resolved) >= 4.5);
         }
     }
 
     @Test
-    public void noRejectedEspressoCopperIvoryValuesRemain() throws Exception {
+    public void retiredPeriwinkleAccentsDoNotReappear() throws Exception {
         Map<String, String> colors = loadColors();
-        for (String rejectedHex : REJECTED_ESPRESSO_COPPER_IVORY_HEXES) {
-            assertFalse("Rejected Espresso/Copper/Ivory color still present in colors.xml: " + rejectedHex,
-                    colors.containsValue(rejectedHex));
-        }
+        for (String old : REJECTED_ACCENTS) assertFalse("Retired accent " + old, colors.containsValue(old));
     }
 }

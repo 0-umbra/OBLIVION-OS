@@ -23,7 +23,10 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.oblivion.os.contentdialog.ContentDialog;
 import com.oblivion.os.core.LocaleHelper;
+import com.oblivion.os.inputcontrols.LayoutHistory;
+import org.json.JSONException;
 import com.oblivion.os.inputcontrols.Binding;
 import com.oblivion.os.inputcontrols.ControlElement;
 import com.oblivion.os.inputcontrols.ControlsProfile;
@@ -45,6 +48,11 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
     private InputControlsView inputControlsView;
     private ControlsProfile profile;
     private View toolbox;
+    private LayoutHistory history;
+    private String diskRevision;
+    private boolean preview;
+    private static final String GUIDE_PREF = "control_studio_guides";
+    private static final String SNAP_PREF = "control_studio_snap";
 
     @Override
     public void onCreate(Bundle bundle) {
@@ -58,17 +66,64 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         inputControlsView.setOverlayOpacity(0.6f);
 
         profile = InputControlsManager.loadProfile(this, ControlsProfile.getProfileFile(this, getIntent().getIntExtra("profile_id", 0)));
+        if (profile == null) {
+            AppUtils.showToast(this, R.string.no_profile_selected);
+            finish();
+            return;
+        }
         ((TextView)findViewById(R.id.TVProfileName)).setText(profile.getName());
         inputControlsView.setProfile(profile);
 
         FrameLayout container = findViewById(R.id.FLContainer);
-        container.addView(inputControlsView, 0);
+        container.addView(inputControlsView, container.indexOfChild(container.findViewById(R.id.StudioChrome)));
+        com.oblivion.os.widget.WallpaperView poster = findViewById(R.id.StudioWallpaper);
+        poster.setImageLimit(640);
+        poster.refreshFromPrefs();
+        AppUtils.padForDisplayCutout(container.findViewById(R.id.StudioChrome));
+        com.oblivion.os.widget.GlassForeground.install(container.findViewById(R.id.StudioChrome));
+        inputControlsView.setEditorChanged(this::recordDraft);
+        inputControlsView.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> v.post(this::initializeDraft));
+        android.content.SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        CheckBox guides = findViewById(R.id.CBStudioGuides);
+        guides.setChecked(prefs.getBoolean(GUIDE_PREF, true));
+        inputControlsView.setEditorGrid(guides.isChecked());
+        guides.setOnCheckedChangeListener((button, checked) -> {
+            inputControlsView.setEditorGrid(checked);
+            prefs.edit().putBoolean(GUIDE_PREF, checked).apply();
+        });
+        CheckBox snap = findViewById(R.id.CBStudioSnap);
+        snap.setChecked(prefs.getBoolean(SNAP_PREF, true));
+        inputControlsView.setEditorSnap(snap.isChecked());
+        snap.setOnCheckedChangeListener((button, checked) -> {
+            inputControlsView.setEditorSnap(checked);
+            prefs.edit().putBoolean(SNAP_PREF, checked).apply();
+        });
+        findViewById(R.id.BTStudioDuplicate).setOnClickListener(v -> {
+            if (!inputControlsView.duplicateSelectedElement()) AppUtils.showToast(this, R.string.no_control_element_selected);
+        });
+        findViewById(R.id.BTStudioUndo).setOnClickListener(v -> restoreDraft(history.undo()));
+        findViewById(R.id.BTStudioRedo).setOnClickListener(v -> restoreDraft(history.redo()));
+        findViewById(R.id.BTStudioReset).setOnClickListener(v -> restoreDraft(history.original()));
+        findViewById(R.id.BTStudioPreview).setOnClickListener(v -> {
+            preview = !preview;
+            inputControlsView.setEditorPreview(preview);
+            syncDraftControls();
+        });
+        findViewById(R.id.BTStudioSave).setOnClickListener(v -> {
+            if (history != null && history.isDirty() && profile.commitLayout(diskRevision)) {
+                setResult(RESULT_OK);
+                finish();
+            }
+            else AppUtils.showToast(this, R.string.studio_save_failed);
+        });
+        findViewById(R.id.BTStudioCancel).setOnClickListener(v -> onBackPressed());
+        syncDraftControls();
 
         container.findViewById(R.id.BTAddElement).setOnClickListener(this);
         container.findViewById(R.id.BTRemoveElement).setOnClickListener(this);
         container.findViewById(R.id.BTElementSettings).setOnClickListener(this);
 
-        toolbox = container.findViewById(R.id.Toolbox);
+        toolbox = container.findViewById(R.id.StudioToolScroll);
 
         final PointF startPoint = new PointF();
         final boolean[] isActionDown = {false};
@@ -86,12 +141,69 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
                         moveToolbox(newX, newY);
                     }
                     break;
+                case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_UP:
                     isActionDown[0] = false;
                     break;
             }
             return true;
         });
+    }
+
+    private void initializeDraft() {
+        if (history != null || isFinishing() || isDestroyed()) return;
+        if (inputControlsView.getSnappingSize() == 0) {
+            inputControlsView.postOnAnimation(this::initializeDraft);
+            return;
+        }
+        try {
+            diskRevision = profile.readLayoutRevision();
+            history = new LayoutHistory(profile.snapshotLayout().toString());
+        } catch (JSONException e) {
+            AppUtils.showToast(this, R.string.studio_load_failed);
+            finish();
+        }
+        syncDraftControls();
+    }
+
+    private void recordDraft() {
+        if (history == null) return;
+        try { history.record(profile.snapshotLayout().toString()); }
+        catch (JSONException e) { AppUtils.showToast(this, R.string.studio_save_failed); }
+        syncDraftControls();
+    }
+
+    private void restoreDraft(String snapshot) {
+        try {
+            profile.restoreLayout(inputControlsView, snapshot);
+            inputControlsView.layoutRestored();
+            // Undo/redo already move the history cursor. Reset records a new checkpoint.
+            history.record(snapshot);
+        } catch (JSONException e) { AppUtils.showToast(this, R.string.studio_load_failed); }
+        syncDraftControls();
+    }
+
+    private void syncDraftControls() {
+        boolean editing = !preview && history != null;
+        findViewById(R.id.StudioToolScroll).setVisibility(preview ? View.INVISIBLE : View.VISIBLE);
+        findViewById(R.id.BTStudioUndo).setEnabled(editing && history.canUndo());
+        findViewById(R.id.BTStudioRedo).setEnabled(editing && history.canRedo());
+        findViewById(R.id.BTStudioReset).setEnabled(editing && history.isDirty());
+        findViewById(R.id.BTStudioPreview).setEnabled(history != null);
+        findViewById(R.id.BTStudioSave).setEnabled(history != null && history.isDirty());
+        ((TextView)findViewById(R.id.BTStudioPreview)).setText(preview ? R.string.studio_edit : R.string.studio_preview);
+        ((TextView)findViewById(R.id.TVStudioState)).setText(preview ? R.string.studio_preview_note :
+                history != null && history.isDirty() ? R.string.studio_unsaved : R.string.studio_hint);
+    }
+
+    @Override public void onBackPressed() {
+        if (preview) {
+            preview = false;
+            inputControlsView.setEditorPreview(false);
+            syncDraftControls();
+        } else if (history != null && history.isDirty()) {
+            ContentDialog.confirm(this, R.string.studio_discard, this::finish);
+        } else finish();
     }
 
     @Override
@@ -114,6 +226,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
 
     @Override
     public void onClick(View v) {
+        if (history == null || preview) return;
         switch (v.getId()) {
             case R.id.BTAddElement:
                 if (!inputControlsView.addElement()) {
@@ -180,7 +293,6 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         rgOrientation.check(element.getOrientation() == 1 ? R.id.RBVertical : R.id.RBHorizontal);
         rgOrientation.setOnCheckedChangeListener((group, checkedId) -> {
             element.setOrientation((byte)(checkedId == R.id.RBVertical ? 1 : 0));
-            profile.save();
             inputControlsView.invalidate();
         });
 
@@ -188,7 +300,6 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         npColumns.setValue(element.getBindingCount());
         npColumns.setOnValueChangeListener((numberPicker, value) -> {
             element.setBindingCount(value);
-            profile.save();
             inputControlsView.invalidate();
         });
 
@@ -197,14 +308,12 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         npBindings.setOnValueChangeListener((numberPicker, value) -> {
             element.setBindingCount(value);
             loadBindingSpinners(element, view);
-            profile.save();
             inputControlsView.invalidate();
         });
 
         SeekBar sbScale = view.findViewById(R.id.SBScale);
         sbScale.setOnValueChangeListener((seekBar, value) -> {
             element.setScale(value / 100.0f);
-            profile.save();
             inputControlsView.invalidate();
         });
         sbScale.setValue(element.getScale() * 100);
@@ -212,7 +321,6 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         SeekBar sbOpacity = view.findViewById(R.id.SBOpacity);
         sbOpacity.setOnValueChangeListener((seekBar, value) -> {
             element.setOpacity(value / 100.0f);
-            profile.save();
             inputControlsView.invalidate();
         });
         sbOpacity.setValue(element.getOpacity() * 100);
@@ -221,14 +329,12 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         cbToggleSwitch.setChecked(element.isToggleSwitch());
         cbToggleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             element.setToggleSwitch(isChecked);
-            profile.save();
         });
 
         CheckBox cbMouseMoveMode = view.findViewById(R.id.CBMouseMoveMode);
         cbMouseMoveMode.setChecked(element.isMouseMoveMode());
         cbMouseMoveMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
             element.setMouseMoveMode(isChecked);
-            profile.save();
         });
 
         final EditText etCustomText = view.findViewById(R.id.ETCustomText);
@@ -255,8 +361,8 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             }
 
             element.setIconId(iconId);
-            profile.save();
             inputControlsView.invalidate();
+            recordDraft();
         });
     }
 
@@ -269,8 +375,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
                 ControlElement.Type newType = ControlElement.Type.values()[position];
                 if (newType == element.getType()) return;
                 element.setType(newType);
-                profile.save();
-                callback.run();
+                    callback.run();
                 inputControlsView.invalidate();
             }
 
@@ -286,8 +391,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 element.setShape(ControlElement.Shape.values()[position]);
-                profile.save();
-                inputControlsView.invalidate();
+                    inputControlsView.invalidate();
             }
 
             @Override
@@ -399,8 +503,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
 
                 if (binding != element.getBindingAt(index)) {
                     element.setBindingAt(index, binding);
-                    profile.save();
-                    inputControlsView.invalidate();
+                            inputControlsView.invalidate();
                 }
             }
 
@@ -419,8 +522,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 element.setRange(ControlElement.Range.values()[position]);
-                profile.save();
-                inputControlsView.invalidate();
+                    inputControlsView.invalidate();
             }
 
             @Override
@@ -436,8 +538,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 element.setText(notes[position]);
-                profile.save();
-                inputControlsView.invalidate();
+                    inputControlsView.invalidate();
             }
 
             @Override

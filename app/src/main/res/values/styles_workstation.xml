@@ -1,0 +1,89 @@
+<resources>
+    <style name="WorkspaceNavigationItem" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:layout_width">match_parent</item><item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">0dp</item><item name="android:minHeight">48dp</item>
+        <item name="android:gravity">start|center_vertical</item><item name="android:paddingStart">8dp</item><item name="android:paddingEnd">4dp</item>
+        <item name="android:paddingTop">3dp</item><item name="android:paddingBottom">3dp</item>
+        <item name="android:drawablePadding">7dp</item><item name="android:textAllCaps">false</item>
+        <item name="android:textSize">13sp</item><item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/workspace_nav_text</item><item name="android:background">@drawable/workspace_nav_item</item>
+    </style>
+    <style name="WorkspaceIconButton">
+        <item name="android:layout_width">0dp</item><item name="android:layout_height">match_parent</item><item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/station_selector</item><item name="android:scaleType">centerInside</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="WorkspaceDialogAnimation" parent="android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/workspace_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/workspace_dialog_out</item>
+    </style>
+    <style name="WorkspaceGentleDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/workspace_gentle_enter</item>
+        <item name="android:windowExitAnimation">@anim/workspace_gentle_exit</item>
+    </style>
+    <style name="PremiumEyebrow">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textColor">?attr/colorSecondaryAccent</item>
+    </style>
+    <style name="PremiumTaskButton" parent="WorkspaceNavigationItem">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="drawableTint">?attr/colorSecondaryAccent</item>
+    </style>
+    <style name="StudioTool" parent="ButtonNeutral">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">9dp</item>
+        <item name="android:paddingEnd">9dp</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="StationToolDivider">
+        <item name="android:layout_width">1dp</item><item name="android:layout_height">22dp</item>
+        <item name="android:layout_marginHorizontal">3dp</item><item name="android:background">?attr/colorOutline</item>
+    </style>
+    <style name="StationToolbarTitle" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textSize">16sp</item><item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.045</item>
+    </style>
+    <style name="StationMetricLabel" parent="PremiumEyebrow">
+        <item name="android:textSize">10sp</item><item name="android:textColor">?attr/colorSecondaryText</item>
+        <item name="android:maxLines">1</item><item name="android:ellipsize">end</item>
+    </style>
+    <style name="StationMetricValue">
+        <item name="android:layout_width">match_parent</item><item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">13sp</item><item name="android:textColor">?attr/colorPrimaryText</item>
+        <item name="android:maxLines">1</item><item name="android:ellipsize">end</item>
+    </style>
+    <style name="StationRule">
+        <item name="android:layout_width">match_parent</item><item name="android:layout_height">1dp</item>
+        <item name="android:background">?attr/colorOutline</item>
+    </style>
+    <style name="WorkspaceSaveAction" parent="ButtonPositive">
+        <item name="android:background">@drawable/workspace_save_button</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">0dp</item>
+        <item name="android:gravity">center</item>
+    </style>
+    <style name="StationPrimaryAction" parent="WorkspaceLaunchButton">
+        <item name="android:layout_width">wrap_content</item><item name="android:layout_height">48dp</item>
+        <item name="android:minWidth">82dp</item><item name="android:paddingHorizontal">12dp</item>
+        <item name="android:lines">1</item><item name="android:ellipsize">end</item>
+    </style>
+    <style name="StationIconAction" parent="ToolButton">
+        <item name="android:layout_width">48dp</item><item name="android:layout_height">48dp</item>
+        <item name="android:padding">13dp</item><item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/station_selector</item><item name="android:tint">?attr/colorSecondaryAccent</item>
+    </style>
+    <style name="GlassDockAction" parent="WorkspaceNavigationItem">
+        <item name="android:layout_width">0dp</item><item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item><item name="android:paddingHorizontal">5dp</item>
+        <item name="android:gravity">center</item><item name="android:textSize">12sp</item>
+        <item name="android:maxLines">2</item>
+    </style>
+</resources>

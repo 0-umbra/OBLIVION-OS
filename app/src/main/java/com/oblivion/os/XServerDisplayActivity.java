@@ -11,9 +11,8 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.InputDevice;
 import android.view.KeyEvent;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -24,11 +23,8 @@ import android.widget.Spinner;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.view.GravityCompat;
-import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.preference.PreferenceManager;
 
-import com.google.android.material.navigation.NavigationView;
 import com.oblivion.os.alsaserver.ALSAClient;
 import com.oblivion.os.container.AudioDrivers;
 import com.oblivion.os.container.Container;
@@ -53,6 +49,7 @@ import com.oblivion.os.core.GuestRuntimeLease;
 import com.oblivion.os.core.DefaultVersion;
 import com.oblivion.os.core.EnvVars;
 import com.oblivion.os.core.FileUtils;
+import com.oblivion.os.core.GuestLaunchFormat;
 import com.oblivion.os.core.GeneralComponents;
 import com.oblivion.os.core.KeyValueSet;
 import com.oblivion.os.core.LocaleHelper;
@@ -65,6 +62,7 @@ import com.oblivion.os.core.WineInfo;
 import com.oblivion.os.core.WineInstaller;
 import com.oblivion.os.core.WineRegistryEditor;
 import com.oblivion.os.core.WineStartMenuCreator;
+import com.oblivion.os.core.WineFileExplorer;
 import com.oblivion.os.core.WineThemeManager;
 import com.oblivion.os.core.WineUtils;
 import com.oblivion.os.core.diagnostics.DiagnosticLog;
@@ -75,13 +73,16 @@ import com.oblivion.os.math.Mathf;
 import com.oblivion.os.renderer.GLRenderer;
 import com.oblivion.os.services.ForegroundService;
 import com.oblivion.os.widget.FrameRating;
+import com.oblivion.os.widget.SessionControlDeck;
 import com.oblivion.os.widget.InputControlsView;
 import com.oblivion.os.widget.MagnifierView;
 import com.oblivion.os.widget.TouchpadView;
+import com.oblivion.os.widget.SessionEdgeDrawers;
 import com.oblivion.os.widget.XServerView;
 import com.oblivion.os.winhandler.TaskManagerDialog;
 import com.oblivion.os.winhandler.WinHandler;
 import com.oblivion.os.xconnector.UnixSocketConfig;
+import com.oblivion.os.xenvironment.BundledWineBus;
 import com.oblivion.os.xenvironment.RootFS;
 import com.oblivion.os.xenvironment.XEnvironment;
 import com.oblivion.os.xenvironment.components.ALSAServerComponent;
@@ -112,12 +113,12 @@ import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class XServerDisplayActivity extends AppCompatActivity {
     private XServerView xServerView;
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
     private XEnvironment environment;
-    private DrawerLayout drawerLayout;
+    private SessionEdgeDrawers edgeDrawers;
     private Container container;
     private XServer xServer;
     private InputControlsManager inputControlsManager;
@@ -139,12 +140,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private ClipboardManager clipboardManager;
     private SharedPreferences preferences;
     private final WinHandler winHandler = new WinHandler(this);
+    private static final int STUDIO_REQUEST = 31;
+    private static final String MENU_GESTURE = "guest_four_finger_menu";
+    private static final String LONG_PRESS_DRAG = "guest_long_press_drag";
+    private Runnable reloadStudio;
     private float globalCursorSpeed = 1.0f;
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
     public volatile int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+
+    public static final String OPEN_GUEST_DOCUMENT = "open_guest_document";
+    private volatile String guestFileManager = WineFileExplorer.LEGACY_NAME;
+    private final java.util.concurrent.atomic.AtomicInteger explorerMaps = new java.util.concurrent.atomic.AtomicInteger();
 
     private static final String LOG_TAG = "OBLIVION-Startup";
     /** Time without a mapped window after which the preloader is failed instead of spinning forever. */
@@ -161,7 +170,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private PreloaderDialog preloaderDialog;
     private GuestRuntimeLease runtimeLease;
     private boolean surfacePaused;
-    private boolean drawerTakingInput;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -188,23 +196,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         boolean useAndroidClipboardOnWine = preferences.getBoolean("use_android_clipboard_on_wine", false);
         clipboardManager = useAndroidClipboardOnWine ? (ClipboardManager)getSystemService(CLIPBOARD_SERVICE) : null;
 
-        drawerLayout = findViewById(R.id.DrawerLayout);
-        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
-        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
-            @Override public void onDrawerSlide(@NonNull View drawer, float offset) {
-                if (offset > 0 && !drawerTakingInput) releasePointer();
-                drawerTakingInput = offset > 0;
-            }
-        });
-
-        NavigationView navigationView = findViewById(R.id.NavigationView);
-        AppUtils.padForDisplayCutout(navigationView);
+        edgeDrawers = findViewById(R.id.SessionDrawers);
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
-        Menu menu = navigationView.getMenu();
-        menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
-        menu.findItem(R.id.menu_item_file_explorer).setVisible(!isGenerateWineprefix());
-        navigationView.setNavigationItemSelectedListener(this);
 
         rootFS = RootFS.find(this);
         if (isGenerateWineprefix()) wineInfo = getIntent().getParcelableExtra("wine_info");
@@ -323,6 +317,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     window.attributes.setEnabled(false); // Only the shell backdrop, not guest app children.
                 }
 
+                if (isFileManagerWindow(window)) explorerMaps.incrementAndGet();
                 if (win32AppWorkarounds != null) win32AppWorkarounds.applyWindowWorkarounds(window);
                 changeFrameRatingVisibility(window, true);
             }
@@ -330,7 +325,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             @Override
             public void onUnmapWindow(Window window) {
                 if (session.isClosing()) return;
-                if ("wfm.exe".equalsIgnoreCase(window.getClassName())) {
+                if (isFileManagerWindow(window)) {
                     DiagnosticLog.event(XServerDisplayActivity.this, "SESSION", "File Explorer window unmapped; retaining container");
                 }
                 changeFrameRatingVisibility(window, false);
@@ -361,6 +356,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 }
 
                 if (session.isClosing()) return;
+                if (wineInfo == WineInfo.MAIN_WINE_INFO) BundledWineBus.apply(this, rootFS);
                 stage = "setupXEnvironment";
                 logStartupStage(stage);
                 setupXEnvironment();
@@ -381,7 +377,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE) {
+        if (requestCode == STUDIO_REQUEST) {
+            Runnable callback = reloadStudio;
+            reloadStudio = null;
+            if (!session.isClosing() && resultCode == RESULT_OK && callback != null) callback.run();
+        } else if (requestCode == MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE) {
             Runnable callback = editInputControlsCallback;
             editInputControlsCallback = null;
             if (!session.isClosing() && resultCode == Activity.RESULT_OK && callback != null) callback.run();
@@ -460,7 +460,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-        if (sessionOwner == this && !session.isClosing()) ForegroundService.setPipMode(isInPictureInPictureMode);
+        if (sessionOwner == this && !session.isClosing()) {
+            ForegroundService.setPipMode(isInPictureInPictureMode);
+            edgeDrawers.closeAll();
+            edgeDrawers.setVisibility(isInPictureInPictureMode ? View.GONE : View.VISIBLE);
+        }
     }
 
     @Override
@@ -474,8 +478,34 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void onBackPressed() {
         if (session.isClosing()) return;
         if (xServerView == null || session.isStarting()) confirmExit();
-        else if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
-        else drawerLayout.closeDrawers();
+        else if (edgeDrawers.hasOpenPanel() || edgeDrawers.isClosingPanels()) edgeDrawers.closeAll();
+        else edgeDrawers.openInput();
+    }
+
+    enum ContainerPhase {
+        STOPPED(R.string.workspace_stopped), STARTING(R.string.workspace_starting),
+        RUNNING(R.string.workspace_running), STOPPING(R.string.workspace_stopping);
+
+        final int label;
+        ContainerPhase(int label) { this.label = label; }
+    }
+
+    // UI-thread snapshots only. No launcher code acquires a lease or drives teardown.
+    static boolean hasContainerSession() { return sessionOwner != null; }
+
+    static boolean isContainerPinned(int id) {
+        XServerDisplayActivity owner = sessionOwner;
+        return owner != null && owner.getIntent().getIntExtra("container_id", 0) == id
+                && owner.isInPictureInPictureMode();
+    }
+
+    static ContainerPhase containerPhase(int id) {
+        XServerDisplayActivity owner = sessionOwner;
+        if (owner == null || owner.isGenerateWineprefix() || owner.getIntent().getIntExtra("container_id", 0) != id) {
+            return ContainerPhase.STOPPED;
+        }
+        if (owner.session.isClosing()) return ContainerPhase.STOPPING;
+        return owner.session.isStarting() ? ContainerPhase.STARTING : ContainerPhase.RUNNING;
     }
 
     public static void onSessionTaskRemoved() {
@@ -483,32 +513,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (owner != null) owner.closeSession("task removed", true, null, Activity::finish);
     }
 
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+    private void dispatchDeckAction(int item) {
         // The drawer can only be reached once setupUI() ran, but guard anyway:
         // a drawer selection with a null view must not crash.
-        if (xServerView == null || session.isClosing()) return false;
+        if (xServerView == null || session.isClosing()) return;
         final GLRenderer renderer = xServerView.getRenderer();
-        switch (item.getItemId()) {
+        edgeDrawers.closeAll();
+        switch (item) {
             case R.id.menu_item_keyboard:
-                AppUtils.showKeyboard(this);
-                drawerLayout.closeDrawers();
+                AppUtils.toggleKeyboard(touchpadView);
                 break;
             case R.id.menu_item_input_controls:
                 showInputControlsDialog();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_toggle_fullscreen:
                 renderer.toggleFullscreen();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_task_manager:
                 (new TaskManagerDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_active_windows:
                 (new ActiveWindowsDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_magnifier:
                 if (magnifierView == null) {
@@ -525,44 +550,56 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     });
                     container.addView(magnifierView);
                 }
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_screen_effect:
                 (new ScreenEffectDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_pip_mode:
                 PictureInPictureParams pipParams = (new PictureInPictureParams.Builder())
                     .setAspectRatio(screenInfo.aspectRatio())
                     .build();
                 enterPictureInPictureMode(pipParams);
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_diagnostics:
                 (new DiagnosticsDialog(this)).show();
-                drawerLayout.closeDrawers();
                 break;
             case R.id.menu_item_logs:
-                debugDialog.show();
-                drawerLayout.closeDrawers();
+                if (debugDialog != null) debugDialog.show();
                 break;
             case R.id.menu_item_touchpad_help:
                 showTouchpadHelpDialog();
                 break;
             case R.id.menu_item_file_explorer:
-                drawerLayout.closeDrawers();
-                if (winHandler.isReady()) winHandler.exec("C:\\windows\\wfm.exe", null);
-                else AppUtils.showToast(this, R.string.container_bridge_unavailable);
+                openGuestFileManager();
                 break;
             case R.id.menu_item_legal_notices:
-                drawerLayout.closeDrawers();
                 new com.oblivion.os.contentdialog.LegalNoticesDialog(this).show();
                 break;
             case R.id.menu_item_exit:
                 confirmExit();
                 break;
         }
-        return true;
+    }
+
+    private static boolean isFileManagerWindow(Window window) {
+        String cls = window.getClassName();
+        return WineFileExplorer.MANAGED_NAME.equalsIgnoreCase(cls)
+                || WineFileExplorer.LEGACY_NAME.equalsIgnoreCase(cls) || "WFM-MainWnd".equalsIgnoreCase(cls);
+    }
+
+    private void openGuestFileManager() {
+        if (!winHandler.isReady()) {
+            AppUtils.showToast(this, R.string.container_bridge_unavailable);
+            return;
+        }
+        int before = explorerMaps.get();
+        winHandler.exec("C:\\windows\\" + guestFileManager, null);
+        sessionUi.postDelayed(() -> {
+            if (!session.isClosing() && explorerMaps.get() == before) {
+                DiagnosticLog.event(this, "FILE EXPLORER", "Guest File Manager requested but no new window was observed");
+                AppUtils.showToast(this, R.string.file_manager_guest_open_failed);
+            }
+        }, 12000);
     }
 
     public SharedPreferences getPreferences() {
@@ -613,21 +650,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 }
                 break;
             case WAIT_FOR_WINE:
-                // A short-lived Windows client can finish before wineserver. Wait for the
-                // actual prefix, without restarting Wine or swallowing a nonzero launcher exit.
+                // A Windows client can fail or finish before wineserver. Only the
+                // Wine prefix is authoritative once a desktop/window has mapped.
                 sessionWorker.execute(() -> {
                     if (session.isClosing()) return;
                     try {
                         DiagnosticLog.event(this, "SESSION", "Launcher exited cleanly; observing wineserver for this prefix");
                         launcher.waitForWineSession(serverStatus -> sessionUi.post(() -> {
                             if (session.isClosing()) return;
-                            if (serverStatus != 0) AppUtils.showToast(this, getString(R.string.container_runtime_exit, serverStatus));
-                            else AppUtils.showToast(this, R.string.container_session_ended);
-                            closeSession("Wine session wait exitCode=" + serverStatus, false, null, Activity::finish);
+                            if (serverStatus != 0) {
+                                DiagnosticLog.event(this, "SESSION", "Wine wait failed, leaving the session available for explicit Exit");
+                                AppUtils.showToast(this, R.string.container_session_monitor_failed);
+                                return;
+                            }
+                            AppUtils.showToast(this, R.string.container_session_ended);
+                            closeSession("Wine prefix ended (launcher status=" + status + ")", false, null, Activity::finish);
                         }));
                     }
                     catch (IOException | RuntimeException e) {
-                        sessionUi.post(() -> failStartup("Wine session monitor", e));
+                        DiagnosticLog.exception(this, "SESSION", "Wine session monitor unavailable", e);
+                        sessionUi.post(() -> {
+                            if (!session.isClosing()) AppUtils.showToast(this, R.string.container_session_monitor_failed);
+                        });
                     }
                 });
                 break;
@@ -645,7 +689,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         sessionUi.removeCallbacks(startupWatchdog);
         editInputControlsCallback = null;
         releasePointer();
-        if (drawerLayout != null) drawerLayout.closeDrawers();
+        if (edgeDrawers != null) {
+            edgeDrawers.closeAll();
+            edgeDrawers.setVisibility(View.GONE);
+        }
         if (debugDialog != null) {
             ProcessHelper.removeDebugCallback(debugDialog);
             debugDialog.dismiss();
@@ -745,7 +792,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (launchWithDesktop()) WineUtils.enableDesktopShell(container);
-        WineStartMenuCreator.create(this, container);
+        WineFileExplorer.installBranding(this, container);
+        guestFileManager = WineFileExplorer.installManaged(this, container);
+        WineStartMenuCreator.create(this, container, guestFileManager);
         WineUtils.createDosdevicesSymlinks(container, true);
 
         String startupSelection = String.valueOf(container.getStartupSelection());
@@ -860,7 +909,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private boolean launchWithDesktop() {
-        return shortcut == null && !getIntent().hasExtra("exec_path");
+        return shortcut == null && (!getIntent().hasExtra("exec_path") || getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false));
     }
 
     private void setupUI() {
@@ -880,10 +929,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         touchpadView = new TouchpadView(this, xServer, capturePointerOnExternalMouse);
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", launchWithDesktop()));
-        touchpadView.setLongPressDragEnabled(launchWithDesktop());
-        touchpadView.setFourFingersTapCallback(() -> {
-            if (!drawerLayout.isDrawerOpen(GravityCompat.START)) drawerLayout.openDrawer(GravityCompat.START);
-        });
+        touchpadView.setLongPressDragEnabled(preferences.getBoolean(LONG_PRESS_DRAG, launchWithDesktop()));
+        applyMenuGesture();
         rootView.addView(touchpadView);
 
         inputControlsView = new InputControlsView(this);
@@ -909,7 +956,139 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
-        AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+        populateSessionDeck();
+        edgeDrawers.setVisibility(View.VISIBLE);
+        AppUtils.observeSoftKeyboardVisibility(findViewById(R.id.SessionRoot), renderer::setScreenOffsetYRelativeToCursor);
+    }
+
+    private void applyMenuGesture() {
+        touchpadView.setFourFingersTapCallback(preferences.getBoolean(MENU_GESTURE, true) ? edgeDrawers::openInput : null);
+    }
+
+    private void populateSessionDeck() {
+        SessionControlDeck deck = new SessionControlDeck(findViewById(R.id.NavigationView), findViewById(R.id.SessionActions));
+        android.widget.LinearLayout input = deck.input(), mouse = deck.mouse(), gestures = deck.gestures(), actions = deck.session();
+        deck.action(input, R.id.menu_item_keyboard, R.string.keyboard, R.drawable.icon_keyboard, () -> dispatchDeckAction(R.id.menu_item_keyboard));
+        deck.section(input, R.string.deck_layout);
+        android.widget.TextView profileStatus = deck.note(input, R.id.DeckProfileStatus, getText(R.string.deck_profile_off));
+        deck.action(input, R.id.menu_item_input_controls, R.string.deck_profiles, R.drawable.ic_workspace_inputs,
+                () -> dispatchDeckAction(R.id.menu_item_input_controls));
+        deck.action(input, R.id.DeckStudio, R.string.deck_studio, R.drawable.ic_workspace_settings, this::openGuestStudio);
+        androidx.appcompat.widget.SwitchCompat show = deck.toggle(input, R.id.CBShowTouchscreenControls, R.string.deck_show_controls);
+        androidx.appcompat.widget.SwitchCompat relative = deck.toggle(mouse, R.id.CBRelativeMouseMovement, R.string.relative_mouse_movement);
+        androidx.appcompat.widget.SwitchCompat absolute = deck.toggle(mouse, View.NO_ID, R.string.deck_absolute);
+        final boolean[] syncing = {false};
+        show.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncing[0]) { inputControlsView.setShowTouchscreenControls(checked); inputControlsView.invalidate(); }
+        });
+        relative.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncing[0]) { releasePointer(); xServer.setRelativeMouseMovement(checked); }
+        });
+        absolute.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncing[0]) {
+                releasePointer();
+                touchpadView.setMoveCursorToTouchpoint(checked);
+                preferences.edit().putBoolean("move_cursor_to_touchpoint", checked).apply();
+            }
+        });
+        deck.slider(mouse, R.id.DeckCursorSpeed, 10, 200, 5, Math.round(globalCursorSpeed * 100),
+                value -> getString(R.string.deck_cursor_value, value), value -> {
+                    globalCursorSpeed = value / 100f;
+                    ControlsProfile active = inputControlsView.getProfile();
+                    touchpadView.setSensitivity(globalCursorSpeed * (active == null ? 1f : active.getCursorSpeed()));
+                    preferences.edit().putFloat("cursor_speed", globalCursorSpeed).apply();
+                });
+        androidx.appcompat.widget.SwitchCompat drag = deck.toggle(gestures, R.id.DeckLongPressDrag, R.string.deck_drag);
+        drag.setChecked(preferences.getBoolean(LONG_PRESS_DRAG, launchWithDesktop()));
+        drag.setOnCheckedChangeListener((view, checked) -> {
+            releasePointer();
+            touchpadView.setLongPressDragEnabled(checked);
+            preferences.edit().putBoolean(LONG_PRESS_DRAG, checked).apply();
+        });
+        androidx.appcompat.widget.SwitchCompat gesture = deck.toggle(gestures, R.id.DeckFourFingerMenu, R.string.deck_four_fingers);
+        gesture.setChecked(preferences.getBoolean(MENU_GESTURE, true));
+        gesture.setOnCheckedChangeListener((view, checked) -> {
+            preferences.edit().putBoolean(MENU_GESTURE, checked).apply();
+            applyMenuGesture();
+        });
+        deck.action(gestures, R.id.menu_item_touchpad_help, R.string.touchpad_help, R.drawable.ic_workspace_about,
+                () -> dispatchDeckAction(R.id.menu_item_touchpad_help));
+
+        if (!isGenerateWineprefix()) deck.action(actions, R.id.menu_item_file_explorer, R.string.open_file_explorer,
+                R.drawable.icon_popup_menu_file_manager, () -> dispatchDeckAction(R.id.menu_item_file_explorer));
+        deck.action(actions, R.id.menu_item_pip_mode, R.string.pip_mode, R.drawable.icon_pip_mode,
+                () -> dispatchDeckAction(R.id.menu_item_pip_mode));
+        deck.action(actions, R.id.menu_item_active_windows, R.string.active_windows, R.drawable.icon_active_windows,
+                () -> dispatchDeckAction(R.id.menu_item_active_windows));
+        deck.action(actions, R.id.menu_item_exit, R.string.exit, R.drawable.icon_exit, () -> dispatchDeckAction(R.id.menu_item_exit));
+        deck.section(actions, R.string.deck_display);
+        android.widget.TextView resolution = deck.note(actions, R.id.DeckResolution, getString(R.string.deck_resolution, screenInfo.toString()));
+        deck.action(actions, R.id.menu_item_toggle_fullscreen, R.string.deck_fit_fill, R.drawable.icon_fullscreen,
+                () -> dispatchDeckAction(R.id.menu_item_toggle_fullscreen));
+        deck.action(actions, R.id.menu_item_screen_effect, R.string.screen_effect, R.drawable.icon_screen_effect,
+                () -> dispatchDeckAction(R.id.menu_item_screen_effect));
+        deck.action(actions, R.id.menu_item_magnifier, R.string.magnifier, R.drawable.icon_magnifier,
+                () -> dispatchDeckAction(R.id.menu_item_magnifier));
+        deck.note(actions, View.NO_ID, getText(R.string.deck_resolution_note));
+        deck.section(actions, R.string.performance);
+        android.widget.TextView runtime = deck.note(actions, R.id.DeckRuntime, "");
+        deck.action(actions, R.id.menu_item_task_manager, R.string.task_manager, R.drawable.icon_task_manager,
+                () -> dispatchDeckAction(R.id.menu_item_task_manager));
+        deck.section(actions, R.string.settings);
+        android.widget.LinearLayout handleOptions = new android.widget.LinearLayout(this);
+        handleOptions.setId(R.id.DeckHandleOptions);
+        handleOptions.setOrientation(android.widget.LinearLayout.VERTICAL);
+        handleOptions.setVisibility(View.GONE);
+        deck.action(actions, R.id.menu_item_handle_settings, R.string.handle_appearance, R.drawable.ic_workspace_settings, () -> {
+            boolean expand = handleOptions.getVisibility() != View.VISIBLE;
+            handleOptions.setVisibility(expand ? View.VISIBLE : View.GONE);
+            findViewById(R.id.menu_item_handle_settings).setSelected(expand);
+        });
+        actions.addView(handleOptions, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        deck.slider(handleOptions, R.id.DeckHandleSize, 48, 72, 1, edgeDrawers.getHandleSize(),
+                value -> getString(R.string.deck_handle_size_value, value), edgeDrawers::setHandleSize);
+        deck.slider(handleOptions, R.id.DeckHandleOpacity, 45, 100, 1, edgeDrawers.getHandleOpacity(),
+                value -> getString(R.string.deck_handle_opacity_value, value), edgeDrawers::setHandleOpacity);
+        deck.action(handleOptions, R.id.DeckResetHandle, R.string.deck_reset_handle, R.drawable.ic_workspace_home, edgeDrawers::resetHandlePosition);
+        deck.section(actions, R.string.deck_help_diagnostics);
+        deck.action(actions, R.id.menu_item_diagnostics, R.string.diagnostics, R.drawable.ic_workspace_diagnostics,
+                () -> dispatchDeckAction(R.id.menu_item_diagnostics));
+        if (debugDialog != null) deck.action(actions, R.id.menu_item_logs, R.string.logs, R.drawable.icon_debug,
+                () -> dispatchDeckAction(R.id.menu_item_logs));
+        deck.action(actions, R.id.menu_item_legal_notices, R.string.legal_notices, R.drawable.ic_workspace_about,
+                () -> dispatchDeckAction(R.id.menu_item_legal_notices));
+        edgeDrawers.setOnOpen(() -> {
+            releasePointer();
+            ControlsProfile active = inputControlsView.getProfile();
+            profileStatus.setText(active == null ? getText(R.string.deck_profile_off) : getString(R.string.deck_profile_active, active.getName()));
+            resolution.setText(getString(R.string.deck_resolution, screenInfo.toString()));
+            String wine = container != null ? container.getWineVersion() : (wineInfo != null ? wineInfo.toString() : "—");
+            runtime.setText(getString(R.string.deck_performance_info, wine, preferences.getString("current_box64_version", "—")));
+            syncing[0] = true;
+            show.setEnabled(active != null);
+            show.setChecked(active != null && inputControlsView.isShowTouchscreenControls());
+            relative.setChecked(xServer.isRelativeMouseMovement());
+            absolute.setChecked(touchpadView.isMoveCursorToTouchpoint());
+            syncing[0] = false;
+        });
+    }
+
+    private void openGuestStudio() {
+        edgeDrawers.closeAll();
+        ControlsProfile active = inputControlsView.getProfile();
+        if (active == null) {
+            Intent manage = new Intent(this, MainActivity.class).putExtra("edit_input_controls", true);
+            editInputControlsCallback = () -> inputControlsManager.loadProfiles(true);
+            startActivityForResult(manage, MainActivity.EDIT_INPUT_CONTROLS_REQUEST_CODE);
+            return;
+        }
+        int id = active.id;
+        reloadStudio = () -> {
+            inputControlsManager.loadProfiles(true);
+            ControlsProfile edited = inputControlsManager.getProfile(id);
+            if (edited != null) showInputControls(edited);
+        };
+        startActivityForResult(new Intent(this, ControlsEditorActivity.class).putExtra("profile_id", id), STUDIO_REQUEST);
     }
 
     private void showInputControlsDialog() {
@@ -925,7 +1104,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             profileItems.add("-- "+getString(R.string.disabled)+" --");
             for (int i = 0; i < profiles.size(); i++) {
                 ControlsProfile profile = profiles.get(i);
-                if (profile == inputControlsView.getProfile()) selectedPosition = i + 1;
+                if (inputControlsView.getProfile() != null && profile.id == inputControlsView.getProfile().id) selectedPosition = i + 1;
                 profileItems.add(profile.getName());
             }
 
@@ -1080,7 +1259,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         // winHandler/touchpadView are null when setupUI() was skipped
         // (wineprefix update path) — don't NPE on stray motion events.
-        if (!session.isClosing() && touchpadView != null && hasWindowFocus() && !drawerTakingInput &&
+        if (edgeDrawers != null && event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)
+                && edgeDrawers.coversPoint(event.getRawX(), event.getRawY())) return super.dispatchGenericMotionEvent(event);
+        if (!session.isClosing() && touchpadView != null && hasWindowFocus() &&
                 (winHandler.onGenericMotionEvent(event) || touchpadView.onExternalMouseEvent(event))) return true;
         return super.dispatchGenericMotionEvent(event);
     }
@@ -1090,6 +1271,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // Same as above: before setupUI() these fields are null and a key press
         // (e.g. holding MENU or BACK) would otherwise crash with an NPE.
         if (session.isClosing() || inputControlsView == null || xServer == null) return super.dispatchKeyEvent(event);
+        if (edgeDrawers.hasOpenPanel() || edgeDrawers.isClosingPanels()) {
+            // Let an already-pressed guest key release while keeping new keys on the native deck.
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+                if (!inputControlsView.onKeyEvent(event) && !winHandler.onKeyEvent(event)) xServer.keyboard.onKeyEvent(event);
+            }
+            return super.dispatchKeyEvent(event);
+        }
         return (!inputControlsView.onKeyEvent(event) && !winHandler.onKeyEvent(event) && xServer.keyboard.onKeyEvent(event)) ||
                (!ExternalController.isGameController(event.getDevice()) && super.dispatchKeyEvent(event));
     }
@@ -1246,6 +1434,33 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private String getWineStartCommand() {
         String cmdArgs = "";
+        String raw = getIntent().getStringExtra("exec_path");
+        String path = raw == null ? "" : WineUtils.unixToDOSPath(raw, container);
+        if (raw != null && !getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false) && shortcut == null) {
+            // Defense in depth for internal raw-path callers, and a recheck before direct dispatch.
+            File selected = new File(raw);
+            String extension = FileUtils.getExtension(selected.getName()).toLowerCase(java.util.Locale.ROOT);
+            GuestLaunchFormat format = GuestLaunchFormat.inspect(selected);
+            boolean direct = (format.kind == GuestLaunchFormat.Kind.PE && extension.equals("exe")) ||
+                    (format.kind == GuestLaunchFormat.Kind.DOCUMENT && (extension.equals("bat") || extension.equals("cmd")));
+            if (!format.blocksOpen(extension) && direct && isGuestOpenPath(path)) {
+                String command = "C:\\windows\\winhandler.exe /dir " + StringUtils.escapeDOSPath(FileUtils.getDirname(path))
+                        + " \"" + FileUtils.getName(path) + "\"";
+                if (overrideEnvVars != null && overrideEnvVars.has("EXTRA_EXEC_ARGS")) {
+                    command += " " + overrideEnvVars.get("EXTRA_EXEC_ARGS");
+                    overrideEnvVars.remove("EXTRA_EXEC_ARGS");
+                }
+                return command;
+            }
+        }
+        if (raw != null || getIntent().getBooleanExtra(OPEN_GUEST_DOCUMENT, false)) {
+            if (WineFileExplorer.MANAGED_NAME.equals(guestFileManager) && isGuestOpenPath(path)) {
+                return "C:\\windows\\winhandler.exe /dir C:\\windows \"" + guestFileManager
+                        + "\" --show-and-open \"" + path + "\"";
+            }
+            sessionUi.post(() -> AppUtils.showToast(this, R.string.file_manager_document_open_failed));
+            return "C:\\windows\\winhandler.exe /dir C:\\windows \"" + guestFileManager + "\"";
+        }
         String execPath = null;
         String execArgs = "";
 
@@ -1257,17 +1472,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 cmdArgs = "\""+shortcut.path+"\""+execArgs;
             }
             else execPath = shortcut.path;
-        }
-        else {
-            Intent intent = getIntent();
-            if (intent.hasExtra("exec_path")) {
-                execPath = WineUtils.unixToDOSPath(intent.getStringExtra("exec_path"), container);
-
-                if (execPath.endsWith(".lnk")) {
-                    cmdArgs = "\""+execPath+"\"";
-                    execPath = null;
-                }
-            }
         }
 
         if (execPath != null) {
@@ -1281,13 +1485,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             cmdArgs = "/dir "+StringUtils.escapeDOSPath(execDir)+" \""+filename+"\""+execArgs;
         }
 
-        if (cmdArgs.isEmpty()) cmdArgs = "/dir C:\\windows \"wfm.exe\"";
+        if (cmdArgs.isEmpty()) cmdArgs = "/dir C:\\windows \"" + guestFileManager + "\"";
 
         if (overrideEnvVars != null && overrideEnvVars.has("EXTRA_EXEC_ARGS")) {
             cmdArgs += " "+overrideEnvVars.get("EXTRA_EXEC_ARGS");
             overrideEnvVars.remove("EXTRA_EXEC_ARGS");
         }
         return "C:\\windows\\winhandler.exe "+cmdArgs;
+    }
+
+    private static boolean isGuestOpenPath(String path) {
+        return path.length() >= 4 && path.charAt(1) == ':' && path.indexOf('"') < 0
+                && path.chars().noneMatch(c -> c < 32);
     }
 
     public XServer getXServer() {
@@ -1385,7 +1594,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         WineUtils.applySystemTweaks(this, wineInfo);
         container.putExtra("dxwrapper", null);
         container.putExtra("desktopTheme", null);
-        SettingsFragment.resetPreferenceVersions(this);
+        SettingsFragment.invalidateAppliedComponentVersions(this);
     }
 
     public void changeFrameRatingVisibility(Window window, boolean visible) {

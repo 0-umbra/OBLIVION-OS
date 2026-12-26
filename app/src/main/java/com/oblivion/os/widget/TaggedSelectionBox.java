@@ -61,6 +61,7 @@ public class TaggedSelectionBox extends LinearLayout {
                 popupWindow.dismiss();
             });
             popupWindow.show();
+            if (popupWindow.getListView() != null) GlassForeground.install(popupWindow.getListView());
         });
 
         contentView.findViewById(R.id.BTSettings).setOnClickListener((view) -> {

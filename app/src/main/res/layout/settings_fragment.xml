@@ -10,15 +10,18 @@
 
     <include layout="@layout/settings_rail" />
 
-    <FrameLayout
+    <LinearLayout
+        android:orientation="vertical"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1">
 
         <ScrollView
             android:id="@+id/SettingsScroll"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp" android:layout_weight="1"
             android:scrollbars="vertical"
             android:clipToPadding="false">
 
@@ -27,19 +30,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingLeft="12dp"
-                android:paddingTop="5dp"
+                android:paddingStart="10dp"
+                android:paddingTop="0dp"
                 android:paddingRight="@dimen/screen_horizontal_padding"
-                android:paddingBottom="96dp">
-
-                <TextView android:id="@+id/TVSettingsSectionTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp" android:paddingStart="4dp" android:textSize="18sp"
-                    android:textColor="@color/oblivion_moon" android:fontFamily="sans-serif-medium" />
+                android:paddingBottom="8dp">
 
                 <!-- ===== Mouse ===== -->
                 <LinearLayout
                     android:id="@+id/SectionMouse"
                     style="@style/SettingsGroup">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/mouse" android:textAppearance="@style/TitleTextAppearance" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"
+                        android:text="@string/cursor_settings_summary" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -119,6 +123,11 @@
                 <LinearLayout
                     android:id="@+id/SectionControllers"
                     style="@style/SettingsGroup">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/settings_controllers" android:textAppearance="@style/TitleTextAppearance" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"
+                        android:text="@string/controller_settings_summary" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -192,6 +201,11 @@
                 <LinearLayout
                     android:id="@+id/SectionSound"
                     style="@style/SettingsGroup">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/sound" android:textAppearance="@style/TitleTextAppearance" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"
+                        android:text="@string/sound_settings_summary" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -248,6 +262,11 @@
                 <LinearLayout
                     android:id="@+id/SectionSystem"
                     style="@style/SettingsGroup">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/system" android:textAppearance="@style/TitleTextAppearance" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"
+                        android:text="@string/system_settings_summary" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -260,30 +279,7 @@
                         android:layout_width="match_parent"
                         android:entries="@array/language_entries" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/theme" />
 
-                    <RadioGroup
-                        android:id="@+id/RGAppTheme"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
-
-                        <RadioButton
-                            android:id="@+id/RBLight"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/light" />
-
-                        <RadioButton
-                            android:id="@+id/RBDark"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/dark" />
-                    </RadioGroup>
 
                     <CheckBox
                         android:id="@+id/CBOpenAndroidBrowserFromWine"
@@ -329,6 +325,11 @@
                 <LinearLayout
                     android:id="@+id/SectionAdvanced"
                     style="@style/SettingsGroup">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/advanced" android:textAppearance="@style/TitleTextAppearance" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"
+                        android:text="@string/advanced_settings_summary" android:textColor="?attr/colorSecondaryText" android:textSize="13sp" />
+
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -355,6 +356,8 @@
                             <ImageButton
                                 style="@style/ListMenuButton"
                                 android:src="@drawable/icon_install"
+                                android:id="@+id/BTInstallBox64"
+                                android:contentDescription="@string/install_component"
                                 android:tag="install" />
 
                             <ImageButton
@@ -518,16 +521,15 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- Save as a floating pill instead of a fixed full-width footer. -->
-        <Button
-            android:id="@+id/BTConfirm"
-            style="@style/ButtonPositive"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end|bottom"
-            android:layout_marginRight="@dimen/screen_horizontal_padding"
-            android:layout_marginBottom="10dp"
-            android:elevation="6dp"
+
+    </LinearLayout>
+    <!-- Reparented into the sidebar by SettingsFragment after its Save handler is bound. -->
+    <LinearLayout android:id="@+id/SettingsActions"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="4dp" android:paddingVertical="5dp">
+        <Button android:id="@+id/BTConfirm" style="@style/WorkspaceSaveAction"
+            android:layout_width="match_parent" android:minWidth="0dp"
+            android:paddingHorizontal="2dp" android:lines="2" android:maxLines="2"
             android:text="@string/save_settings" />
-    </FrameLayout>
+    </LinearLayout>
 </LinearLayout>

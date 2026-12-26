@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -33,6 +34,7 @@ import androidx.preference.PreferenceManager;
 
 import com.oblivion.os.box64.Box64Preset;
 import com.oblivion.os.box64.Box64PresetManager;
+import com.google.android.material.tabs.TabLayout;
 import com.oblivion.os.container.Container;
 import com.oblivion.os.container.ContainerManager;
 import com.oblivion.os.container.Drive;
@@ -113,8 +115,14 @@ public class ContainerDetailFragment extends Fragment {
         if (requestCode == MainActivity.OPEN_DIRECTORY_REQUEST_CODE) openDirectoryCallback = null;
     }
 
+    private View toolbarSave;
+
     @Override
     public void onDestroyView() {
+        if (toolbarSave != null && toolbarSave.getParent() instanceof ViewGroup) {
+            ((ViewGroup)toolbarSave.getParent()).removeView(toolbarSave);
+        }
+        toolbarSave = null;
         openDirectoryCallback = null;
         if (preloaderDialog != null) preloaderDialog.close();
         super.onDestroyView();
@@ -126,6 +134,11 @@ public class ContainerDetailFragment extends Fragment {
         AppCompatActivity activity = (AppCompatActivity)getActivity();
         ActionBar actionBar = activity != null ? activity.getSupportActionBar() : null;
         if (actionBar == null) return;
+        toolbarSave = view.findViewById(R.id.BTConfirm);
+        ViewGroup host = activity.findViewById(R.id.EditorSaveHost);
+        ((ViewGroup)toolbarSave.getParent()).removeView(toolbarSave);
+        host.addView(toolbarSave, new android.widget.FrameLayout.LayoutParams(-2,
+                Math.round(40 * getResources().getDisplayMetrics().density), android.view.Gravity.CENTER_VERTICAL));
         actionBar.setTitle(isEditMode() ? R.string.edit_container : R.string.new_container);
         AppUtils.setThemedHomeAsUpIndicator(activity, actionBar, R.drawable.icon_action_bar_back);
     }
@@ -142,6 +155,8 @@ public class ContainerDetailFragment extends Fragment {
         if (view != null) {
             ImagePickerView picker = view.findViewById(R.id.IPVDesktopBackgroundImage);
             state.putBundle("guest_wallpaper_draft", picker.saveDraft());
+            TabLayout tabs = view.findViewById(R.id.TabLayout);
+            state.putInt("editor_tab", tabs.getSelectedTabPosition());
         }
     }
 
@@ -164,8 +179,6 @@ public class ContainerDetailFragment extends Fragment {
             ? R.string.edit_container_description : R.string.new_container_description);
         ((TextView)view.findViewById(R.id.BTConfirm)).setText(isEditMode()
             ? R.string.save_changes : R.string.create_container);
-        view.findViewById(R.id.BTCancel).setOnClickListener((v) -> closeEditor());
-
         final EditText etName = view.findViewById(R.id.ETName);
 
         if (isEditMode()) {
@@ -223,19 +236,28 @@ public class ContainerDetailFragment extends Fragment {
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         createDrivesTab(view);
 
+        TabLayout tabs = view.findViewById(R.id.TabLayout);
+        ScrollView scroll = view.findViewById(R.id.ContainerEditorScroll);
         AppUtils.setupTabLayout(view, R.id.TabLayout, (tabResId) -> {
+            scroll.scrollTo(0, 0);
             if (tabResId == R.id.LLTabAdvanced) if ((byte)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
-        }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
+        }, R.id.LLTabEssentials, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
+        if (savedInstanceState != null) {
+            TabLayout.Tab tab = tabs.getTabAt(savedInstanceState.getInt("editor_tab"));
+            if (tab != null) tab.select();
+        }
         final View confirmButton = view.findViewById(R.id.BTConfirm);
         confirmButton.setOnClickListener((v) -> {
             String name = etName.getText().toString().trim();
             if (name.isEmpty()) {
+                tabs.getTabAt(0).select();
                 etName.setError(getString(R.string.container_name_required));
                 etName.requestFocus();
                 return;
             }
             if (!isScreenSizeValid(view)) {
+                tabs.getTabAt(0).select();
                 EditText width = view.findViewById(R.id.ETScreenWidth);
                 EditText height = view.findViewById(R.id.ETScreenHeight);
                 width.setError(getString(R.string.screen_size_invalid));

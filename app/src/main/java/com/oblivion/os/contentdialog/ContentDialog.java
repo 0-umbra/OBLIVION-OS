@@ -35,12 +35,13 @@ public class ContentDialog extends Dialog {
 
     public ContentDialog(@NonNull Context context, int layoutResId) {
         super(context, getDialogTheme(context));
-        contentView = LayoutInflater.from(context).inflate(R.layout.content_dialog, null);
+        com.oblivion.os.core.PremiumAppearance.apply(getContext());
+        contentView = LayoutInflater.from(getContext()).inflate(R.layout.content_dialog, null);
 
         if (layoutResId > 0) {
             FrameLayout frameLayout = contentView.findViewById(R.id.FrameLayout);
             frameLayout.setVisibility(View.VISIBLE);
-            View view = LayoutInflater.from(context).inflate(layoutResId, frameLayout, false);
+            View view = LayoutInflater.from(getContext()).inflate(layoutResId, frameLayout, false);
             frameLayout.addView(view);
         }
 
@@ -63,11 +64,17 @@ public class ContentDialog extends Dialog {
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         AppUtils.padForDisplayCutout(safeRegion);
         setContentView(safeRegion);
+        com.oblivion.os.widget.GlassForeground.install(contentView);
+        if (getWindow() != null) getWindow().setWindowAnimations(com.oblivion.os.core.WorkspaceMotion.enabled(context)
+                ? (com.oblivion.os.core.WorkspaceMotion.intensity(context) == 1
+                    ? R.style.WorkspaceGentleDialogAnimation : R.style.WorkspaceDialogAnimation) : 0);
+        com.oblivion.os.core.WorkspaceMotion.press(confirmButton);
+        com.oblivion.os.core.WorkspaceMotion.press(cancelButton);
     }
 
     private static int getDialogTheme(Context context) {
         int appTheme = PreferenceManager.getDefaultSharedPreferences(context)
-            .getInt("app_theme", SettingsFragment.APP_THEME_LIGHT);
+            .getInt("app_theme", SettingsFragment.APP_THEME_DEFAULT);
         return appTheme == SettingsFragment.APP_THEME_DARK ? R.style.ContentDialogDark : R.style.ContentDialogLight;
     }
 

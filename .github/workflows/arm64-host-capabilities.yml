@@ -1,0 +1,38 @@
+name: ARM64 Android host capabilities
+on:
+  push:
+    branches: ['arena/**']
+    paths: ['.github/workflows/arm64-host-capabilities.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ARM64 host capability probe (not a guest test)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - name: Check ARM64 KVM and Android Binder on the hosted runner
+        shell: bash
+        run: |
+          test "$(uname -m)" = aarch64
+          kernel=$(uname -r)
+          kvm=unavailable
+          binder=unavailable
+          if test -c /dev/kvm; then kvm=present; fi
+          if ! grep -qw binder /proc/filesystems && ! sudo modprobe binder_linux; then
+            # Only try a module package for the *running* kernel, not a reboot or a replacement kernel.
+            if sudo apt-get update -qq && apt-cache show "linux-modules-extra-$kernel" >/dev/null 2>&1; then
+              sudo apt-get install -y --no-install-recommends "linux-modules-extra-$kernel" || true
+              sudo modprobe binder_linux || true
+            fi
+          fi
+          if grep -qw binder /proc/filesystems; then
+            mkdir -p "$RUNNER_TEMP/binder-probe"
+            if sudo mount -t binder binder "$RUNNER_TEMP/binder-probe"; then
+              if test -c "$RUNNER_TEMP/binder-probe/binder-control"; then binder=available; fi
+              sudo umount "$RUNNER_TEMP/binder-probe"
+            fi
+          fi
+          printf 'ARM64 hosted runner: kernel %s, /dev/kvm %s, Android binderfs %s. No Android APK or guest dialog was run.\n' "$kernel" "$kvm" "$binder" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Host probe only: kernel $kernel; KVM $kvm; Android binderfs $binder"

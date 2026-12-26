@@ -235,6 +235,68 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
         return controllers;
     }
 
+    public JSONArray snapshotLayout() throws JSONException {
+        if (!elementsLoaded) throw new JSONException("Profile controls are not loaded");
+        JSONArray layout = new JSONArray();
+        for (ControlElement element : elements) {
+            JSONObject data = element.toJSONObject();
+            if (data == null) throw new JSONException("Control coordinates unavailable");
+            layout.put(data);
+        }
+        return layout;
+    }
+
+    public void restoreLayout(InputControlsView view, String snapshot) throws JSONException {
+        JSONArray data = new JSONArray(snapshot);
+        ArrayList<ControlElement> restored = new ArrayList<>(data.length());
+        for (int i = 0; i < data.length(); i++) restored.add(decodeElement(view, data.getJSONObject(i)));
+        elements.clear();
+        elements.addAll(restored);
+        elementsLoaded = true;
+    }
+
+    public String readLayoutRevision() throws JSONException {
+        return new JSONObject(FileUtils.readString(getProfileFile(context, id))).getJSONArray("elements").toString();
+    }
+
+    /** Atomically updates only the canvas layout, preserving controllers and other profile fields. */
+    public boolean commitLayout(String expectedRevision) {
+        android.util.AtomicFile file = new android.util.AtomicFile(getProfileFile(context, id));
+        java.io.FileOutputStream out = null;
+        try {
+            JSONObject data = new JSONObject(new String(file.readFully(), java.nio.charset.StandardCharsets.UTF_8));
+            if (!data.getJSONArray("elements").toString().equals(expectedRevision)) return false;
+            data.put("elements", snapshotLayout());
+            out = file.startWrite();
+            out.write(data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            file.finishWrite(out);
+            return true;
+        } catch (java.io.IOException | JSONException e) {
+            if (out != null) file.failWrite(out);
+            return false;
+        }
+    }
+
+    public static ControlElement decodeElement(InputControlsView inputControlsView, JSONObject elementJSONObject) throws JSONException {
+        ControlElement element;
+        element = new ControlElement(inputControlsView);
+        element.setType(ControlElement.Type.valueOf(elementJSONObject.getString("type")));
+        element.setShape(ControlElement.Shape.valueOf(elementJSONObject.getString("shape")));
+        element.setToggleSwitch(elementJSONObject.getBoolean("toggleSwitch"));
+        element.setX((int)(elementJSONObject.getDouble("x") * inputControlsView.getMaxWidth()));
+        element.setY((int)(elementJSONObject.getDouble("y") * inputControlsView.getMaxHeight()));
+        element.setScale((float)elementJSONObject.getDouble("scale"));
+        element.setText(elementJSONObject.getString("text"));
+        element.setIconId(elementJSONObject.getInt("iconId"));
+        if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
+        if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));
+        if (elementJSONObject.has("mouseMoveMode")) element.setMouseMoveMode(true);
+        if (elementJSONObject.has("opacity")) element.setOpacity((float)elementJSONObject.getDouble("opacity"));
+        JSONArray bindings = elementJSONObject.getJSONArray("bindings");
+        for (int i = 0; i < bindings.length(); i++) element.setBindingAt(i, Binding.fromString(bindings.getString(i)));
+        return element;
+    }
+
     public void loadElements(InputControlsView inputControlsView) {
         elements.clear();
         elementsLoaded = false;
@@ -251,26 +313,13 @@ public class ControlsProfile implements Comparable<ControlsProfile>, GamepadSlot
 
                 ControlElement element = null;
                 if (inputControlsView != null) {
-                    element = new ControlElement(inputControlsView);
-                    element.setType(ControlElement.Type.valueOf(elementJSONObject.getString("type")));
-                    element.setShape(ControlElement.Shape.valueOf(elementJSONObject.getString("shape")));
-                    element.setToggleSwitch(elementJSONObject.getBoolean("toggleSwitch"));
-                    element.setX((int)(elementJSONObject.getDouble("x") * inputControlsView.getMaxWidth()));
-                    element.setY((int)(elementJSONObject.getDouble("y") * inputControlsView.getMaxHeight()));
-                    element.setScale((float)elementJSONObject.getDouble("scale"));
-                    element.setText(elementJSONObject.getString("text"));
-                    element.setIconId(elementJSONObject.getInt("iconId"));
-                    if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));
-                    if (elementJSONObject.has("orientation")) element.setOrientation((byte)elementJSONObject.getInt("orientation"));
-                    if (elementJSONObject.has("mouseMoveMode")) element.setMouseMoveMode(true);
-                    if (elementJSONObject.has("opacity")) element.setOpacity((float)elementJSONObject.getDouble("opacity"));
+                    element = decodeElement(inputControlsView, elementJSONObject);
                 }
 
                 boolean hasGamepadBinding = true;
                 JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
                 for (int j = 0; j < bindingsJSONArray.length(); j++) {
                     Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
-                    if (element != null) element.setBindingAt(j, Binding.fromString(bindingsJSONArray.getString(j)));
                     if (!binding.isGamepad()) hasGamepadBinding = false;
                 }
 

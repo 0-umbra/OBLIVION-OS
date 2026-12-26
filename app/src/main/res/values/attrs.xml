@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <attr name="workspaceBrandMark" format="reference" />
     <attr name="glassTop" format="color" />
     <attr name="glassBottom" format="color" />
     <attr name="glassEdge" format="color" />

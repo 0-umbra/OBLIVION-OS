@@ -1,0 +1,169 @@
+name: PR 9 stock Android and guest input investigation
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths:
+      - '.github/workflows/pr9-input-investigation.yml'
+      - '.github/scripts/pr9_release_input.py'
+      - '.github/scripts/pr9_input_probe/**'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Build unsigned-source, disposable Android/Win32 test fixtures only
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          out="$RUNNER_TEMP/probes"
+          mkdir -p "$out" "$RUNNER_TEMP/classes" "$RUNNER_TEMP/dex"
+          src=.github/scripts/pr9_input_probe
+          sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          "$bin/aapt2" compile --dir "$src/res" -o "$RUNNER_TEMP/res.zip"
+          "$bin/aapt2" link -I "$sdk" --manifest "$src/AndroidManifest.xml" -o "$RUNNER_TEMP/control-raw.apk" "$RUNNER_TEMP/res.zip"
+          javac -source 8 -target 8 -cp "$sdk" -d "$RUNNER_TEMP/classes" "$src/"*.java
+          "$bin/d8" --lib "$sdk" --min-api 28 --output "$RUNNER_TEMP/dex" $(find "$RUNNER_TEMP/classes" -name '*.class')
+          zip -j "$RUNNER_TEMP/control-raw.apk" "$RUNNER_TEMP/dex/classes.dex"
+          "$bin/zipalign" -f 4 "$RUNNER_TEMP/control-raw.apk" "$RUNNER_TEMP/control-aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/fixture.keystore" -storepass onlyfortests -alias fixture -dname 'CN=PR9 Disposable Test Controls' -keyalg RSA -keysize 2048 -validity 30
+          "$bin/apksigner" sign --ks "$RUNNER_TEMP/fixture.keystore" --ks-pass pass:onlyfortests --out "$out/control.apk" "$RUNNER_TEMP/control-aligned.apk"
+          x86_64-w64-mingw32-gcc -mwindows -O2 -Wall -Wextra -Werror "$src/guest.c" -o "$out/guest.exe" -lgdi32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr9-input-investigation-fixtures
+          path: ${{ runner.temp }}/probes/*
+          if-no-files-found: error
+  redroid:
+    needs: fixture
+    if: github.workflow == 'Android CI' || !contains(github.event.head_commit.message, '[pr9 final closure]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(github.workflow == 'Android CI' && '["keyboard"]' || '["pip-audit"]') }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-fixtures
+          path: ${{ runner.temp }}/probes
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-debug
+          run-id: ${{ github.workflow == 'Android CI' && github.run_id || 50606604018 }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Run signed APK and same-host Android control
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          if [ '${{ github.workflow }}' = 'Android CI' ]; then
+            echo "::notice::Tested raw APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
+          else
+            echo "453542093df701fb1892e5e3ecea6fbe9e7ce512f366f120d24eccc4aa39ebdc  $apk" | sha256sum -c -
+          fi
+          echo "::notice::Runtime APK raw SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
+          adb install "$RUNNER_TEMP/probes/control.apk"
+          python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" '${{ matrix.mode }}' "$apk" "$RUNNER_TEMP/probes/guest.exe"
+      - name: Save test-only logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/arm64-evidence"
+          timeout 15 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -b events > "$RUNNER_TEMP/arm64-evidence/lifecycle-events.txt" 2>&1 || true
+          timeout 15 env ANDROID_SERIAL=127.0.0.1:5555 adb logcat -d -t 3000 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - name: Summarize recorded guest lifecycle transitions
+        if: always() && matrix.mode == 'pip-audit'
+        run: |
+          evidence="$RUNNER_TEMP/arm64-evidence"
+          grep -E 'wm_.*(new_intent|on_resume|on_paused|on_stop|on_destroy|on_top_resumed).*XServerDisplayActivity' "$evidence/lifecycle-events.txt" | tail -18 | sed 's/^/::notice::/' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-input-investigation-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
+  signing-continuity:
+    if: github.workflow != 'Android CI'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check whether the existing repository signing configuration matches the installed candidate
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEBUG_KEYSTORE_BASE64" ]]; then
+            echo '::notice::Original signing configuration is unavailable to this run: DEBUG_KEYSTORE_BASE64 is not supplied. No fallback used.'
+            exit 0
+          fi
+          umask 077
+          f=$(mktemp "$RUNNER_TEMP/pr9-signing.XXXXXXXX")
+          trap 'rm -f -- "$f"' EXIT
+          export LC_ALL=C
+          export PR9_STORE_PASSWORD="${DEBUG_KEYSTORE_PASSWORD:-android}"
+          if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$f" 2>/dev/null; then
+            echo '::warning::Configured keystore could not be decoded. No fallback used.'
+            exit 1
+          fi
+          if ! certificate=$(keytool -exportcert -keystore "$f" -storepass:env PR9_STORE_PASSWORD -alias "${DEBUG_KEY_ALIAS:-debug}" 2>/dev/null | sha256sum | cut -d' ' -f1); then
+            echo '::warning::Configured public certificate could not be verified. No fallback used.'
+            exit 1
+          fi
+          if [[ "$certificate" == de0f9048300e9a660cd4d560d9a210de9b78d9d599a93a8c1ebf044f403209db ]]; then
+            echo '::notice::Existing configured certificate matches installed candidate. This is a public certificate check only; no APK signed.'
+          else
+            echo '::warning::Configured certificate does not match installed candidate. No APK signed.'
+          fi
+  baseline-evidence:
+    if: github.workflow != 'Android CI'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-keyboard
+          run-id: 50606173286
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/historical
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-input-investigation-pip
+          run-id: 50606604001
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pip-baseline
+      - name: Compare exact guest task and focus before and after recorded launcher action
+        run: |
+          p="$RUNNER_TEMP/pip-baseline"
+          for stage in guest-pinned-1 guest-1-after-systemui guest-1-after-launcher; do
+            { grep -E 'mode=pinned|mResumedActivity|topResumedActivity' "$p/$stage-activity.txt"; grep -E 'mCurrentFocus=|mFocusedApp=' "$p/$stage-window.txt"; } | head -15 | tr '\n' ' ' | sed "s/^/::notice::$stage: /"; echo
+          done
+      - name: Extract stock APK IME comparison
+        run: |
+          python3 -m pip install --user Pillow
+          p="$RUNNER_TEMP/historical"
+          grep -E 'start package=|Probe text target=|Probe Enter target=' "$p/input-control-logcat.txt" | tail -12 | while IFS= read -r line; do echo "::notice::$line"; done
+          python3 - <<'PYIMAGE'
+          import os
+          from PIL import Image,ImageChops,ImageStat
+          root=os.path.join(os.environ['RUNNER_TEMP'],'historical')
+          for first,second in [('stock-control-before.png','stock-control-after.png'),('guest-before-stock-ime.png','guest-stock-ime.png')]:
+              a,b=[Image.open(os.path.join(root,n)).convert('RGB') for n in (first,second)]
+              w,h=a.size
+              region=(w//5,h*2//3,w*4//5,h-15)
+              diff=sum(ImageStat.Stat(ImageChops.difference(a.crop(region),b.crop(region))).mean)/3
+              print(f'::notice::Baseline {first} versus {second} lower-region mean channel difference: {diff:.2f}')
+          PYIMAGE

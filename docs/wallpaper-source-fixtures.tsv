@@ -1,0 +1,17 @@
+original fixture	coded width	coded height	average fps	codec	profile	pixel format	video track bitrate (bps)	container bitrate (bps)	file bytes
+.github/fixtures/launcher-wallpaper-native.webm	640	360	12	vp8		yuv420p		11132	2783
+.github/fixtures/launcher-wallpaper.mp4	1920	1080	12	h264	Constrained Baseline	yuv420p	41328	45128	11282
+.github/fixtures/oblivion-baseline-360p15.mp4	640	360	15	h264	Constrained Baseline	yuv420p	8808	12700	3175
+.github/fixtures/oblivion-high-720p24.mp4	1280	720	24	h264	High	yuv420p	12692	18464	4616
+.github/fixtures/oblivion-high10-360p24.mp4	640	360	24	h264	High 10	yuv420p10le	8292	14068	3517
+.github/fixtures/oblivion-main-720p30.mp4	1280	720	30	h264	Main	yuv420p	14268	20592	5148
+.github/fixtures/wallpaper-compat/avc-1080p30.mp4	1920	1080	30	h264	Constrained Baseline	yuv420p	140520	144888	36222
+.github/fixtures/wallpaper-compat/avc-1080p60.mp4	1920	1080	60	h264	Constrained Baseline	yuv420p	143396	148720	37180
+.github/fixtures/wallpaper-compat/avc-1440p30.mp4	2560	1440	30	h264	Constrained Baseline	yuv420p	243644	248012	62003
+.github/fixtures/wallpaper-compat/avc-480p24.mp4	854	480	24	h264	Constrained Baseline	yuv420p	31596	35772	8943
+.github/fixtures/wallpaper-compat/avc-480p90.mp4	854	480	90	h264	Constrained Baseline	yuv420p	37400	43688	10922
+.github/fixtures/wallpaper-compat/avc-4k30.mp4	3840	2160	30	h264	Constrained Baseline	yuv420p	540964	545332	136333
+.github/fixtures/wallpaper-compat/avc-exactly-30s.mp4	640	480	24	h264	Constrained Baseline	yuv420p	24577	25574	95903
+.github/fixtures/wallpaper-compat/avc-over-30s.mp4	640	480	24	h264	Constrained Baseline	yuv420p	24560	25549	99005
+.github/fixtures/wallpaper-compat/avc-rotated.mp4	1440	1080	60	h264	Constrained Baseline	yuv420p	109608	114932	28733
+.github/fixtures/wallpaper-compat/hevc-720p30.mp4	1280	720	30	hevc	Main	yuv420p	23112	39472	9868

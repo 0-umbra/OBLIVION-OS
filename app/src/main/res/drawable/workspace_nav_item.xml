@@ -1,0 +1,13 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?attr/colorControlHighlight">
+    <item><selector>
+        <item android:state_selected="true"><layer-list>
+            <item android:drawable="@drawable/surface_card_selected" />
+            <item android:width="3dp" android:height="21dp" android:gravity="start|center_vertical">
+                <shape><solid android:color="?attr/colorSecondaryAccent" /><corners android:radius="2dp" /></shape>
+            </item>
+        </layer-list></item>
+        <item android:state_focused="true" android:drawable="@drawable/surface_card_selected" />
+        <item android:state_hovered="true" android:drawable="@drawable/surface_card_selected" />
+        <item android:drawable="@drawable/surface_card_compact" />
+    </selector></item>
+</ripple>

@@ -1,0 +1,90 @@
+name: PR 9 exact workstation APK replay
+on:
+  push:
+    branches: ['arena/e837348b-oblivion-os']
+    paths: ['.github/workflows/pr9-workstation-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[workstation screenshots only]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 21
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["keyboard","storage","wallpaper"]' || '["wallpaper"]') }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: oblivion-os-pr9-compatible-v35
+          run-id: 50651366114
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'keyboard'
+        with:
+          name: pr9-input-investigation-fixtures
+          run-id: 50607764269
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/probes
+      - run: bash .github/scripts/prepare_arm64_android.sh
+      - name: Verify exact signed artwork candidate and real guest/settings route
+        run: |
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)
+          echo "f089d0d5e5629d2f3fafed87c2f9091cbc82277e6b64e6044c3d34ea72690e80  $apk" | sha256sum -c -
+          if [ '${{ matrix.mode }}' = keyboard ]; then
+            adb install "$RUNNER_TEMP/probes/control.apk"
+            python3 .github/scripts/pr9_release_input.py "$RUNNER_TEMP/arm64-evidence" keyboard "$apk" "$RUNNER_TEMP/probes/guest.exe"
+          elif [ '${{ matrix.mode }}' = storage ]; then
+            python3 .github/scripts/pr9_release_replay.py "$RUNNER_TEMP/arm64-evidence" ring-carbon "$apk"
+          else
+            adb install -g "$apk"
+            PYTHONPATH=.github/scripts python3 -c 'from test_arm64_guest_about import create_container; create_container()' "$RUNNER_TEMP/arm64-evidence"
+            python3 .github/scripts/test_launcher_wallpaper.py "$RUNNER_TEMP/arm64-evidence" --workstation-image-only
+          fi
+      - name: Preserve screenshots and logs
+        if: always()
+        run: |
+          timeout 15 adb logcat -d -t 1600 > "$RUNNER_TEMP/arm64-evidence/logcat.txt" 2>&1 || true
+          docker rm -f oblivion-android || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr9-workstation-${{ matrix.mode }}
+          path: ${{ runner.temp }}/arm64-evidence
+  screenshots:
+    if: contains(github.event.head_commit.message, '[workstation screenshots only]')
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        screen: [carbon-light-home, carbon-light-diagnostics, carbon-dark-settings, carbon-dark-compact]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr9-workstation-evidence
+          run-id: 50651366114
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/renders
+      - name: Expose real rendered captures for review
+        env:
+          SCREEN: ${{ matrix.screen }}
+        run: |
+          python3 -m pip install --user Pillow
+          python3 - <<'PYIMAGE'
+          import base64, io, os
+          from pathlib import Path
+          from PIL import Image
+          name = os.environ['SCREEN']
+          path = Path(os.environ['RUNNER_TEMP'], 'renders', name + '.png')
+          with Image.open(path) as image:
+              image.thumbnail((720, 420))
+              out = io.BytesIO()
+              image.convert('RGB').save(out, format='JPEG', quality=58, optimize=True)
+              data = base64.b64encode(out.getvalue()).decode()
+              for offset in range(0, len(data), 2800):
+                  print(f'::notice::IMG-{offset//2800:03d} {data[offset:offset+2800]}')
+          PYIMAGE

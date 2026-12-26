@@ -2,6 +2,7 @@
 <resources>
     <!-- Shared OBLIVION OS design system. Light and dark assign the same semantic tokens. -->
     <style name="AppThemeBase" parent="@style/Theme.AppCompat.Light.NoActionBar">
+        <item name="workspaceBrandMark">@drawable/ic_oblivion_emblem</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
@@ -22,32 +23,36 @@
         <item name="android:popupWindowStyle">@style/PopupWindow</item>
         <item name="popupWindowStyle">@style/PopupWindow</item>
         <item name="android:popupMenuStyle">@style/PopupMenu</item>
+        <item name="actionButtonStyle">@style/GlassToolbarAction</item>
         <item name="popupMenuStyle">@style/PopupMenu</item>
         <item name="android:toolbarStyle">@style/Toolbar</item>
         <item name="toolbarStyle">@style/Toolbar</item>
         <item name="android:spinnerDropDownItemStyle">@style/SpinnerDropDownItem</item>
-        <item name="android:windowSplashScreenBackground">@color/oblivion_void_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_icon</item>
-        <item name="android:windowSplashScreenAnimationDuration">350</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/logo_banner_splash</item>
         <item name="tabSelectedTextColor">?attr/colorAccent</item>
         <item name="tabTextColor">?attr/colorSecondaryText</item>
     </style>
 
+    <style name="LauncherStartTheme" parent="AppThemeLight">
+        <item name="android:windowBackground">@drawable/launcher_start_background</item>
+        <item name="android:statusBarColor">@color/oblivion_void_bg</item>
+        <item name="android:navigationBarColor">@color/oblivion_void_bg</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+
     <style name="AppThemeLight" parent="@style/AppThemeBase">
-        <item name="glassTop">#F2F5F6FF</item>
-        <item name="glassBottom">#E2E1E6F7</item>
-        <item name="glassEdge">#B0FFFFFF</item>
-        <item name="glassSelectedTop">#FAE8E9FF</item>
-        <item name="modalTop">#FFF2F4FF</item>
-        <item name="modalBottom">#FCE0E5F5</item>
-        <item name="colorAccent">@color/oblivion_periwinkle</item>
-        <item name="android:colorAccent">@color/oblivion_periwinkle</item>
-        <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
-        <item name="colorSecondaryAccent">@color/oblivion_indigo</item>
-        <item name="colorControlActivated">@color/oblivion_indigo_control</item>
-        <item name="android:colorControlActivated">@color/oblivion_indigo_control</item>
-        <item name="colorControlHighlight">@color/oblivion_periwinkle_ripple</item>
+        <item name="glassTop">#00000000</item>
+        <item name="glassBottom">#00000000</item>
+        <item name="glassEdge">#D5D0C5</item>
+        <item name="glassSelectedTop">#E7E2D8</item>
+        <item name="modalTop">#FCFAF5</item>
+        <item name="modalBottom">#F4F1EA</item>
+        <item name="colorAccent">#D5D0C5</item>
+        <item name="android:colorAccent">#D5D0C5</item>
+        <item name="colorAccentPressed">#D1AC72</item>
+        <item name="colorSecondaryAccent">#795726</item>
+        <item name="colorControlActivated">#795726</item>
+        <item name="android:colorControlActivated">#795726</item>
+        <item name="colorControlHighlight">#2283653B</item>
         <item name="colorPrimary">@color/oblivion_mist_surface</item>
         <item name="colorPrimaryDark">@color/oblivion_mist_elevated</item>
         <item name="colorControlNormal">@color/oblivion_mist_control</item>
@@ -72,19 +77,19 @@
     </style>
 
     <style name="AppThemeDark" parent="@style/AppThemeBase">
-        <item name="glassTop">#D52D304A</item>
-        <item name="glassBottom">#D0181A2A</item>
-        <item name="glassEdge">#66B6BFF1</item>
-        <item name="glassSelectedTop">#E0393F66</item>
-        <item name="modalTop">#FF24283D</item>
-        <item name="modalBottom">#FC191B2B</item>
-        <item name="colorAccent">@color/oblivion_periwinkle</item>
-        <item name="android:colorAccent">@color/oblivion_periwinkle</item>
-        <item name="colorAccentPressed">@color/oblivion_periwinkle_pressed</item>
-        <item name="colorSecondaryAccent">@color/oblivion_moon_label</item>
-        <item name="colorControlActivated">@color/oblivion_periwinkle</item>
-        <item name="android:colorControlActivated">@color/oblivion_periwinkle</item>
-        <item name="colorControlHighlight">@color/oblivion_periwinkle_ripple</item>
+        <item name="glassTop">#00000000</item>
+        <item name="glassBottom">#00000000</item>
+        <item name="glassEdge">#45494C</item>
+        <item name="glassSelectedTop">#3B3F42</item>
+        <item name="modalTop">#282A2D</item>
+        <item name="modalBottom">#222426</item>
+        <item name="colorAccent">#D5D0C5</item>
+        <item name="android:colorAccent">#D5D0C5</item>
+        <item name="colorAccentPressed">#D1AC72</item>
+        <item name="colorSecondaryAccent">#E5C38C</item>
+        <item name="colorControlActivated">#E5C38C</item>
+        <item name="android:colorControlActivated">#E5C38C</item>
+        <item name="colorControlHighlight">#28E5C38C</item>
         <item name="colorPrimary">@color/oblivion_void_surface</item>
         <item name="colorPrimaryDark">@color/oblivion_void_bg</item>
         <item name="colorControlNormal">@color/oblivion_void_control</item>
@@ -187,12 +192,16 @@
         <item name="android:lineSpacingMultiplier">1.08</item>
     </style>
     <style name="CheckBox" parent="@style/Widget.AppCompat.CompoundButton.CheckBox">
+        <item name="android:buttonTint">@color/workspace_toggle_tint</item>
+        <item name="buttonTint">@color/workspace_toggle_tint</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:gravity">center_vertical</item>
     </style>
     <style name="RadioButton" parent="@style/Widget.AppCompat.CompoundButton.RadioButton">
+        <item name="android:buttonTint">@color/workspace_toggle_tint</item>
+        <item name="buttonTint">@color/workspace_toggle_tint</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:minHeight">48dp</item>
@@ -231,11 +240,17 @@
     </style>
     <style name="ButtonNeutral" parent="BaseButton">
         <item name="android:background">@drawable/button_neutral</item>
-        <item name="android:textColor">?attr/colorSecondaryAccent</item>
+        <item name="android:textColor">?attr/colorPrimaryText</item>
     </style>
     <style name="ButtonPositive" parent="BaseButton">
         <item name="android:background">@drawable/button_positive</item>
-        <item name="android:textColor">?attr/colorOnAccent</item>
+        <item name="android:textColor">@color/glass_positive_text</item>
+    </style>
+
+    <style name="WorkspaceLaunchButton" parent="ButtonPositive">
+        <item name="android:lines">2</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
     </style>
 
     <style name="WallpaperButton" parent="ButtonNeutral">
@@ -250,7 +265,7 @@
     </style>
     <style name="WallpaperApplyButton" parent="WallpaperButton">
         <item name="android:background">@drawable/button_positive</item>
-        <item name="android:textColor">?attr/colorOnAccent</item>
+        <item name="android:textColor">@color/glass_positive_text</item>
     </style>
 
     <style name="BaseImageButton">
@@ -262,7 +277,7 @@
         <item name="android:clickable">true</item>
         <item name="android:gravity">center</item>
         <item name="android:scaleType">centerInside</item>
-        <item name="android:background">?selectableItemBackgroundBorderless</item>
+        <item name="android:background">@drawable/station_selector</item>
         <item name="android:padding">10dp</item>
     </style>
     <style name="ToolButton" parent="BaseImageButton">
@@ -308,12 +323,12 @@
     <style name="SettingsGroup">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:background">@drawable/settings_group</item>
+        <item name="android:background">@drawable/workspace_glass</item>
         <item name="android:orientation">vertical</item>
         <item name="android:paddingLeft">14dp</item>
         <item name="android:paddingRight">14dp</item>
         <item name="android:paddingTop">12dp</item>
-        <item name="android:elevation">3dp</item>
+        <item name="android:elevation">0dp</item>
         <item name="android:paddingBottom">12dp</item>
         <item name="android:layout_marginBottom">10dp</item>
     </style>
@@ -381,9 +396,28 @@
         <item name="android:background">@drawable/right_side_button</item>
         <item name="android:padding">11dp</item>
     </style>
+    <style name="LauncherNavigationRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:drawablePadding">14dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:textColor">?attr/colorPrimaryText</item>
+        <item name="android:textSize">15sp</item>
+        <item name="drawableTint">?attr/colorPrimaryText</item>
+    </style>
+
     <style name="NavigationItemText" parent="@style/TextAppearance.AppCompat.Body1">
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">0.015</item>
+    </style>
+    <style name="GlassToolbarAction" parent="Widget.AppCompat.ActionButton">
+        <item name="android:background">@drawable/station_selector</item>
     </style>
 </resources>

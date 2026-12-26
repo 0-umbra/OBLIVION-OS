@@ -1,10 +1,10 @@
 package com.oblivion.os.xserver;
 
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 
 import androidx.collection.ArraySet;
 
-import com.oblivion.os.core.AppUtils;
 import com.oblivion.os.core.Bitmask;
 import com.oblivion.os.inputcontrols.ExternalController;
 
@@ -117,11 +117,20 @@ public class Keyboard {
         }
         else if (action == KeyEvent.ACTION_MULTIPLE) {
             String chars = event.getCharacters();
-            if (chars != null && chars.length() == 1) {
-                int keysym = chars.charAt(0);
-                XKeycode xKeycode = getCustomXKeycodeForKeysym(keysym);
-                xServer.injectKeyPress(xKeycode, keysym);
-                AppUtils.runDelayed(() -> xServer.injectKeyRelease(xKeycode), 30);
+            if (chars == null || chars.isEmpty()) return false;
+            KeyCharacterMap map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+            for (int offset = 0; offset < chars.length();) {
+                int codePoint = chars.codePointAt(offset);
+                offset += Character.charCount(codePoint);
+                KeyEvent[] events = codePoint < 128 ? map.getEvents(new char[]{(char)codePoint}) : null;
+                if (events != null) {
+                    for (KeyEvent key : events) onKeyEvent(key);
+                } else {
+                    int keysym = codePoint < 256 ? codePoint : 0x01000000 | codePoint;
+                    XKeycode xKeycode = getCustomXKeycodeForKeysym(keysym);
+                    xServer.injectKeyPress(xKeycode, keysym);
+                    xServer.injectKeyRelease(xKeycode);
+                }
             }
         }
         return true;

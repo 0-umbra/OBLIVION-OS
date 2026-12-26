@@ -1,64 +1,47 @@
-<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/FLContainer"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <LinearLayout
-        android:id="@+id/Toolbox"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/input_controls_toolbar"
-        android:gravity="center_vertical"
-        android:padding="4dp">
-
-        <ImageButton
-            android:id="@+id/BTMove"
-            style="@style/ToolButton"
-            android:src="@drawable/icon_move"  />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingLeft="8dp"
-            android:paddingRight="8dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textStyle="bold"
-                android:textSize="14sp"
-                android:textColor="#ffffff"
-                android:text="@string/profile" />
-
-            <TextView
-                android:id="@+id/TVProfileName"
-                android:layout_width="wrap_content"
-                android:textColor="?attr/colorAccent"
-                android:textSize="14sp"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <View style="@style/VerticalLine" />
-
-        <ImageButton
-            android:id="@+id/BTAddElement"
-            style="@style/ToolButton"
-            android:src="@drawable/icon_add"  />
-
-        <ImageButton
-            android:id="@+id/BTRemoveElement"
-            style="@style/ToolButton"
-            android:src="@drawable/icon_remove"  />
-
-        <ImageButton
-            android:id="@+id/BTElementSettings"
-            style="@style/ToolButton"
-            android:src="@drawable/icon_settings"  />
-    </LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/FLContainer" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="?attr/colorPrimarySurface">
+    <com.oblivion.os.widget.WallpaperView android:id="@+id/StudioWallpaper" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no"
+        android:background="@color/glass_editor_wash" />
+    <FrameLayout android:id="@+id/StudioChrome" android:layout_width="match_parent" android:layout_height="match_parent">
+        <HorizontalScrollView android:id="@+id/StudioToolScroll" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal" android:layout_margin="8dp" android:scrollbars="none"
+            android:background="@drawable/station_tool_surface" android:elevation="3dp">
+            <LinearLayout android:id="@+id/Toolbox" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
+                <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="6dp"
+                    android:src="?attr/workspaceBrandMark" app:tint="?attr/colorSecondaryAccent" android:contentDescription="@string/app_name" />
+                <ImageButton android:id="@+id/BTMove" style="@style/StationIconAction" android:contentDescription="@string/move_controls_toolbar" android:src="@drawable/icon_move" />
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:paddingEnd="12dp">
+                    <TextView style="@style/PremiumEyebrow" android:text="@string/studio_title" />
+                    <TextView android:id="@+id/TVProfileName" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:maxWidth="130dp" android:maxLines="1" android:ellipsize="end" android:textColor="?attr/colorPrimaryText" />
+                </LinearLayout>
+                <View style="@style/StationToolDivider" />
+                <ImageButton android:id="@+id/BTAddElement" style="@style/StationIconAction" android:contentDescription="@string/add" android:src="@drawable/ic_workspace_add" />
+                <ImageButton android:id="@+id/BTRemoveElement" style="@style/StationIconAction" android:contentDescription="@string/remove" android:src="@drawable/icon_remove" />
+                <ImageButton android:id="@+id/BTElementSettings" style="@style/StationIconAction" android:contentDescription="@string/element_settings_action" android:src="@drawable/ic_workspace_settings" />
+                <Button android:id="@+id/BTStudioDuplicate" style="@style/StudioTool" android:text="@string/studio_duplicate" />
+                <View style="@style/StationToolDivider" />
+                <Button android:id="@+id/BTStudioUndo" style="@style/StudioTool" android:text="@string/studio_undo" />
+                <Button android:id="@+id/BTStudioRedo" style="@style/StudioTool" android:text="@string/studio_redo" />
+                <Button android:id="@+id/BTStudioReset" style="@style/StudioTool" android:text="@string/studio_reset" />
+                <View style="@style/StationToolDivider" />
+                <CheckBox android:id="@+id/CBStudioGuides" style="@style/CheckBox" android:layout_width="wrap_content" android:layout_height="48dp" android:text="@string/studio_guides" />
+                <CheckBox android:id="@+id/CBStudioSnap" style="@style/CheckBox" android:layout_width="wrap_content" android:layout_height="48dp" android:text="@string/studio_snap" />
+            </LinearLayout>
+        </HorizontalScrollView>
+        <HorizontalScrollView android:layout_width="wrap_content" android:layout_height="wrap_content" android:scrollbars="none"
+            android:layout_gravity="bottom|center_horizontal" android:layout_margin="8dp" android:background="@drawable/station_tool_surface" android:elevation="3dp">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="6dp">
+                <TextView android:id="@+id/TVStudioState" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:paddingHorizontal="8dp" android:maxWidth="170dp" android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
+                <Button android:id="@+id/BTStudioPreview" style="@style/StudioTool" android:text="@string/studio_preview" />
+                <Button android:id="@+id/BTStudioCancel" style="@style/StudioTool" android:text="@string/cancel" />
+                <Button android:id="@+id/BTStudioSave" style="@style/StudioTool" android:background="@drawable/button_positive"
+                    android:textColor="@color/glass_positive_text" android:text="@string/studio_save" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </FrameLayout>
 </FrameLayout>

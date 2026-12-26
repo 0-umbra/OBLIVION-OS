@@ -1,10 +1,10 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="400dp" android:layout_height="wrap_content" android:scrollbars="vertical">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingTop="6dp" android:paddingBottom="4dp">
+        android:orientation="vertical" android:paddingTop="2dp" android:paddingBottom="4dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
-            android:gravity="center_vertical" android:padding="12dp" android:background="@drawable/surface_card">
-            <ImageView android:layout_width="60dp" android:layout_height="60dp" android:src="@drawable/ic_oblivion_emblem"
+            android:gravity="center_vertical" android:padding="16dp" android:background="@drawable/premium_panel">
+            <ImageView android:id="@+id/AboutBrandMark" android:contentDescription="@string/app_name" android:layout_width="66dp" android:layout_height="66dp" app:tint="?attr/colorSecondaryAccent" android:src="?attr/workspaceBrandMark"
                 android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="12dp" android:orientation="vertical">
@@ -16,12 +16,7 @@
                     android:textSize="12sp" android:textColor="?attr/colorSecondaryText" />
             </LinearLayout>
         </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
-            android:text="@string/about_product_description" android:textSize="13sp" android:textColor="?attr/colorSecondaryText" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-            android:autoLink="web" android:text="https://github.com/0-umbra/OBLIVION-OS"
-            android:textColorLink="?attr/colorSecondaryAccent" android:textSize="12sp" />
-        <Button android:id="@+id/BTOpenLicenses" style="@style/ButtonNeutral" android:layout_width="match_parent"
-            android:layout_marginTop="10dp" android:text="@string/open_source_licenses" />
+            android:text="@string/about_product_description" android:textSize="13sp" android:textColor="?attr/colorSecondaryText" />
     </LinearLayout>
 </ScrollView>
