@@ -1613,6 +1613,12 @@ def native_launcher():
 
 
 if "--glass-workspace" in sys.argv[2:]:
+    def report_glass_failure(kind, error, trace):
+        detail = str(error).splitlines()
+        print(f"::error::{kind.__name__}: {(detail[0] if detail else 'see traceback')[:600]}", flush=True)
+        sys.__excepthook__(kind, error, trace)
+    sys.excepthook = report_glass_failure
+
     # Import a deliberately mismatched-aspect diagnostic image through DocumentsUI.
     # The unsaturated outer regions are also visible through chrome on this device.
     def reveal(id, scroll="SettingsScroll"):
@@ -1719,9 +1725,14 @@ if "--glass-workspace" in sys.argv[2:]:
         # Sample empty pixels inside the selected-container panel at the exact
         # same x as its uncovered wallpaper: only glyph areas may have backing.
         px = panel[2] - 14
-        expected = desktop.getpixel((px,1))
+        # The toolbar gear covers the top edge at this x; compare wallpaper
+        # immediately above the panel, below all toolbar controls.
+        assert panel[1] - 16 > b, (panel, b)
+        expected = desktop.getpixel((px,panel[1]-16))
+        assert max(abs(u-v) for u,v in zip(expected, edge_pixels[1])) <= 3, (expected, edge_pixels[1])
         interior = [desktop.getpixel((px,y)) for y in range(panel[1]+30,panel[3]-18)]
-        assert interior and sum(v == expected for v in interior) >= len(interior) * .5, (expected, interior[:10])
+        exposed = sum(max(abs(u-v) for u,v in zip(vv,expected)) <= 2 for vv in interior)
+        assert interior and exposed >= len(interior) * .5, (expected, exposed, len(interior), interior[:10])
         print("::notice::Selected container panel exposes the wallpaper through its interior", flush=True)
         tap_id("BTWorkspacePicker")
         wait_for(lambda t: node(t, "RecyclerView"), "live container picker")
@@ -1787,7 +1798,8 @@ if "--glass-workspace" in sys.argv[2:]:
         assert saved.get("workspace_palette") == "14" and saved.get("home_wallpaper_uri") == prefs.get("home_wallpaper_uri"), saved
         verify_movable_dock(vertical_only=True)
         tap_id("RailShortcuts")
-        wait_for(lambda t: node(t, text="Shortcuts"), "Shortcuts workspace")
+        wait_for(lambda t: node(t, text="Launch or manage the programs you have linked from your containers."),
+                 "Shortcuts workspace")
         screenshot("transparent-shortcuts.png")
         tap_id("RailInputControls")
         wait_for(lambda t: node(t, "InputControlsScroll"), "Input Controls workspace")

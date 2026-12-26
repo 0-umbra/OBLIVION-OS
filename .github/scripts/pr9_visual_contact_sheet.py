@@ -59,6 +59,7 @@ elif sys.argv[2]=='home':
     contact_sheet('station-home', [[('Previous signed APK','before-desktop.png'),('New signed APK','after-desktop.png')]])
     contact_sheet('station-adaptive', [[('Landscape phone','after-home-phone-landscape.png'),('Portrait phone','after-home-phone-portrait.png'),('Tablet','after-home-tablet.png')]])
 elif sys.argv[2]=='glass':
+    contact_sheet('transparent-desktop', [[('Desktop / transparent glass','glass-desktop.png')]])
     contact_sheet('glass-launcher', [[('Desktop / imported crop fixture','glass-desktop.png'),('Container picker','glass-container-picker.png')],
         [('Settings / sidebar Save','glass-settings.png'),('Edit Container / toolbar Save','refinement-container-editor.png')]])
     contact_sheet('glass-workspace', [[('Workspace within Settings','glass-workspace.png')]])
